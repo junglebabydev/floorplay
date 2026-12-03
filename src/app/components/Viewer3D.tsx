@@ -38,7 +38,7 @@ function centre(p: Project): [THREE.Vector3, number] {
   return [new THREE.Vector3((x0 + x1) / 2, 0, (y0 + y1) / 2), Math.max(x1 - x0, y1 - y0, 4)]
 }
 
-function Home() {
+export function Home() {
   const project = useStore((s) => s.project)!
   const { walls, openings, rooms } = project
   const home = useMemo(() => buildHome({ ...project, walls, openings, rooms }), [walls, openings, rooms]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,7 +46,7 @@ function Home() {
   return <primitive object={home.root} />
 }
 
-function Furniture() {
+export function Furniture() {
   const items = useStore((s) => s.project!.furniture)
   const show = useStore((s) => s.showFurniture)
   const selection = useStore((s) => s.selection)

@@ -55,6 +55,8 @@ export function Wizard() {
     try {
       const { project, warnings } = await runPipeline(ai, input, (s, status, detail) => setProgress((p) => ({ ...(p ?? fresh()), [s]: { status, detail } })), abort.current.signal)
       setProject(project)
+      // On phones the result opens in the simple viewer; the editor is a tap away.
+      if (innerWidth < 760) useStore.setState({ viewOpen: true })
       setPanel(project.furniture.length ? 'furniture' : 'plan')
       close()
       notify(warnings.length ? warnings[0] : 'Your home is ready. Drag anything to adjust it.', warnings.length ? 'error' : 'info')

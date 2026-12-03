@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Box, Clapperboard, ChevronDown, Columns2, Crown, Download, FileText, FolderOpen, Home, Image as ImageIcon, KeyRound, LayoutTemplate, Map as MapIcon, Plus, Redo2, Ruler, Save, Sofa, Undo2 } from 'lucide-react'
+import { Box, Clapperboard, Eye, ChevronDown, Columns2, Crown, Download, FileText, FolderOpen, Home, Image as ImageIcon, KeyRound, LayoutTemplate, Map as MapIcon, Plus, Redo2, Ruler, Save, Sofa, Undo2 } from 'lucide-react'
 import { isConfigured, PROVIDERS } from '../ai/providers'
 import { sampleProject } from '../core/sample'
 import { emptyProject, uid } from '../core/types'
@@ -16,6 +16,7 @@ import { Button } from './components/ui'
 import { Wizard } from './components/Wizard'
 import { ProDialog } from './components/ProDialog'
 import { RenderDialog } from './components/RenderDialog'
+import { ViewMode } from './components/ViewMode'
 import { runAction, stopVideo } from './actions'
 import { BRAND } from './brand'
 import { PRO, isPro } from './pro'
@@ -72,6 +73,9 @@ function TopBar() {
         <button title="Redo (Ctrl+Shift+Z)" disabled={!future.length} onClick={redo} className="rounded-md p-1.5 hover:bg-black/5 disabled:opacity-30"><Redo2 size={16} /></button>
       </div>
       <div className="ml-auto flex items-center gap-2">
+        <button onClick={() => useStore.setState({ viewOpen: true })} data-testid="open-view" className="flex items-center gap-1.5 rounded-lg bg-[#234c41] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1c3d34]" title="A simple full-screen view to show the home">
+          <Eye size={14} /><span className="hidden sm:inline">View</span>
+        </button>
         <button onClick={() => openPro({})} data-testid="open-pro" className={`hidden items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold sm:flex ${isPro(license) ? 'text-[#b8862b]' : 'border border-[#b8862b]/40 text-[#8a6420] hover:bg-[#b8862b]/8'}`}>
           <Crown size={13} />{isPro(license) ? 'Pro' : PRO.checkoutLive ? 'Get Pro' : 'Pro'}
         </button>
@@ -179,11 +183,14 @@ function Toast() {
 }
 
 export function App() {
-  const { project, view, settingsOpen, wizardOpen, renderOpen, loadRecent } = useStore()
+  const { project, view, settingsOpen, wizardOpen, renderOpen, viewOpen, loadRecent } = useStore()
   useEffect(() => {
     loadRecent()
     // Links from the landing page can open the sample straight away.
-    if (new URLSearchParams(location.search).has('sample') && !useStore.getState().project) loadSample()
+    const params = new URLSearchParams(location.search)
+    if (params.has('sample') && !useStore.getState().project) loadSample()
+    // ?view=1 opens the simple full-screen viewer straight away (handy for sharing the sample).
+    if (params.has('view') && useStore.getState().project) useStore.setState({ viewOpen: true })
     // "Open in Floorimate" from ChatGPT or Claude passes the whole project in the URL fragment.
     if (location.hash.startsWith('#p=')) {
       const data = location.hash.slice(3)
@@ -195,7 +202,7 @@ export function App() {
   }, [loadRecent])
   return (
     <div className="flex h-full flex-col text-[#1f1d1a]">
-      {project ? (
+      {project && viewOpen ? <ViewMode /> : project ? (
         <>
           <TopBar />
           <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">

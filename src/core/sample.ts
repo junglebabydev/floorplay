@@ -1,6 +1,6 @@
 // A furnished sample home so people can explore Floorimate without an API key.
 // Traced from a 3-bedroom condo brochure plan (scale 0.0205 m per brochure pixel) and
-// furnished from the owners' photos. The brochure image itself is not included.
+// furnished from the owners' photos, in their current layout (kids' room in Bedroom 3, crib in the master). The brochure image itself is not included.
 import { FLOOR_FINISHES } from './catalog'
 import type { FloorFinish, FurnitureItem, FurnitureKind, Opening, OpeningKind, Project, Room, Vec2, Wall } from './types'
 
@@ -94,20 +94,24 @@ const furniture: F[] = [
   ['bed', 'King bed', 1.97, 2.24, 1.18, 12.9, 6.43, 0, '#77726c', '#efe9dd'],
   ['nightstand', 'Nightstand', 0.5, 0.42, 0.6, 11.62, 5.53, 0, '#4a2617'],
   ['nightstand', 'Nightstand', 0.5, 0.42, 0.6, 14.2, 5.53, 0, '#4a2617'],
-  ['crib', 'Oval crib', 1.27, 0.74, 0.9, 9.6, 0.55, 0, '#d3a56c', '#ffffff'],
-  ['rug', 'Play mat', 2.0, 1.4, 0.04, 10.6, 1.85, 0, '#efc8c3', '#b9d9cc'],
-  ['armchair', 'Glider chair', 0.72, 0.85, 1.1, 12.42, 0.68, 155, '#4a4f57'],
-  ['ottoman', 'Glider ottoman', 0.5, 0.4, 0.43, 12.05, 1.45, 155, '#4a4f57'],
-  ['wardrobe', 'Kids wardrobe', 0.6, 0.5, 1.28, 12.03, 2.6, 90, '#d9bd90', '#f2f1ec'],
-  ['bookcase', 'Book display', 0.7, 0.3, 0.65, 11.2, 3.08, 180, '#d9bd90'],
-  ['bed', 'MALM queen bed', 1.76, 2.09, 1.0, 13.6, 2.86, 0, '#f2f1ec', '#efe9dd'],
-  ['nightstand', 'Nightstand', 0.4, 0.4, 0.55, 14.7, 2.02, 0, '#3b2a20'],
-  ['tv', 'TV on stand', 1.0, 0.45, 1.45, 13.6, 4.95, 180, '#121214'],
+  ['crib', 'Oval crib', 1.27, 0.74, 0.9, 12.8, 8.55, 0, '#d3a56c', '#ffffff'],
+  ['rug', 'Play mat', 2.0, 1.4, 0.04, 13.4, 4.35, 0, '#efc8c3', '#b9d9cc'],
+  ['armchair', 'Glider chair', 0.72, 0.85, 1.1, 11.95, 4.75, -90, '#4a4f57'],
+  ['ottoman', 'Glider ottoman', 0.5, 0.4, 0.43, 12.75, 4.75, -90, '#4a4f57'],
+  ['wardrobe', 'Kids wardrobe', 0.6, 0.5, 1.28, 14.6, 4.94, 180, '#d9bd90', '#f2f1ec'],
+  ['bookcase', 'Book display', 0.7, 0.3, 0.65, 13.665, 1.98, 0, '#d9bd90'],
+  ['bed', 'MALM queen bed', 1.76, 2.09, 1.0, 10.835, 1.155, 0, '#f2f1ec', '#efe9dd'],
+  ['nightstand', 'Nightstand', 0.4, 0.4, 0.55, 11.945, 0.32, 0, '#3b2a20'],
+  ['tv', 'TV on stand', 1.0, 0.45, 1.45, 11.3, 3.015, 180, '#121214'],
+  ['bed', 'Kids bed', 0.77, 1.67, 0.62, 12.865, 2.665, 0, '#d3a56c', '#b9d9cc'],
+  ['bed', 'Kids bed', 0.77, 1.67, 0.62, 14.465, 2.665, 0, '#d3a56c', '#efc8c3'],
   ['desk', 'White desk', 1.2, 0.6, 0.74, 8.6, 11.08, 180, '#f2f1ec'],
   ['cabinet', 'Printer cart', 0.42, 0.45, 0.76, 9.55, 11.13, 180, '#f2f1ec', '#ece8de'],
   ['office-chair', 'Mesh office chair', 0.62, 0.62, 1.05, 8.6, 10.4, 0, '#34373c', '#f2f1ec'],
   ['dining-chair', 'Side chair', 0.45, 0.5, 0.84, 9.75, 9.6, 60, '#a8743f', '#3f4652'],
   ['cabinet', 'Filing cabinet', 0.45, 0.6, 0.7, 9.92, 8.6, 90, '#f2f1ec', '#9ea2a6'],
+  ['other', 'Wall ladder', 0.72, 0.12, 2.05, 2.52, 7.3, -90, '#d9bd90'],
+  ['other', 'Whiteboard', 0.62, 0.55, 1.6, 7.276, 9.713, -100, '#f7f7f5', '#3a3b3e'],
 ]
 
 export function sampleProject(): Project {

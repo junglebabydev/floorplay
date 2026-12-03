@@ -29,6 +29,7 @@ You can also draw a plan entirely by hand with no AI at all.
 
 ## Share it
 
+- **View mode.** A calm, full-screen way to show the finished home to anyone, including older or non-technical family. One panel of big buttons: 3D model or Floor plan, a button per main room (furnished rooms first), Furniture, Room names and Low walls switches that say On or Off, and + / − / Reset instead of gestures. The floor plan is a drawn plan with the furniture, or the original uploaded plan. Open it with the View button; it opens by itself after processing on phones, and `?view=1` links straight to it.
 - **Lifelike renders.** The Render button in the 3D view turns the current view into a photo-like image with an image model (Gemini or OpenRouter). It keeps the layout and camera, and uses your furniture photos so the render shows your real pieces. About 4 to 7 US cents per render on your key.
 - **Walkthrough video.** A fly-around of the home, then an eye-level look around each main room, recorded in the browser (MP4 where the browser supports it, otherwise WebM).
 - **Plan for movers (PDF).** The plan with every piece numbered, room names and areas, a scale bar, and a list of what goes where with sizes.
