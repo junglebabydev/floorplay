@@ -10,26 +10,21 @@ Floorimate is a free, open-source web app. It runs entirely in your browser with
 
 ## How it works
 
-Three uploads and one button:
+Start with one picture:
 
-1. **Floor plan.** A brochure page, a photo of a printed plan or a screenshot.
-2. **Photos and videos of the home** (optional). A walkthrough video or room photos. Videos are sampled into still frames in the browser.
-3. **Your furniture.** One photo per piece, with the product name if you know it.
+1. **Floor plan.** Upload a brochure page, a photo of a printed plan or a screenshot and press **Show it in 3D**. Floorimate traces the walls, doors, windows and rooms, scaled from printed dimensions or room areas, and opens the home in 2D and 3D.
+2. **Your furniture** (optional). Press **Add furniture and photos** and add one photo per piece, with the product name if you know it. Floorimate identifies each piece and its size (published dimensions when it recognises the product), then arranges the pieces: rugs and tables in the middle, chairs around the table, everything else against a wall facing into the room, clear of doors and each other.
+3. **Photos and videos of the home** (optional, same screen). Floorimate matches each room's floor and wall colours. Videos are sampled into still frames in the browser.
 
-Press **Process** and Floorimate:
+The first visit shows a furnished sample home to look around, with no key needed. The first upload asks once for an AI key, on the same screen.
 
-- traces the walls, doors, windows and rooms, scaled from printed dimensions or room areas;
-- matches each room's floor and wall colours from your photos and video;
-- identifies every piece of furniture and its size (published dimensions when it recognises the product) and which room it belongs in;
-- arranges the pieces: rugs and tables in the middle, chairs around the table, everything else against a wall facing into the room, clear of doors and each other.
-
-You land on the furnished home in 2D and 3D. Drag, rotate or resize anything; overlaps, pieces in walls and blocked doors show in red, and **Hide furniture** shows the empty home. The full editor (walls, doors, windows, rooms, set scale) is there for anything the AI got wrong. Projects autosave in the browser, save to a file, and export as `.glb`.
+Drag, rotate or resize anything; overlaps, pieces in walls and blocked doors show in red, and **Hide furniture** shows the empty home. The full editor (walls, doors, windows, rooms, set scale) is there for anything the AI got wrong. Projects autosave in the browser, save to a file, and export as `.glb`.
 
 You can also draw a plan entirely by hand with no AI at all.
 
 ## Share it
 
-- **View mode.** A calm, full-screen way to show the finished home to anyone, including older or non-technical family. One panel of big buttons: 3D model or Floor plan, a button per main room (furnished rooms first), Furniture, Room names and Low walls switches that say On or Off, and + / − / Reset instead of gestures. The floor plan is a drawn plan with the furniture, or the original uploaded plan. Open it with the View button; it opens by itself after processing on phones, and `?view=1` links straight to it.
+- **View mode.** A calm, full-screen way to show the finished home to anyone, including older or non-technical family. One panel of big buttons: 3D model or Floor plan, a button per main room (furnished rooms first), Furniture, Room names and Low walls switches that say On or Off, and + / − / Reset instead of gestures. The floor plan is a drawn plan with the furniture, or the original uploaded plan. Open it with the View button; it opens by itself after processing on phones, and `?view=1` links straight to it. **Share** makes a picture, PDF, video tour, 3D model or CAD file, then opens the phone's own share menu, or saves the file where there is none.
 - **Lifelike renders.** The Render button in the 3D view turns the current view into a photo-like image with an image model (Gemini or OpenRouter). It keeps the layout and camera, and uses your furniture photos so the render shows your real pieces. About 4 to 7 US cents per render on your key.
 - **Walkthrough video.** A fly-around of the home, then an eye-level look around each main room, recorded in the browser (MP4 where the browser supports it, otherwise WebM).
 - **Plan for movers (PDF).** The plan with every piece numbered, room names and areas, a scale bar, and a list of what goes where with sizes.

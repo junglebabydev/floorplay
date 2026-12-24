@@ -70,6 +70,7 @@ export function FurniturePanel() {
 
   return (
     <div>
+      <div className="px-4 pt-4"><Button className="w-full" onClick={() => useStore.setState({ addOpen: true })} data-testid="panel-add"><ImagePlus size={15} /> Add several pieces at once</Button></div>
       <Section title="Add from photos">
         {!guess ? (
           <div className="space-y-2">

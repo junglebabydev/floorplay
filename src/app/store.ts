@@ -15,6 +15,8 @@ export interface ProjectMeta { id: string; name: string; updatedAt: string }
 interface State {
   project: Project | null
   recent: ProjectMeta[]
+  /** False until this browser's saved projects have been looked up. */
+  recentLoaded: boolean
   selection: Selection
   tool: Tool
   view: ViewMode
@@ -25,7 +27,8 @@ interface State {
   showImage: boolean
   ai: AISettings
   settingsOpen: boolean
-  wizardOpen: boolean
+  /** Adding home photos and furniture to the open home. */
+  addOpen: boolean
   license: License | null
   /** Open Pro dialog, with the feature that sent the person there (if any). */
   proOpen: { feature?: ProFeature } | null
@@ -78,6 +81,7 @@ function loadAI(): AISettings {
 export const useStore = create<State>((setState, getState) => ({
   project: null,
   recent: [],
+  recentLoaded: false,
   selection: null,
   tool: 'select',
   view: 'split',
@@ -88,7 +92,7 @@ export const useStore = create<State>((setState, getState) => ({
   showImage: true,
   ai: loadAI(),
   settingsOpen: false,
-  wizardOpen: false,
+  addOpen: false,
   license: typeof window === 'undefined' ? null : loadLicense(),
   proOpen: null,
   renderOpen: false,
@@ -100,7 +104,7 @@ export const useStore = create<State>((setState, getState) => ({
   lastEditKey: null,
   lastEditAt: 0,
 
-  setProject: (p) => setState({ project: p, selection: null, past: [], future: [], tool: 'select', wizardOpen: false, viewOpen: p ? getState().viewOpen : false }),
+  setProject: (p) => setState({ project: p, selection: null, past: [], future: [], tool: 'select', addOpen: false, viewOpen: p ? getState().viewOpen : false }),
   update: (fn, key) => {
     const s = getState()
     if (!s.project) return
@@ -143,6 +147,7 @@ export const useStore = create<State>((setState, getState) => ({
   },
   loadRecent: async () => {
     try { setState({ recent: ((await get('projects')) as ProjectMeta[] | undefined) ?? [] }) } catch { /* no IndexedDB here */ }
+    setState({ recentLoaded: true })
   },
   openRecent: async (id) => {
     const p = (await get(`project:${id}`)) as Project | undefined

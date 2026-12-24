@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Box, Clapperboard, Eye, ChevronDown, Columns2, Crown, Download, FileText, FolderOpen, Home, Image as ImageIcon, KeyRound, LayoutTemplate, Map as MapIcon, Plus, Redo2, Ruler, Save, Sofa, Undo2 } from 'lucide-react'
 import { isConfigured, PROVIDERS } from '../ai/providers'
-import { sampleProject } from '../core/sample'
 import { emptyProject, uid } from '../core/types'
-import { exportModel, readProjectFile, saveProjectFile } from './files'
+import { readProjectFile, saveProjectFile } from './files'
 import { decodeProject } from './share'
 import { useStore, type Panel } from './store'
 import { PlanEditor } from './components/PlanEditor'
@@ -13,12 +12,12 @@ import { RoomsPanel } from './components/RoomsPanel'
 import { FurniturePanel } from './components/FurniturePanel'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Button } from './components/ui'
-import { Wizard } from './components/Wizard'
+import { AddDetails } from './components/AddDetails'
+import { openSample, Start } from './components/Start'
 import { ProDialog } from './components/ProDialog'
 import { RenderDialog } from './components/RenderDialog'
 import { ViewMode } from './components/ViewMode'
 import { runAction, stopVideo } from './actions'
-import { BRAND } from './brand'
 import { PRO, isPro } from './pro'
 
 function useOpenFile() {
@@ -28,13 +27,8 @@ function useOpenFile() {
   }
 }
 
-function loadSample() {
-  useStore.getState().setProject({ ...sampleProject(), id: uid('proj'), name: 'Sample: 3-bed condo' })
-  useStore.getState().setPanel('furniture')
-}
-
 function TopBar() {
-  const { project, update, undo, redo, past, future, view, setView, ai, openSettings, notify, recent, openRecent, setProject, license, openPro } = useStore()
+  const { project, update, undo, redo, past, future, view, setView, ai, openSettings, recent, openRecent, setProject, license, openPro } = useStore()
   const [menu, setMenu] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const openFile = useOpenFile()
@@ -54,14 +48,15 @@ function TopBar() {
             <MenuItem icon={<Plus size={15} />} onClick={() => { setProject(emptyProject()); setMenu(false) }}>New project</MenuItem>
             <MenuItem icon={<FolderOpen size={15} />} onClick={() => { fileRef.current?.click(); setMenu(false) }}>Open project file…</MenuItem>
             <MenuItem icon={<Save size={15} />} onClick={() => { saveProjectFile(p); setMenu(false) }}>Save project file</MenuItem>
+            <MenuItem icon={<Sofa size={15} />} onClick={() => { setMenu(false); useStore.setState({ addOpen: true }) }} testId="menu-add">Add furniture and photos…</MenuItem>
             <div className="mt-1 border-t border-black/8 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a847a]">Export</div>
             <MenuItem icon={<ImageIcon size={15} />} onClick={() => { setMenu(false); runAction('image') }} testId="export-image">Image of the 3D view (.png)</MenuItem>
             <MenuItem icon={<FileText size={15} />} onClick={() => { setMenu(false); runAction('pdf') }} pro={!isPro(license)} testId="export-pdf">Plan for movers (.pdf)</MenuItem>
             <MenuItem icon={<Ruler size={15} />} onClick={() => { setMenu(false); runAction('dxf') }} pro={!isPro(license)} testId="export-dxf">CAD drawing (.dxf)</MenuItem>
             <MenuItem icon={<Clapperboard size={15} />} onClick={() => { setMenu(false); runAction('video') }} pro={!isPro(license)} testId="export-video">Walkthrough video</MenuItem>
-            <MenuItem icon={<Download size={15} />} onClick={async () => { setMenu(false); try { await exportModel(p, true); } catch (e) { notify((e as Error).message, 'error') } }}>3D model (.glb)</MenuItem>
+            <MenuItem icon={<Download size={15} />} onClick={() => { setMenu(false); runAction('model') }}>3D model (.glb)</MenuItem>
             <div className="mt-1 border-t border-black/8" />
-            <MenuItem icon={<Home size={15} />} onClick={() => { loadSample(); setMenu(false) }}>Open the sample home</MenuItem>
+            <MenuItem icon={<Home size={15} />} onClick={() => { openSample(); setMenu(false) }}>Open the sample home</MenuItem>
             {recent.filter((r) => r.id !== p.id).length > 0 && <div className="mt-1 border-t border-black/8 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a847a]">Recent</div>}
             {recent.filter((r) => r.id !== p.id).slice(0, 6).map((r) => <MenuItem key={r.id} onClick={() => { openRecent(r.id); setMenu(false) }}>{r.name}</MenuItem>)}
           </div>
@@ -121,54 +116,18 @@ function Sidebar() {
   )
 }
 
-function Welcome() {
-  const { recent, openRecent, deleteRecent, setProject, ai, openSettings } = useStore()
-  const fileRef = useRef<HTMLInputElement>(null)
-  const openFile = useOpenFile()
+/** The next thing to do once a plan is a home, until there is furniture in it. */
+function NextStep() {
+  const project = useStore((s) => s.project)!
+  const [hiddenFor, setHiddenFor] = useState<string | null>(null)
+  if (!project.rooms.length || project.furniture.length || hiddenFor === project.id) return null
   return (
-    <div className="min-h-full overflow-y-auto bg-[#f6f5f2]">
-      <div className="mx-auto max-w-3xl px-5 py-12 sm:py-16">
-        <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#2f6f5e]"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[#2f6f5e] text-white"><LayoutTemplate size={16} /></span> Floorimate</div>
-        <h1 className="text-3xl font-semibold tracking-tight text-[#1f1d1a] sm:text-4xl">Turn a floor plan into a 3D home.<br />See if your furniture fits.</h1>
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#4a463f]">Upload a plan, let AI trace it, then add your own furniture from photos. Projects are saved in your browser. AI uses your own key, and sends images only to the provider you pick.</p>
-        <div className="mt-7 grid gap-3 sm:grid-cols-3">
-          <BigChoice title="Start" body="Upload your plan, home photos and furniture. AI does the rest." onClick={() => useStore.setState({ wizardOpen: true })} testId="start-wizard" primary />
-          <BigChoice title="Try the sample" body="A furnished 3-bedroom condo, no key needed." onClick={loadSample} testId="start-sample" />
-          <BigChoice title="Open a project file" body="Continue from a .floorimate.json you saved." onClick={() => fileRef.current?.click()} />
-        </div>
-        <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) openFile(f); e.target.value = '' }} />
-        <p className="mt-3 text-sm text-[#6b665e]">Or <button className="font-medium text-[#2f6f5e] underline" onClick={() => { setProject(emptyProject()); useStore.getState().setPanel('plan') }} data-testid="start-new">draw a plan by hand</button> in the editor.</p>
-        <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-black/8 bg-white px-4 py-3 text-sm">
-          <KeyRound size={16} className="text-[#2f6f5e]" />
-          <span className="flex-1 text-[#4a463f]">{isConfigured(ai) ? <>AI connected: <b>{PROVIDERS[ai.active].label}</b>, {ai.providers[ai.active].model}</> : <>Free to start with a Google Gemini key. Also works with Claude, OpenAI, OpenRouter or a local model.</>}</span>
-          <Button onClick={() => openSettings(true)}>{isConfigured(ai) ? 'Change' : 'Connect AI'}</Button>
-        </div>
-        {recent.length > 0 && (
-          <div className="mt-8">
-            <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a847a]">Your projects in this browser</h2>
-            <ul className="divide-y divide-black/6 overflow-hidden rounded-xl border border-black/8 bg-white">
-              {recent.map((r) => (
-                <li key={r.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                  <button className="flex-1 truncate text-left font-medium hover:text-[#2f6f5e]" onClick={() => openRecent(r.id)}>{r.name}</button>
-                  <span className="text-xs text-[#8a847a]">{new Date(r.updatedAt).toLocaleDateString()}</span>
-                  <button className="text-xs text-[#b42f2f] hover:underline" onClick={() => confirm(`Delete "${r.name}" from this browser?`) && deleteRecent(r.id)}>Delete</button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <p className="mt-10 text-xs text-[#8a847a]">Free and open source. <a className="underline" href={BRAND.repo} target="_blank" rel="noreferrer">Source on GitHub</a>.</p>
-      </div>
+    <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#2f6f5e]/20 bg-[#eaf1ee] px-4 py-2.5 text-sm" data-testid="next-step">
+      <Sofa size={17} className="flex-none text-[#2f6f5e]" />
+      <span className="min-w-[180px] flex-1"><b className="font-semibold">Next: add your furniture.</b> Take a photo of each piece and see if it fits.</span>
+      <Button variant="primary" onClick={() => useStore.setState({ addOpen: true })} data-testid="next-add">Add furniture and photos</Button>
+      <Button variant="ghost" onClick={() => setHiddenFor(project.id)}>Not now</Button>
     </div>
-  )
-}
-
-function BigChoice({ title, body, onClick, primary, testId }: { title: string; body: string; onClick: () => void; primary?: boolean; testId?: string }) {
-  return (
-    <button onClick={onClick} data-testid={testId} className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md ${primary ? 'border-[#2f6f5e] bg-[#2f6f5e] text-white' : 'border-black/10 bg-white'}`}>
-      <div className="font-semibold">{title}</div>
-      <div className={`mt-1 text-sm ${primary ? 'text-white/85' : 'text-[#6b665e]'}`}>{body}</div>
-    </button>
   )
 }
 
@@ -183,12 +142,12 @@ function Toast() {
 }
 
 export function App() {
-  const { project, view, settingsOpen, wizardOpen, renderOpen, viewOpen, loadRecent } = useStore()
+  const { project, view, settingsOpen, addOpen, renderOpen, viewOpen, loadRecent } = useStore()
   useEffect(() => {
     loadRecent()
     // Links from the landing page can open the sample straight away.
     const params = new URLSearchParams(location.search)
-    if (params.has('sample') && !useStore.getState().project) loadSample()
+    if (params.has('sample') && !useStore.getState().project) openSample()
     // ?view=1 opens the simple full-screen viewer straight away (handy for sharing the sample).
     if (params.has('view') && useStore.getState().project) useStore.setState({ viewOpen: true })
     // "Open in Floorimate" from ChatGPT or Claude passes the whole project in the URL fragment.
@@ -205,6 +164,7 @@ export function App() {
       {project && viewOpen ? <ViewMode /> : project ? (
         <>
           <TopBar />
+          <NextStep />
           <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
             <div className="max-h-[45vh] min-h-0 overflow-hidden md:max-h-none"><Sidebar /></div>
             <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
@@ -213,7 +173,8 @@ export function App() {
             </main>
           </div>
         </>
-      ) : wizardOpen ? <Wizard /> : <Welcome />}
+      ) : <Start />}
+      {addOpen && project && <AddDetails />}
       {settingsOpen && <SettingsDialog />}
       {renderOpen && project && <RenderDialog />}
       <ProDialog />
