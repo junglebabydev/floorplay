@@ -70,7 +70,7 @@ export function SettingsDialog() {
             </div>
           </Field>
           {id === 'gemini' && (
-            <Callout>Free to start: a Google AI Studio key comes with a free daily allowance, usually enough for a few homes a day. Limits vary by account. Add billing in AI Studio for more.</Callout>
+            <Callout>Free to start: a Google AI Studio key comes with a free daily allowance, usually enough for a few homes a day. Limits vary by account. Lifelike renders are not in the free tier: add billing in AI Studio for those, or for more homes. On the free tier, Google may use what you send to improve its products, and people may review it. With billing on, it does not.</Callout>
           )}
           <Field label="Model for floor plans" hint="Use a model that can read images. Test connection lists the ones your key can use.">
             <input className={inputCls} value={cfg.model} onChange={(e) => setP({ model: e.target.value })} list={`models-${id}`} data-testid="model" />
@@ -83,7 +83,7 @@ export function SettingsDialog() {
                 <input className={inputCls} value={cfg.photoModel ?? ''} onChange={(e) => setP({ photoModel: e.target.value })} list={`models-${id}`} placeholder={info.defaultPhotoModel ?? cfg.model} data-testid="photo-model" />
               </Field>
               {(id === 'gemini' || id === 'openrouter') && (
-                <Field label="Model for lifelike renders" hint="An image-generation model. About 4 to 7 US cents per render on your key.">
+                <Field label="Model for lifelike renders" hint={`An image-generation model. About 4 to 7 US cents per render on your key.${id === 'gemini' ? ' Needs billing: Google has no free tier for renders.' : ''}`}>
                   <input className={inputCls} value={cfg.imageModel ?? ''} onChange={(e) => setP({ imageModel: e.target.value })} list={`models-${id}`} placeholder={info.defaultImageModel} data-testid="image-model" />
                 </Field>
               )}

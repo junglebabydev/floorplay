@@ -1,5 +1,8 @@
 // The one-button flow: plan, home photos and videos, furniture photos in; a furnished 3D home out.
-// Each step tolerates failure so the person always lands on something they can finish by hand.
+// A step that gets a poor answer is tolerated, so the person lands on something they can finish by hand.
+// Cancelling, or a plan request the provider never answered (bad key, rate limit, no connection), rejects
+// instead: there is nothing to show yet, and the wizard still holds the uploads.
+import { AIError } from '../ai/client'
 import { prepareImage, thumbnail, type PreparedImage } from '../ai/image'
 import { extractFrames } from '../ai/video'
 import { identifyFurniture, readFinishes, tracePlan, type FurnitureGuess } from '../ai/tasks'
@@ -38,6 +41,9 @@ async function pool<T, R>(items: T[], limit: number, fn: (t: T, i: number) => Pr
   return out
 }
 
+/** The provider never read the plan, as opposed to reading it and giving an unusable answer. */
+const unanswered = (e: unknown) => e instanceof AIError && e.kind !== 'refusal' && e.kind !== 'format'
+
 const evenly = <T,>(xs: T[], n: number): T[] => (xs.length <= n ? xs : Array.from({ length: n }, (_, i) => xs[Math.floor((i * xs.length) / n)]))
 
 export async function runPipeline(ai: AISettings, input: WizardInput, report: (step: StepId, status: StepStatus, detail?: string) => void, signal?: AbortSignal): Promise<PipelineResult> {
@@ -57,6 +63,8 @@ export async function runPipeline(ai: AISettings, input: WizardInput, report: (s
     warnings.push(...n.warnings)
     report('trace', 'done', `${n.rooms.length} rooms, ${n.walls.length} walls, ${n.openings.length} doors and windows`)
   } catch (e) {
+    signal?.throwIfAborted()
+    if (unanswered(e)) { report('trace', 'error'); throw e }
     report('trace', 'error', (e as Error).message)
     warnings.push(`The plan could not be traced: ${(e as Error).message} You can trace it by hand with the Walls and Room tools.`)
   }
@@ -70,6 +78,7 @@ export async function runPipeline(ai: AISettings, input: WizardInput, report: (s
     try {
       const images: PreparedImage[] = []
       for (const f of input.media) {
+        signal?.throwIfAborted()
         if (f.type.startsWith('video/')) images.push(...(await extractFrames(f)))
         else images.push(await prepareImage(f, { maxSide: 1024 }))
       }
@@ -82,6 +91,7 @@ export async function runPipeline(ai: AISettings, input: WizardInput, report: (s
       }
       report('finishes', 'done', `Matched ${res.rooms.length} of ${roomNames.length} rooms${res.notes ? `. ${res.notes}` : ''}`)
     } catch (e) {
+      signal?.throwIfAborted()
       report('finishes', 'error', (e as Error).message)
       warnings.push(`Room finishes were skipped: ${(e as Error).message}`)
     }
@@ -93,11 +103,13 @@ export async function runPipeline(ai: AISettings, input: WizardInput, report: (s
     let done = 0
     report('furniture', 'running', `0 of ${input.furniture.length}`)
     const results = await pool(input.furniture, 3, async ({ file, hint }) => {
+      signal?.throwIfAborted()
       const img = await prepareImage(file, { maxSide: 1024 })
       const g = await identifyFurniture(ai, [img], hint, signal, roomNames)
       report('furniture', 'running', `${++done} of ${input.furniture.length}: ${g.name}`)
       return { ...g, photo: await thumbnail(file) }
     })
+    signal?.throwIfAborted()
     const failed = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[]
     for (const r of results) if (r.status === 'fulfilled') guesses.push(r.value)
     if (failed.length) warnings.push(`${failed.length} furniture photo${failed.length > 1 ? 's' : ''} could not be identified: ${(failed[0].reason as Error)?.message ?? 'unknown error'}`)

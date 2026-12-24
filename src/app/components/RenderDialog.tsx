@@ -110,7 +110,7 @@ export function RenderDialog() {
             </div>
           )}
           {error && <div className="mt-3"><Callout tone="error">{error}</Callout></div>}
-          {ready && <p className="mt-3 text-[12px] text-[#8a847a]">Sent to {PROVIDERS[ai.active].label.split(' (')[0]} ({ai.providers[ai.active].imageModel}). About 4 to 7 US cents per render on your key.</p>}
+          {ready && <p className="mt-3 text-[12px] text-[#8a847a]">Sent to {PROVIDERS[ai.active].label.split(' (')[0]} ({ai.providers[ai.active].imageModel}). About 4 to 7 US cents per render on your key.{ai.active === 'gemini' && ' Google has no free tier for renders, so your key needs billing.'}</p>}
         </div>
         <div className="flex justify-end gap-2 border-t border-black/8 px-5 py-3">
           <Button onClick={close}>Close</Button>

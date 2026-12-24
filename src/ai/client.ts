@@ -168,7 +168,7 @@ async function callGemini(p: ProviderSettings, req: JSONRequest): Promise<string
       continue
     }
     lastErr = httpError(res.status, await res.text().catch(() => ''), 'gemini')
-    if (res.status !== 400) throw lastErr
+    if (res.status !== 400 || lastErr.kind === 'auth') throw lastErr
   }
   throw lastErr ?? new AIError('No answer from Gemini.', 'other')
 }
@@ -189,7 +189,9 @@ function httpError(status: number, body: string, who: string): AIError {
   const name = { openai: 'OpenAI', openrouter: 'OpenRouter', gemini: 'Gemini', custom: 'Your server' }[who] ?? who
   let detail = ''
   try { const j = JSON.parse(body); detail = j?.error?.message ?? j?.message ?? '' } catch { detail = body.slice(0, 200) }
-  if (status === 401 || status === 403) return new AIError(`${name} rejected the API key.${detail ? ` ${detail}` : ''}`, 'auth')
+  // Gemini answers 400, not 401, when the key itself is wrong.
+  const badKey = status === 401 || status === 403 || (who === 'gemini' && status === 400 && /api key (not valid|not found|expired)/i.test(detail))
+  if (badKey) return new AIError(`${name} rejected the API key.${detail ? ` ${detail}` : ''}`, 'auth')
   if (status === 429) return new AIError(`${name} rate limit or quota reached.${detail ? ` ${detail}` : ''}`, 'rate')
   return new AIError(`${name} error ${status}${detail ? `: ${detail}` : ''}`, 'other')
 }

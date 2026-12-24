@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { convexOverlap, findClashes, footprint, labelPoint, pointInPolygon, polygonArea, wallPieces } from './geometry'
+import { convexOverlap, findClashes, footprint, labelPoint, pointInPolygon, polygonArea, roomAreaText, wallPieces } from './geometry'
 import { estimateScale, normalizeTrace, type TraceResult } from './trace'
 import { rescaleProject } from './ops'
 import { sampleProject } from './sample'
@@ -8,6 +8,11 @@ import { emptyProject, type Opening, type Vec2, type Wall } from './types'
 const wall = (a: Vec2, b: Vec2, extra: Partial<Wall> = {}): Wall => ({ id: 'w', a, b, thickness: 0.2, height: 2.8, ...extra })
 
 describe('geometry', () => {
+  it('shows the printed room area when there is one, otherwise the measured one', () => {
+    const polygon: [number, number][] = [[0, 0], [4, 0], [4, 3], [0, 3]]
+    expect(roomAreaText({ polygon })).toBe('12.0')
+    expect(roomAreaText({ polygon, labelledArea: 10.96 })).toBe('11.0')
+  })
   it('measures polygon area', () => {
     expect(polygonArea([[0, 0], [4, 0], [4, 3], [0, 3]])).toBeCloseTo(12)
     expect(polygonArea([[0, 0], [4, 0], [4, 2], [2, 2], [2, 4], [0, 4]])).toBeCloseTo(12)

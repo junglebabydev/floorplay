@@ -2,7 +2,7 @@
 // furniture with names, room names placed in clear space, and a scale bar. Used by View mode.
 // Pure: no DOM, so it can be tested and reused (for example by the in-chat view).
 import { planDrawing, type Prim } from './drawing'
-import { footprint, labelPoint, pointInPolygon, polygonArea } from './geometry'
+import { footprint, labelPoint, pointInPolygon, roomArea, roomAreaText } from './geometry'
 import type { Project, Vec2 } from './types'
 
 const FLOOR: Record<string, string> = {
@@ -101,12 +101,12 @@ export function planSvg(p: Project): PlanSvg {
   const halo = 'stroke="#ffffff" stroke-width="0.07" stroke-linejoin="round" paint-order="stroke"'
   for (const r of p.rooms) {
     if (r.polygon.length < 3) continue
-    const area = r.labelledArea ?? polygonArea(r.polygon)
+    const area = roomArea(r)
     const size = area >= 8 ? 0.24 : area >= 3 ? 0.16 : 0.12
     const w = Math.max(r.name.length * size * 0.58, 4 * size), h = size * 2.3
     const [x, y] = clearSpot(r.polygon, w, h, pieces)
     out.push(`<text x="${n(x)}" y="${n(y - size * 0.55)}" font-size="${n(size)}" font-weight="700" fill="#1f1d1a" text-anchor="middle" dominant-baseline="central" ${halo}>${escapeXml(r.name)}</text>`)
-    out.push(`<text x="${n(x)}" y="${n(y + size * 0.65)}" font-size="${n(size * 0.75)}" fill="#6b665e" text-anchor="middle" dominant-baseline="central" ${halo}>${area.toFixed(area < 10 ? 1 : 2)} m²</text>`)
+    out.push(`<text x="${n(x)}" y="${n(y + size * 0.65)}" font-size="${n(size * 0.75)}" fill="#6b665e" text-anchor="middle" dominant-baseline="central" ${halo}>${roomAreaText(r)} m²</text>`)
   }
   out.push('</g>')
 

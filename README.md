@@ -68,7 +68,7 @@ Pick a provider in **Connect AI** and paste a key. Each provider has a model for
 
 | Provider | Plans | Photos | Renders |
 | --- | --- | --- | --- |
-| **Google Gemini** (default, free tier) | `gemini-3.8-flash` | `gemini-3.5-flash-lite` | `gemini-3.1-flash-image` |
+| **Google Gemini** (default, free tier except renders) | `gemini-3.8-flash` | `gemini-3.5-flash-lite` | `gemini-nano-banana-3` |
 | OpenRouter | `google/gemini-3.8-flash` | `qwen/qwen3-vl-235b-a22b-instruct` | `google/gemini-nano-banana-2.1` |
 | Anthropic | `claude-opus-5-5` | `claude-haiku-5-5` | not available |
 | OpenAI | `gpt-5` | same | not available |
@@ -87,9 +87,9 @@ We ran Floorimate's real prompts against 23 models on OpenRouter: a real 3-bedro
 | Best open models (Gemma 4 26B, Nemotron 3.5 Super VL) | 0.25 | $0.002 to $0.006 | Gemma all correct, within 9% |
 | Qwen3-VL 235B (open) | 0.15 | $0.008 | all correct, within 4%, $0.0004 a photo |
 
-Plans need a strong model; photos do not. Seven open models took over 5 minutes or failed on the plan, and the free OpenRouter endpoints were rate-limited. For renders, OpenRouter has no open-source image models; Gemini image models kept the layout and used the furniture photos. One plan was tested, so treat the plan scores as a guide.
+Plans need a strong model; photos do not. Seven open models took over 5 minutes or failed on the plan, and the free OpenRouter endpoints were rate-limited. For renders, OpenRouter has no open-source image models; Gemini image models (the evals ran before `gemini-nano-banana-3` came out) kept the layout and used the furniture photos. One plan was tested, so treat the plan scores as a guide.
 
-**Privacy.** Keys and projects are stored only in your browser (localStorage and IndexedDB). AI requests go directly from your browser to the provider you chose. Use **Forget keys** on a shared computer.
+**Privacy.** Keys and projects are stored only in your browser (localStorage and IndexedDB). AI requests go directly from your browser to the provider you chose. On Google's free tier, Google may use what you send to improve its products, and people may review it. Keys with billing are not used that way. ([Google's terms](https://ai.google.dev/gemini-api/terms)) Use **Forget keys** on a shared computer.
 
 **Want to use your ChatGPT or Claude subscription instead of a key?** Use Floorimate inside ChatGPT or Claude (above). In the web app itself, subscriptions cannot be used: Anthropic does not allow Claude subscriptions in third-party apps, and OpenAI's Sign in with ChatGPT is limited to partner apps.
 

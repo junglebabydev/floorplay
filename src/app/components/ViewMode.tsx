@@ -8,7 +8,7 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/OrbitControls.js'
 import { Box, Map as MapIcon, Pencil, RotateCcw } from 'lucide-react'
-import { labelPoint, polygonArea } from '../../core/geometry'
+import { labelPoint, roomAreaText } from '../../core/geometry'
 import { viewPresets, type CameraPreset } from '../../core/cameras'
 import { planSvg } from '../../core/plansvg'
 import { useStore } from '../store'
@@ -236,7 +236,6 @@ export function ViewMode() {
   const zoomOut = () => (mode === '2d' ? zoomAt(innerWidth / 2, (frame.current.top + frame.current.bottom) / 2, 1 / 1.35) : bus.current.push({ kind: 'zoom', k: 1.38 }))
   const reset = () => (mode === '2d' ? fit() : goto(place))
   const close = () => useStore.setState({ viewOpen: false })
-  const roomArea = (r: (typeof project.rooms)[number]) => r.labelledArea ?? polygonArea(r.polygon)
 
   return (
     <div className="fixed inset-0 z-40 bg-gradient-to-b from-[#eef0ef] to-[#e4e1da] text-[#1f1d1a]" data-testid="view-mode">
@@ -262,7 +261,7 @@ export function ViewMode() {
             {project.rooms.filter((r) => r.polygon.length >= 3).map((r) => (
               <div key={r.id} ref={(el) => { if (el) labelEls.current.set(r.id, el); else labelEls.current.delete(r.id) }} style={{ display: 'none' }}
                 className="absolute left-0 top-0 whitespace-nowrap rounded-full border border-[#d6d1c7] bg-white/95 px-2.5 py-1 text-xs font-semibold sm:text-sm">
-                {r.name} <span className="font-normal text-[#5d5850]">{roomArea(r).toFixed(roomArea(r) < 10 ? 1 : 2)} m²</span>
+                {r.name} <span className="font-normal text-[#5d5850]">{roomAreaText(r)} m²</span>
               </div>
             ))}
           </div>

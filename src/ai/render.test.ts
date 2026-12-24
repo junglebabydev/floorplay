@@ -31,7 +31,7 @@ describe('lifelike renders', () => {
     const calls = fake(() => json({ candidates: [{ content: { parts: [{ text: 'here' }, { inlineData: { mimeType: 'image/png', data: 'OUT' } }] } }] }))
     const out = await renderLifelike(keyed('gemini'), { view, refs: [sofa] })
     expect(out).toBe('data:image/png;base64,OUT')
-    expect(calls[0].url).toContain('/models/gemini-3.1-flash-image:generateContent')
+    expect(calls[0].url).toContain('/models/gemini-nano-banana-3:generateContent')
     expect(calls[0].headers['x-goog-api-key']).toBe('k')
     expect(calls[0].body.generationConfig).toEqual({ responseModalities: ['TEXT', 'IMAGE'] })
     const parts = (calls[0].body.contents as { parts: { inline_data?: { data: string } }[] }[])[0].parts
