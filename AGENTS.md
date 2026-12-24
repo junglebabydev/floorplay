@@ -1,6 +1,6 @@
 # Agents guide: Floorimate
 
-A static web app (Vite, React 19, TypeScript, three.js via react-three-fiber, Tailwind v4). No backend: AI calls go from the browser to the user's provider with the user's key.
+A static web app (Vite, React 19, TypeScript, three.js via react-three-fiber, Tailwind v4). AI calls go from the browser to the user's provider with the user's key. An optional Supabase backend (accounts, saved homes, AI with our key) is built but off unless the build has `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
 
 ## Commands
 
@@ -19,11 +19,13 @@ A static web app (Vite, React 19, TypeScript, three.js via react-three-fiber, Ta
 - `mcp`: the MCP App for ChatGPT and Claude. `home.ts` turns what the chat model traced into a project (pure, tested); `server.ts` registers the `show_home` tool and the `ui://` view; `widget/` is the in-chat view (single-file build via `pnpm build:mcp`); `worker.ts` (Cloudflare) and `node.ts` (local) serve it through `http.ts`. Keep the tool stateless and read-only.
 - `src/app/pro.ts`: Pro switch and licence hook. Free exports get the "Made with Floorimate" mark (`watermark.ts`). `video.ts` records the walkthrough with MediaRecorder; `actions.ts` gates exports.
 - `src/app/pipeline.ts`: `readPlan` (plan to 3D home, used by `components/Start.tsx`) and `addDetails` (room photos and furniture for an open home, used by `components/AddDetails.tsx`). Uploads must survive a cancel or a failed request.
+- `server`: Supabase Edge Functions, bundled by `pnpm build:server`. `ai.ts` runs only the fixed jobs in `src/ai/tasks.ts` and books each one through the `reserve_ai` SQL function first. `supabase/migrations` holds the tables and access rules, tested in `server/accounts.test.ts`. Never edit a migration that has been pushed to a live project; add a new one.
+- `src/app/cloud.ts`: the app's side of accounts. `src/ai/hosted.ts` sends jobs to our server only when the person has no key of their own.
 - `src/app`: React UI. State is one zustand store (`store.ts`); every edit goes through `update(fn, key)` so undo works and drags merge into one step.
 
 ## Rules
 
 - Keep `src/core`, `src/ai` and `src/three` free of React so they can be reused (for example in an MCP App).
-- Never send keys or user content anywhere except the provider the user picked. No analytics.
+- Never send keys anywhere except the provider the user picked. User content goes only there, or to our server for a signed-in person. No analytics.
 - AI answers are untrusted: validate and clamp them (see `validateTrace`, `validateFurniture`).
 - Add a unit test for any geometry or parsing change.

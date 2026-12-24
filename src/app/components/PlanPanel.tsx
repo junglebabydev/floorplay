@@ -3,6 +3,7 @@ import { DoorOpen, MousePointer2, PenLine, Ruler, Shapes, Sparkles, SquareDashed
 import { prepareImage } from '../../ai/image'
 import { tracePlan } from '../../ai/tasks'
 import { isConfigured, PROVIDERS } from '../../ai/providers'
+import { aiReady } from '../../ai/hosted'
 import { normalizeTrace } from '../../core/trace'
 import { wallLength } from '../../core/geometry'
 import type { OpeningKind } from '../../core/types'
@@ -38,7 +39,7 @@ export function PlanPanel() {
 
   const trace = async () => {
     if (!img) return
-    if (!isConfigured(ai)) { openSettings(true); notify('Connect an AI provider first, or trace by hand with the tools below.'); return }
+    if (!aiReady(ai)) { openSettings(true); notify('Connect an AI provider first, or trace by hand with the tools below.'); return }
     if (p.walls.length && !confirm('Replace the walls, doors and rooms already on this plan with the AI trace?')) return
     setBusy(true)
     setReport(null)

@@ -1,14 +1,17 @@
 // The first screen: a sample home to look at and one thing to do, upload the floor plan. The 3D home comes
 // straight after, and home photos and furniture are added to it later (AddDetails).
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Eye, FolderOpen, ImagePlus, LayoutTemplate, Sparkles, X } from 'lucide-react'
 import { isConfigured, PROVIDERS } from '../../ai/providers'
+import { aiReady } from '../../ai/hosted'
 import { sampleProject } from '../../core/sample'
 import { emptyProject, uid } from '../../core/types'
 import { BRAND } from '../brand'
 import { readProjectFile } from '../files'
 import { readPlan } from '../pipeline'
+import { cloudOn, deleteHome, openHome, takePendingPlan } from '../cloud'
 import { useStore } from '../store'
+import { Account } from './Account'
 import { ConnectStep } from './ConnectStep'
 import { ProgressSteps, useProgress } from './Progress'
 import { SamplePreview } from './SamplePreview'
@@ -22,7 +25,7 @@ export function openSample(view = false) {
 }
 
 export function Start() {
-  const { ai, openSettings, recent, recentLoaded, openRecent, deleteRecent, setProject, setPanel, notify } = useStore()
+  const { ai, openSettings, recent, recentLoaded, cloudHomes, user, setProject, setPanel, notify } = useStore()
   const [plan, setPlan] = useState<File | null>(null)
   const [planNotes, setPlanNotes] = useState('')
   const [busy, setBusy] = useState(false)
@@ -31,8 +34,11 @@ export function Start() {
   const abort = useRef<AbortController | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const planUrl = useMemo(() => (plan ? URL.createObjectURL(plan) : ''), [plan])
-  const connected = isConfigured(ai)
-  const firstVisit = recentLoaded && !recent.length
+  const connected = aiReady(ai)
+  const homes = [...recent, ...cloudHomes.filter((c) => !recent.some((r) => r.id === c.id))].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+  const firstVisit = recentLoaded && !homes.length
+  // Back from signing in: the plan chosen before leaving.
+  useEffect(() => { takePendingPlan().then((f) => { if (f) setPlan(f) }) }, [])
 
   const choose = (f: File | null) => { setPlan(f); setFailed(null) }
 
@@ -66,7 +72,7 @@ export function Start() {
   return (
     <div className="min-h-full overflow-y-auto bg-[#f6f5f2]" data-testid="start">
       <div className="mx-auto max-w-5xl px-5 py-6 sm:py-10">
-        <div className="flex items-center gap-2 text-sm font-semibold text-[#2f6f5e]"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[#2f6f5e] text-white"><LayoutTemplate size={16} /></span> {BRAND.name}</div>
+        <div className="flex items-center gap-2 text-sm font-semibold text-[#2f6f5e]"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[#2f6f5e] text-white"><LayoutTemplate size={16} /></span> {BRAND.name}<span className="ml-auto"><Account /></span></div>
         <h1 className="mt-5 text-3xl font-semibold tracking-tight sm:text-4xl">See your floor plan in 3D</h1>
         <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-[#4a463f]">Add a picture of your floor plan and look around your home. You can add your own furniture after that.</p>
 
@@ -99,23 +105,23 @@ export function Start() {
                 {connected ? (
                   <>
                     <Button variant="primary" className="w-full !py-3 !text-base" onClick={build} data-testid="build"><Sparkles size={17} /> {failed ? 'Try again' : 'Show it in 3D'}</Button>
-                    <p className="text-center text-xs text-[#6b665e]">Read by {PROVIDERS[ai.active].label.split(' (')[0]}. <button className="underline" onClick={() => openSettings(true)} data-testid="change-ai">Change AI or key</button></p>
+                    <p className="text-center text-xs text-[#6b665e]">{isConfigured(ai) ? `Read by ${PROVIDERS[ai.active].label.split(' (')[0]}.` : 'Read by the Floorimate AI.'} <button className="underline" onClick={() => openSettings(true)} data-testid="change-ai">Change AI or key</button></p>
                   </>
-                ) : <ConnectStep action="Save and show it in 3D" onDone={build} />}
+                ) : <ConnectStep action="Save and show it in 3D" onDone={build} plan={plan} />}
               </div>
             )}
           </section>
 
           <div className="space-y-4">
-            {recent.length > 0 && (
+            {homes.length > 0 && (
               <section className="overflow-hidden rounded-2xl border border-black/8 bg-white">
-                <h2 className="px-4 pb-1 pt-3 text-sm font-semibold">Your homes in this browser</h2>
+                <h2 className="px-4 pb-1 pt-3 text-sm font-semibold">{user ? 'Your homes' : 'Your homes in this browser'}</h2>
                 <ul className="divide-y divide-black/6">
-                  {recent.map((r) => (
+                  {homes.map((r) => (
                     <li key={r.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                      <button className="min-w-0 flex-1 truncate text-left font-medium hover:text-[#2f6f5e]" onClick={() => openRecent(r.id)}>{r.name}</button>
+                      <button className="min-w-0 flex-1 truncate text-left font-medium hover:text-[#2f6f5e]" onClick={() => openHome(r.id)}>{r.name}</button>
                       <span className="text-xs text-[#6b665e]">{new Date(r.updatedAt).toLocaleDateString()}</span>
-                      <button className="text-xs text-[#b42f2f] hover:underline" onClick={() => confirm(`Delete "${r.name}" from this browser?`) && deleteRecent(r.id)}>Delete</button>
+                      <button className="text-xs text-[#b42f2f] hover:underline" onClick={() => confirm(`Delete "${r.name}" from ${user ? 'your account and ' : ''}this browser?`) && deleteHome(r.id)}>Delete</button>
                     </li>
                   ))}
                 </ul>
@@ -138,7 +144,7 @@ export function Start() {
           <button className="underline" onClick={() => { setProject(emptyProject()); setPanel('plan') }} data-testid="start-new">Draw a plan by hand</button>
         </div>
         <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) openFile(f); e.target.value = '' }} />
-        <p className="mt-8 text-xs text-[#6b665e]">Your homes are saved in this browser. Pictures go only to the AI you connect. Free and <a className="underline" href={BRAND.repo} target="_blank" rel="noreferrer">open source</a>.</p>
+        <p className="mt-8 text-xs text-[#6b665e]">{user ? 'Your homes are saved in this browser and in your account.' : 'Your homes are saved in this browser.'} {cloudOn ? 'With your own AI key, pictures go straight to that AI. Without one, they go through Floorimate to its AI.' : 'Pictures go only to the AI you connect.'} Free and <a className="underline" href={BRAND.repo} target="_blank" rel="noreferrer">open source</a>.</p>
       </div>
     </div>
   )

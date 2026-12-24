@@ -1,7 +1,7 @@
 // Adds home photos and furniture to a home that is already in 3D.
 import { useMemo, useRef, useState } from 'react'
 import { Film, ImagePlus, Sofa, Sparkles, X } from 'lucide-react'
-import { isConfigured } from '../../ai/providers'
+import { aiReady } from '../../ai/hosted'
 import { addDetails, withDetails, type FurniturePhoto, type StepId } from '../pipeline'
 import { useStore } from '../store'
 import { ConnectStep } from './ConnectStep'
@@ -105,9 +105,9 @@ export function AddDetails() {
                   </div>
                 )}
               </section>
-              {any && !isConfigured(ai) && <ConnectStep action="Save and add to my home" onDone={add} />}
+              {any && !aiReady(ai) && <ConnectStep action="Save and add to my home" onDone={add} />}
             </div>
-            {(!any || isConfigured(ai)) && (
+            {(!any || aiReady(ai)) && (
               <div className="flex justify-end gap-2 border-t border-black/8 px-5 py-3">
                 <Button onClick={close}>Not now</Button>
                 <Button variant="primary" disabled={!any} onClick={add} data-testid="add-run"><Sparkles size={15} /> Add to my home</Button>

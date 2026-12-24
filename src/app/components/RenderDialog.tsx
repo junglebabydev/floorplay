@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Download, RefreshCw, Sparkles, X } from 'lucide-react'
-import { canRender, PROVIDERS } from '../../ai/providers'
+import { renderReady, onHosted } from '../../ai/hosted'
+import { PROVIDERS } from '../../ai/providers'
 import { renderLifelike, type RenderReference } from '../../ai/render'
 import type { ImageInput } from '../../ai/client'
 import { pointInPolygon } from '../../core/geometry'
@@ -82,7 +83,7 @@ export function RenderDialog() {
     notify('Render saved.')
   }
 
-  const ready = canRender(ai)
+  const ready = renderReady(ai)
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4" onMouseDown={(e) => e.target === e.currentTarget && !busy && close()}>
       <div className="flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-[#fbfaf8] shadow-2xl" data-testid="render-dialog">
@@ -110,7 +111,8 @@ export function RenderDialog() {
             </div>
           )}
           {error && <div className="mt-3"><Callout tone="error">{error}</Callout></div>}
-          {ready && <p className="mt-3 text-[12px] text-[#8a847a]">Sent to {PROVIDERS[ai.active].label.split(' (')[0]} ({ai.providers[ai.active].imageModel}). About 4 to 7 US cents per render on your key.{ai.active === 'gemini' && ' Google has no free tier for renders, so your key needs billing.'}</p>}
+          {ready && onHosted(ai) && <p className="mt-3 text-[12px] text-[#8a847a]">Sent to the Floorimate AI. Counts toward your allowance.</p>}
+          {ready && !onHosted(ai) && <p className="mt-3 text-[12px] text-[#8a847a]">Sent to {PROVIDERS[ai.active].label.split(' (')[0]} ({ai.providers[ai.active].imageModel}). About 4 to 7 US cents per render on your key.{ai.active === 'gemini' && ' Google has no free tier for renders, so your key needs billing.'}</p>}
         </div>
         <div className="flex justify-end gap-2 border-t border-black/8 px-5 py-3">
           <Button onClick={close}>Close</Button>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Camera, Trash2 } from 'lucide-react'
 import { prepareImage } from '../../ai/image'
 import { readRoomFinish } from '../../ai/tasks'
-import { isConfigured } from '../../ai/providers'
+import { aiReady } from '../../ai/hosted'
 import { FLOOR_FINISHES, FLOOR_FINISH_LIST } from '../../core/catalog'
 import { polygonArea, roomAreaText } from '../../core/geometry'
 import type { FloorFinish } from '../../core/types'
@@ -18,7 +18,7 @@ export function RoomsPanel() {
 
   const fromPhoto = async (files: File[]) => {
     if (!room) return
-    if (!isConfigured(ai)) { openSettings(true); return }
+    if (!aiReady(ai)) { openSettings(true); return }
     setBusy(true)
     setNote('')
     try {

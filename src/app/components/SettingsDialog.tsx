@@ -70,7 +70,7 @@ export function SettingsDialog() {
             </div>
           </Field>
           {id === 'gemini' && (
-            <Callout>Free to start: a Google AI Studio key comes with a free daily allowance, usually enough for a few homes a day. Limits vary by account. Lifelike renders are not in the free tier: add billing in AI Studio for those, or for more homes. On the free tier, Google may use what you send to improve its products, and people may review it. With billing on, it does not.</Callout>
+            <Callout>Free to start: a Google AI Studio key comes with a free daily allowance. Google sets the limit, and it varies by account. Lifelike renders are not in the free tier: add billing in AI Studio for those, or for more homes. On the free tier, Google may use what you send to improve its products, and people may review it. With billing on, it does not.</Callout>
           )}
           <Field label="Model for floor plans" hint="Use a model that can read images. Test connection lists the ones your key can use.">
             <input className={inputCls} value={cfg.model} onChange={(e) => setP({ model: e.target.value })} list={`models-${id}`} data-testid="model" />

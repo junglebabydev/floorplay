@@ -2,6 +2,7 @@
 // furniture) into a photo-like image with an image-generation model. Prompt and defaults come
 // from our evals: Gemini image models kept the layout and camera, and used the furniture photos.
 import { AIError, type ImageInput } from './client'
+import { callHosted, onHosted } from './hosted'
 import type { AISettings } from './providers'
 
 export interface RenderReference { image: ImageInput; name: string }
@@ -40,6 +41,7 @@ const dataUrl = (im: ImageInput) => `data:${im.mediaType};base64,${im.base64}`
 
 /** Returns the render as a data URL. */
 export async function renderLifelike(settings: AISettings, req: RenderRequest): Promise<string> {
+  if (onHosted(settings)) return callHosted({ job: 'render', view: req.view, refs: (req.refs ?? []).slice(0, 4), floor: req.floor }, req.signal)
   const id = settings.active
   const p = settings.providers[id]
   const model = p.imageModel?.trim()
