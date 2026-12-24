@@ -22,7 +22,7 @@ function Sample({ turn }: { turn: boolean }) {
   useEffect(() => { gl.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.3)] }, [gl])
   const look = (seconds: number) => {
     const a = 2.15 + Math.sin(seconds / 9) * 0.6
-    const d = (span * 1.12 * Math.max(1, 1.45 / (size.width / size.height)))
+    const d = span * 1.32 * Math.max(1, 1.45 / (size.width / size.height))
     camera.position.set(cx + Math.cos(a) * d * 0.62, d * 0.7, cy + Math.sin(a) * d * 0.62)
     camera.lookAt(cx, 0, cy)
   }

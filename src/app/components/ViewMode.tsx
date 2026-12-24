@@ -160,6 +160,7 @@ export function ViewMode() {
   const [sharing, setSharing] = useState(false)
   const bus = useRef<Command[]>([])
   const frame = useRef<Frame>({ top: 0, bottom: innerHeight })
+  const zoomEl = useRef<HTMLDivElement>(null)
   const labelEls = useRef(new Map<string, HTMLDivElement>())
   const drawn = useMemo(() => planSvg(project), [project])
   const hasOriginal = Boolean(project.image?.dataUrl)
@@ -171,8 +172,12 @@ export function ViewMode() {
     bus.current.push({ kind: 'goto', preset, instant })
   }
   useLayoutEffect(() => {
-    frame.current = measureFrame()
-    const onResize = () => { frame.current = measureFrame() }
+    const onResize = () => {
+      frame.current = measureFrame()
+      // Keep + / - / Reset clear of the panels on short screens.
+      if (zoomEl.current) zoomEl.current.style.top = `${(frame.current.top + frame.current.bottom) / 2}px`
+    }
+    onResize()
     addEventListener('resize', onResize)
     return () => removeEventListener('resize', onResize)
   }, [mode])
@@ -293,7 +298,7 @@ export function ViewMode() {
         </div>
       </div>
 
-      <div data-view-zoom className="absolute right-3 top-1/2 z-10 grid -translate-y-1/2 gap-2 sm:right-4 sm:gap-2.5" role="group" aria-label="Zoom">
+      <div ref={zoomEl} data-view-zoom className="absolute right-3 top-1/2 z-10 grid -translate-y-1/2 gap-2 sm:right-4 sm:gap-2.5" role="group" aria-label="Zoom">
         {[['Zoom in', '+', zoomIn, 'view-zoom-in'], ['Zoom out', '−', zoomOut, 'view-zoom-out']].map(([label, sign, fn, id]) => (
           <button key={id as string} onClick={fn as () => void} title={label as string} aria-label={label as string} data-testid={id as string}
             className="grid h-[52px] w-[52px] place-items-center rounded-2xl border-2 border-[#d6d1c7] bg-white text-[28px] font-semibold shadow-[0_4px_16px_rgba(0,0,0,0.10)] sm:h-[60px] sm:w-[60px]">{sign as string}</button>
