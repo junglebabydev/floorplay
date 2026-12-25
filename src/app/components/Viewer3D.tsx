@@ -20,7 +20,7 @@ export const sceneRegistry: {
 } = {}
 
 /** Lets exports, renders and the walkthrough recorder reach the live renderer and camera. */
-function Registrar() {
+export function Registrar() {
   const { gl, scene, camera, controls } = useThree() as unknown as { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null }
   useEffect(() => {
     Object.assign(sceneRegistry, { gl, scene, camera, controls })

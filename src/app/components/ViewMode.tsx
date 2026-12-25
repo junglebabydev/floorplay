@@ -7,12 +7,13 @@ import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/OrbitControls.js'
-import { Box, Map as MapIcon, Pencil, RotateCcw } from 'lucide-react'
+import { Box, Map as MapIcon, Pencil, RotateCcw, Share2, Sofa } from 'lucide-react'
 import { labelPoint, roomAreaText } from '../../core/geometry'
 import { viewPresets, type CameraPreset } from '../../core/cameras'
 import { planSvg } from '../../core/plansvg'
 import { useStore } from '../store'
-import { Furniture, Home, sceneRegistry } from './Viewer3D'
+import { SharePanel } from './SharePanel'
+import { Furniture, Home, Registrar, sceneRegistry } from './Viewer3D'
 
 type Command = { kind: 'goto'; preset: CameraPreset; instant?: boolean } | { kind: 'zoom'; k: number }
 interface Frame { top: number; bottom: number }
@@ -142,6 +143,8 @@ function Choice({ label, on, onClick, testId, big, icon }: { label: string; on: 
   )
 }
 
+const cardButton = 'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 px-3 text-sm font-semibold'
+
 export function ViewMode() {
   const project = useStore((s) => s.project)!
   const showFurniture = useStore((s) => s.showFurniture)
@@ -154,8 +157,10 @@ export function ViewMode() {
   const [names, setNames] = useState(true)
   const [lowWalls, setLowWalls] = useState(true)
   const [plan, setPlan] = useState<'drawn' | 'original'>('drawn')
+  const [sharing, setSharing] = useState(false)
   const bus = useRef<Command[]>([])
   const frame = useRef<Frame>({ top: 0, bottom: innerHeight })
+  const zoomEl = useRef<HTMLDivElement>(null)
   const labelEls = useRef(new Map<string, HTMLDivElement>())
   const drawn = useMemo(() => planSvg(project), [project])
   const hasOriginal = Boolean(project.image?.dataUrl)
@@ -167,8 +172,12 @@ export function ViewMode() {
     bus.current.push({ kind: 'goto', preset, instant })
   }
   useLayoutEffect(() => {
-    frame.current = measureFrame()
-    const onResize = () => { frame.current = measureFrame() }
+    const onResize = () => {
+      frame.current = measureFrame()
+      // Keep + / - / Reset clear of the panels on short screens.
+      if (zoomEl.current) zoomEl.current.style.top = `${(frame.current.top + frame.current.bottom) / 2}px`
+    }
+    onResize()
     addEventListener('resize', onResize)
     return () => removeEventListener('resize', onResize)
   }, [mode])
@@ -253,6 +262,7 @@ export function ViewMode() {
           <Home />
           <Furniture />
           <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI * 0.495} />
+          <Registrar />
           <Rig bus={bus} lowWalls={lowWalls} frame={frame} />
           {names && <RoomLabels els={labelEls} lowWalls={lowWalls} mainIds={mainIds} />}
         </Canvas>
@@ -280,11 +290,15 @@ export function ViewMode() {
 
       <div data-view-card className="absolute left-3 right-3 top-3 z-10 rounded-2xl border border-[#d6d1c7] bg-white px-4 py-3 shadow-[0_6px_24px_rgba(0,0,0,0.08)] sm:right-auto sm:max-w-[330px]">
         <h1 className="text-base font-bold leading-snug sm:text-lg">{project.name}</h1>
-        <p className="mt-0.5 text-sm text-[#5d5850]">{project.rooms.length} rooms, {project.furniture.length} pieces of furniture.<span className="hidden sm:inline"> Use the buttons at the bottom. Drag the picture to look around.</span></p>
-        <button onClick={close} className="mt-2 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 border-[#d6d1c7] px-3 text-sm font-semibold hover:border-[#b9b2a5]" data-testid="view-close"><Pencil size={15} /> Back to editing</button>
+        <p className="mt-0.5 text-sm text-[#5d5850]">{project.rooms.length} rooms{project.furniture.length ? `, ${project.furniture.length} pieces of furniture` : ''}.<span className="hidden sm:inline"> Use the buttons at the bottom. Drag the picture to look around.</span></p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <button onClick={() => setSharing(true)} className={`${cardButton} border-[#234c41] bg-[#234c41] text-white`} data-testid="view-share"><Share2 size={15} /> Share</button>
+          {!project.furniture.length && project.rooms.length > 0 && <button onClick={() => useStore.setState({ addOpen: true })} className={`${cardButton} border-[#d6d1c7] hover:border-[#b9b2a5]`} data-testid="view-add"><Sofa size={15} /> Add furniture</button>}
+          <button onClick={close} className={`${cardButton} border-[#d6d1c7] hover:border-[#b9b2a5]`} data-testid="view-close"><Pencil size={15} /> Edit</button>
+        </div>
       </div>
 
-      <div data-view-zoom className="absolute right-3 top-1/2 z-10 grid -translate-y-1/2 gap-2 sm:right-4 sm:gap-2.5" role="group" aria-label="Zoom">
+      <div ref={zoomEl} data-view-zoom className="absolute right-3 top-1/2 z-10 grid -translate-y-1/2 gap-2 sm:right-4 sm:gap-2.5" role="group" aria-label="Zoom">
         {[['Zoom in', '+', zoomIn, 'view-zoom-in'], ['Zoom out', '−', zoomOut, 'view-zoom-out']].map(([label, sign, fn, id]) => (
           <button key={id as string} onClick={fn as () => void} title={label as string} aria-label={label as string} data-testid={id as string}
             className="grid h-[52px] w-[52px] place-items-center rounded-2xl border-2 border-[#d6d1c7] bg-white text-[28px] font-semibold shadow-[0_4px_16px_rgba(0,0,0,0.10)] sm:h-[60px] sm:w-[60px]">{sign as string}</button>
@@ -314,6 +328,7 @@ export function ViewMode() {
           {mode === '3d' && <Switch label="Low walls" on={lowWalls} onClick={() => setLowWalls(!lowWalls)} testId="view-walls" />}
         </div>
       </nav>
+      {sharing && <SharePanel onClose={() => setSharing(false)} />}
     </div>
   )
 }

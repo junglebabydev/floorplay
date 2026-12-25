@@ -3,11 +3,12 @@ import { pointInPolygon } from '../core/geometry'
 import { arcAnglesYUp, planDrawing, type Drawing, type Layer } from '../core/drawing'
 import { toDXF } from '../core/dxf'
 import type { Project } from '../core/types'
+import { exportGLB } from '../three/scene'
 import { BRAND, WATERMARK } from './brand'
 import { sceneRegistry } from './components/Viewer3D'
 import { canvasBlob, finishImage } from './watermark'
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'home'
+export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'home'
 
 export function download(blob: Blob, name: string) {
   const a = document.createElement('a')
@@ -21,20 +22,28 @@ export function download(blob: Blob, name: string) {
 
 /** The current 3D view as a PNG data URL (the canvas keeps its drawing buffer). */
 export function captureView(): string {
-  const gl = sceneRegistry.gl
+  const { gl, scene, camera } = sceneRegistry
   if (!gl) throw new Error('Open the 3D view first.')
-  if (sceneRegistry.scene && sceneRegistry.camera) gl.render(sceneRegistry.scene, sceneRegistry.camera)
-  return gl.domElement.toDataURL('image/png')
+  if (!scene || !camera) return gl.domElement.toDataURL('image/png')
+  // View mode shifts the picture to clear its panels. The saved image has no panels, so centre it.
+  const v = camera.view?.enabled ? { ...camera.view } : null
+  if (v) camera.clearViewOffset()
+  gl.render(scene, camera)
+  const url = gl.domElement.toDataURL('image/png')
+  if (v) camera.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height)
+  return url
 }
 
-export async function exportImage(p: Project, mark: boolean) {
+const fileOf = (part: BlobPart, name: string, type: string) => new File([part], name, { type })
+
+export async function imageFile(p: Project, mark: boolean): Promise<File> {
   const c = await finishImage(captureView(), mark)
-  download(await canvasBlob(c), `${slug(p.name)}-3d.png`)
+  return fileOf(await canvasBlob(c), `${slug(p.name)}-3d.png`, 'image/png')
 }
 
-export function exportDXF(p: Project, mark: boolean) {
+export function dxfFile(p: Project, mark: boolean): File {
   const dxf = toDXF(planDrawing(p, { furniture: true }), { title: p.name, note: mark ? `${WATERMARK} - ${BRAND.site}` : undefined })
-  download(new Blob([dxf], { type: 'application/dxf' }), `${slug(p.name)}.dxf`)
+  return fileOf(dxf, `${slug(p.name)}.dxf`, 'application/dxf')
 }
 
 // ---------- Plan drawing on a canvas (for the PDF) ----------
@@ -108,7 +117,7 @@ export function roomOf(p: Project, x: number, y: number) {
   return p.rooms.find((r) => pointInPolygon([x, y], r.polygon))?.name ?? '-'
 }
 
-export async function exportPDF(p: Project, mark: boolean) {
+export async function pdfFile(p: Project, mark: boolean): Promise<File> {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
   const W = 297, H = 210, M = 12
@@ -155,5 +164,13 @@ export async function exportPDF(p: Project, mark: boolean) {
     y += 6.2
   })
   footer()
-  download(doc.output('blob'), `${slug(p.name)}-plan.pdf`)
+  return fileOf(doc.output('blob'), `${slug(p.name)}-plan.pdf`, 'application/pdf')
+}
+
+// ---------- 3D model ----------
+
+export async function modelFile(p: Project): Promise<File> {
+  const objs = [sceneRegistry.home, sceneRegistry.furniture].filter((o) => o !== undefined)
+  if (!objs.length) throw new Error('Open the 3D view once before exporting.')
+  return fileOf(await exportGLB(objs), `${slug(p.name)}.glb`, 'model/gltf-binary')
 }

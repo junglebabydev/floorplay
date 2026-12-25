@@ -75,6 +75,17 @@ export async function recordTour(p: Project, mark: boolean, onProgress: (f: numb
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
   const stopped = new Promise<void>((resolve) => { rec.onstop = () => resolve() })
 
+  // Draw the 3D view at the video's own size, so tall phone screens don't crop it. The canvas on the page
+  // keeps its place and shows the same picture letterboxed.
+  const size = gl.getSize(new THREE.Vector2()), ratio = gl.getPixelRatio()
+  const lens = { fov: camera.fov, aspect: camera.aspect, view: camera.view ? { ...camera.view } : null, fit: gl.domElement.style.objectFit }
+  gl.domElement.style.objectFit = 'contain'
+  gl.setPixelRatio(1)
+  gl.setSize(W, H, false)
+  camera.fov = 45
+  camera.aspect = W / H
+  camera.clearViewOffset()
+
   const saved = { pos: camera.position.clone(), quat: camera.quaternion.clone(), target: controls?.target.clone(), clip: gl.clippingPlanes, enabled: controls?.enabled ?? true }
   if (controls) controls.enabled = false
   const shots = tourShots(p)
@@ -113,6 +124,14 @@ export async function recordTour(p: Project, mark: boolean, onProgress: (f: numb
     await stopped
     stream.getTracks().forEach((tr) => tr.stop())
     gl.clippingPlanes = saved.clip
+    gl.domElement.style.objectFit = lens.fit
+    gl.setPixelRatio(ratio)
+    gl.setSize(size.x, size.y, false)
+    camera.fov = lens.fov
+    camera.aspect = lens.aspect
+    const v = lens.view
+    if (v?.enabled) camera.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height)
+    camera.updateProjectionMatrix()
     camera.position.copy(saved.pos); camera.quaternion.copy(saved.quat)
     if (controls) { if (saved.target) controls.target.copy(saved.target); controls.enabled = saved.enabled; controls.update() }
   }

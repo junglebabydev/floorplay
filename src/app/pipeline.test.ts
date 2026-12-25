@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setFetch } from '../ai/client'
 import { defaultAISettings } from '../ai/providers'
-import { runPipeline, type StepId, type StepStatus, type WizardInput } from './pipeline'
+import { emptyProject, type Project } from '../core/types'
+import { addDetails, readPlan, withDetails, type DetailsInput, type PlanInput, type Report, type StepId, type StepStatus } from './pipeline'
 
 // Decoding images needs a browser canvas; the steps only need something image-shaped.
 vi.mock('../ai/image', () => {
@@ -19,55 +20,88 @@ const TRACE = {
 
 const ai = () => { const s = defaultAISettings(); s.providers.gemini.apiKey = 'k'; return s }
 const file = (name: string) => new File(['x'], name, { type: 'image/png' })
-const input = (): WizardInput => ({ name: 'Home', plan: file('plan.png'), planNotes: '', media: [file('room.png')], furniture: [{ file: file('sofa.png'), hint: '' }] })
+const plan = (): PlanInput => ({ name: 'Home', plan: file('plan.png'), planNotes: '' })
+const details = (): DetailsInput => ({ media: [file('room.png')], furniture: [{ file: file('sofa.png'), hint: '' }] })
+const home = (): Project => ({ ...emptyProject('Home'), rooms: [{ id: 'r1', name: 'Living', polygon: [[0, 0], [8, 0], [8, 6], [0, 6]], floor: 'plain', floorColor: '#ffffff' }] })
+const FINISHES = { rooms: [{ name: 'Living', floor: 'marble', floor_color: '#eeeeee', wall_color: '#fafafa' }], notes: '' }
+const SOFA = { kind: 'sofa', name: 'Sofa', width_cm: 200, depth_cm: 90, height_cm: 80, color: '#888888', accent: '#777777', size_source: 'estimate', confidence: 'medium', notes: '', room: 'Living' }
 
-/** Runs with a fake provider; `respond` gets the request number, from 0. */
-function run(respond: (i: number) => Response | Promise<Response>, signal?: AbortSignal) {
+/** A fake provider; `respond` gets the request number (from 0) and what was asked. */
+function fake(respond: (i: number, body: string) => Response | Promise<Response>) {
   const steps: Partial<Record<StepId, StepStatus>> = {}
   let calls = 0
-  setFetch((async () => respond(calls++)) as unknown as typeof fetch)
-  const done = runPipeline(ai(), input(), (s, status) => { steps[s] = status }, signal)
-  return { done, steps, calls: () => calls }
+  setFetch((async (_: unknown, init?: RequestInit) => respond(calls++, String(init?.body))) as unknown as typeof fetch)
+  return { report: ((s, status) => { steps[s] = status }) as Report, steps, calls: () => calls }
 }
+const read = (f: ReturnType<typeof fake>, signal?: AbortSignal) => readPlan(ai(), plan(), f.report, signal)
+const add = (f: ReturnType<typeof fake>, p = home(), signal?: AbortSignal, input = details()) => addDetails(ai(), p, input, f.report, signal)
+const isFurniture = (body: string) => body.includes('Identify this piece')
 const aborted = () => { throw new DOMException('Aborted', 'AbortError') }
+const quota = () => json({ error: { message: 'quota' } }, 429)
 
 afterEach(() => setFetch((...a) => fetch(...a)))
 
-describe('Process', () => {
-  it('stops without a project when cancelled while the plan is being read', async () => {
-    const c = new AbortController()
-    const r = run(() => { c.abort(); return aborted() }, c.signal)
-    await expect(r.done).rejects.toMatchObject({ name: 'AbortError' })
-    expect(r.calls()).toBe(1)
+describe('Reading the plan', () => {
+  it('gives a home from the plan alone', async () => {
+    const f = fake(() => answer(TRACE))
+    const { project } = await read(f)
+    expect(project.rooms).toHaveLength(1)
+    expect(project.furniture).toHaveLength(0)
+    expect(f.calls()).toBe(1)
+    expect(f.steps).toEqual({ open: 'done', trace: 'done' })
   })
 
-  it('stops without a project when cancelled during the photo and furniture steps', async () => {
+  it('stops without a project when cancelled', async () => {
     const c = new AbortController()
-    const r = run((i) => { if (!i) return answer(TRACE); c.abort(); return aborted() }, c.signal)
-    await expect(r.done).rejects.toMatchObject({ name: 'AbortError' })
-    expect(r.steps.trace).toBe('done')
+    const f = fake(() => { c.abort(); return aborted() })
+    await expect(read(f, c.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(f.calls()).toBe(1)
   })
 
   it.each([
     ['a rejected key', () => json({ error: { message: 'API key not valid. Please pass a valid API key.' } }, 400), 'auth'],
-    ['a rate limit', () => json({ error: { message: 'quota' } }, 429), 'rate'],
+    ['a rate limit', quota, 'rate'],
     ['no connection', () => { throw new TypeError('Failed to fetch') }, 'network'],
   ])('stops without a project on %s', async (_, respond, kind) => {
-    const r = run(respond)
-    await expect(r.done).rejects.toMatchObject({ kind })
-    expect(r.steps.trace).toBe('error')
-    expect(r.calls()).toBe(1)
+    const f = fake(respond)
+    await expect(read(f)).rejects.toMatchObject({ kind })
+    expect(f.steps.trace).toBe('error')
+    expect(f.calls()).toBe(1)
   })
 
-  it('still opens a project to finish by hand when the plan answer is unusable', async () => {
-    const { project, warnings } = await run(() => json({ candidates: [{ content: { parts: [{ text: 'no plan here' }] } }] })).done
+  it('still opens a project to finish by hand when the answer is unusable', async () => {
+    const { project, warnings } = await read(fake(() => json({ candidates: [{ content: { parts: [{ text: 'no plan here' }] } }] })))
     expect(project.image).toBeDefined()
     expect(warnings[0]).toMatch(/could not be traced/)
   })
+})
 
-  it('keeps the traced plan when only the photo steps fail', async () => {
-    const { project, warnings } = await run((i) => (i ? json({ error: { message: 'quota' } }, 429) : answer(TRACE))).done
-    expect(project.rooms).toHaveLength(1)
-    expect(warnings.length).toBeGreaterThan(0)
+describe('Adding photos and furniture', () => {
+  it('matches the floors and adds to the furniture already there', async () => {
+    const p = home()
+    p.furniture = [{ id: 'old', kind: 'bed', name: 'Bed', w: 1.6, d: 2, h: 1, color: '#ffffff', x: 2, y: 2, rotation: 0 }]
+    const res = await add(fake((_, body) => answer(isFurniture(body) ? SOFA : FINISHES)), p)
+    const after = withDetails(p, res)
+    expect(after.rooms[0]).toMatchObject({ id: 'r1', floor: 'marble', floorColor: '#eeeeee' })
+    expect(after.furniture.map((f) => f.name)).toEqual(['Bed', 'Sofa'])
+    expect(res.left).toEqual({ media: [], furniture: [] })
+  })
+
+  it('stops when cancelled', async () => {
+    const c = new AbortController()
+    await expect(add(fake(() => { c.abort(); return aborted() }), home(), c.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('stops when the provider answers nothing', async () => {
+    await expect(add(fake(quota))).rejects.toMatchObject({ kind: 'rate' })
+  })
+
+  it('keeps what worked and hands back what did not', async () => {
+    const res = await add(fake((_, body) => (isFurniture(body) ? quota() : answer(FINISHES))))
+    expect(res.finishes).toHaveLength(1)
+    expect(res.items).toHaveLength(0)
+    expect(res.left.media).toHaveLength(0)
+    expect(res.left.furniture.map((f) => f.file.name)).toEqual(['sofa.png'])
+    expect(res.warnings).toHaveLength(1)
   })
 })
