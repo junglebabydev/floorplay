@@ -130,7 +130,7 @@ function Welcome() {
       <div className="mx-auto max-w-3xl px-5 py-12 sm:py-16">
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#2f6f5e]"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[#2f6f5e] text-white"><LayoutTemplate size={16} /></span> Floorimate</div>
         <h1 className="text-3xl font-semibold tracking-tight text-[#1f1d1a] sm:text-4xl">Turn a floor plan into a 3D home.<br />See if your furniture fits.</h1>
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#4a463f]">Upload a plan, let AI trace it, then add your own furniture from photos. Everything stays in your browser, and you bring your own AI key.</p>
+        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#4a463f]">Upload a plan, let AI trace it, then add your own furniture from photos. Projects are saved in your browser. AI uses your own key, and sends images only to the provider you pick.</p>
         <div className="mt-7 grid gap-3 sm:grid-cols-3">
           <BigChoice title="Start" body="Upload your plan, home photos and furniture. AI does the rest." onClick={() => useStore.setState({ wizardOpen: true })} testId="start-wizard" primary />
           <BigChoice title="Try the sample" body="A furnished 3-bedroom condo, no key needed." onClick={loadSample} testId="start-sample" />

@@ -4,7 +4,7 @@ import { prepareImage } from '../../ai/image'
 import { readRoomFinish } from '../../ai/tasks'
 import { isConfigured } from '../../ai/providers'
 import { FLOOR_FINISHES, FLOOR_FINISH_LIST } from '../../core/catalog'
-import { polygonArea } from '../../core/geometry'
+import { polygonArea, roomAreaText } from '../../core/geometry'
 import type { FloorFinish } from '../../core/types'
 import { useStore } from '../store'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
@@ -43,7 +43,7 @@ export function RoomsPanel() {
               <button onClick={() => select({ type: 'room', id: r.id })} className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${room?.id === r.id ? 'bg-[#2f6f5e]/10 ring-1 ring-[#2f6f5e]/30' : 'hover:bg-black/5'}`}>
                 <span className="h-4 w-4 flex-none rounded border border-black/15" style={{ background: r.floorColor }} />
                 <span className="flex-1 truncate">{r.name}</span>
-                <span className="text-xs tabular-nums text-[#8a847a]">{polygonArea(r.polygon).toFixed(1)} m²</span>
+                <span className="text-xs tabular-nums text-[#8a847a]">{roomAreaText(r)} m²</span>
               </button>
             </li>
           ))}

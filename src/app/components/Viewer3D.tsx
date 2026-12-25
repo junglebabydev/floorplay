@@ -4,7 +4,7 @@ import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/OrbitControls.js'
 import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Clapperboard, X } from 'lucide-react'
-import { labelPoint, polygonArea } from '../../core/geometry'
+import { labelPoint, roomAreaText } from '../../core/geometry'
 import type { Project } from '../../core/types'
 import { buildHome, disposeObject } from '../../three/scene'
 import { buildFurniture, placeFurniture } from '../../three/furniture'
@@ -120,7 +120,7 @@ function LabelOverlay({ els }: { els: LabelRefs }) {
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       {rooms.map((r) => (
         <div key={r.id} ref={(el) => { if (el) els.current.set(r.id, el); else els.current.delete(r.id) }} className="absolute left-0 top-0 whitespace-nowrap rounded-full border border-black/10 bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-[#1f1d1a] shadow-sm" style={{ display: 'none' }}>
-          {r.name} <span className="font-normal text-[#6b665e]">{polygonArea(r.polygon).toFixed(1)} m²</span>
+          {r.name} <span className="font-normal text-[#6b665e]">{roomAreaText(r)} m²</span>
         </div>
       ))}
     </div>

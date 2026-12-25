@@ -51,9 +51,10 @@ export function Wizard() {
     const input: WizardInput = { name, plan, planNotes, media, furniture }
     setProgress(fresh())
     setFailed(null)
-    abort.current = new AbortController()
+    const run = new AbortController()
+    abort.current = run
     try {
-      const { project, warnings } = await runPipeline(ai, input, (s, status, detail) => setProgress((p) => ({ ...(p ?? fresh()), [s]: { status, detail } })), abort.current.signal)
+      const { project, warnings } = await runPipeline(ai, input, (s, status, detail) => { if (!run.signal.aborted) setProgress((p) => ({ ...(p ?? fresh()), [s]: { status, detail } })) }, run.signal)
       setProject(project)
       // On phones the result opens in the simple viewer; the editor is a tap away.
       if (innerWidth < 760) useStore.setState({ viewOpen: true })
@@ -61,10 +62,13 @@ export function Wizard() {
       close()
       notify(warnings.length ? warnings[0] : 'Your home is ready. Drag anything to adjust it.', warnings.length ? 'error' : 'info')
     } catch (e) {
-      if ((e as Error).name === 'AbortError') { setProgress(null); return }
+      if (run.signal.aborted) return // cancel() already went back to the uploads
       setFailed((e as Error).message || 'Something went wrong.')
     }
   }
+
+  /** Back to the steps straight away, with the uploads still there. Work in flight stops in the background. */
+  const cancel = () => { abort.current?.abort(); setProgress(null) }
 
   // ---------- Processing screen ----------
   if (progress) {
@@ -93,9 +97,9 @@ export function Wizard() {
               )
             })}
           </ul>
-          {failed && <div className="mt-4"><Callout tone="error">{failed}</Callout></div>}
+          {failed && <div className="mt-4"><Callout tone="error">{failed} Your uploads are still here: go back to change your AI settings or try again.</Callout></div>}
           <div className="mt-6 flex justify-end gap-2">
-            {failed ? <Button onClick={() => setProgress(null)}>Back</Button> : <Button onClick={() => abort.current?.abort()}>Cancel</Button>}
+            {failed ? <Button onClick={() => setProgress(null)}>Back</Button> : <Button onClick={cancel}>Cancel</Button>}
           </div>
         </div>
       </div>

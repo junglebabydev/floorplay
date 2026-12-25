@@ -33,12 +33,12 @@ export interface ProviderInfo {
 export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   gemini: {
     label: 'Google Gemini',
-    blurb: 'Recommended. Best at reading plans in our tests, and Google AI Studio has a free tier.',
+    blurb: 'Recommended. Best at reading plans in our tests, and Google AI Studio has a free tier (not for renders).',
     keyUrl: 'https://aistudio.google.com/apikey',
     keyHint: 'AIza...',
     defaultModel: 'gemini-3.8-flash',
     defaultPhotoModel: 'gemini-3.5-flash-lite',
-    defaultImageModel: 'gemini-3.1-flash-image',
+    defaultImageModel: 'gemini-nano-banana-3',
     needsKey: true,
     prefer: ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3-pro', 'gemini-2.5-pro'],
   },

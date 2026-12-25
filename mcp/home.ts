@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { arrangeFurniture } from '../src/core/arrange'
 import { FLOOR_FINISH_LIST, FURNITURE_KIND_LIST, FLOOR_FINISHES } from '../src/core/catalog'
-import { findClashes, pointInPolygon, polygonArea } from '../src/core/geometry'
+import { findClashes, pointInPolygon, polygonArea, roomAreaText } from '../src/core/geometry'
 import { normalizeTrace } from '../src/core/trace'
 import { emptyProject, uid, type FloorFinish, type FurnitureKind, type Project } from '../src/core/types'
 import { hex, OPENING_KINDS, validateFurniture, validateTrace } from '../src/ai/validate'
@@ -93,7 +93,7 @@ export function buildHome(args: ShowHomeArgs): BuiltHome {
   const lines = [
     `Built "${project.name}" in 3D: ${project.rooms.length} rooms, ${project.walls.length} walls, ${project.openings.length} doors and windows.`,
     n.scaleSource === 'dimensions' ? 'Scale taken from the dimensions on the plan.' : n.scaleSource === 'room-areas' ? 'Scale taken from the room areas on the plan.' : 'Scale is a guess (no dimensions or room areas were given); sizes may be off. Ask the person for one real measurement if accuracy matters.',
-    `Rooms: ${project.rooms.map((r) => `${r.name} ${polygonArea(r.polygon).toFixed(1)} m²`).join(', ') || 'none'}.`,
+    `Rooms: ${project.rooms.map((r) => `${r.name} ${roomAreaText(r)} m²`).join(', ') || 'none'}.`,
   ]
   if (project.furniture.length) lines.push(`Furniture placed: ${project.furniture.map((f) => `${f.name} (${Math.round(f.w * 100)}×${Math.round(f.d * 100)} cm) in ${roomOf(f.x, f.y)}`).join('; ')}.`)
   lines.push(clashes.length ? `${clashes.length} clash${clashes.length > 1 ? 'es' : ''} to resolve (pieces overlapping, in a wall or blocking a door); the person sees them in red.` : 'No clashes.')

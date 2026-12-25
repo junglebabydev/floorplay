@@ -1,6 +1,6 @@
 // A 2D drawing of a plan as simple primitives (polygons, lines, arcs, text) in plan metres.
 // Shared by the CAD (DXF) and PDF exports so both show the same thing.
-import { add, labelPoint, lerp, openingSpan, polygonArea, scale, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
+import { add, labelPoint, lerp, openingSpan, roomAreaText, scale, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
 import type { Opening, Project, Vec2, Wall } from './types'
 
 export type Layer = 'walls' | 'windows' | 'doors' | 'rooms' | 'room-text' | 'furniture' | 'furniture-text'
@@ -68,10 +68,9 @@ export function planDrawing(p: Project, opts: DrawingOptions = {}): Drawing {
   for (const r of p.rooms) {
     if (r.polygon.length < 3) continue
     prims.push({ t: 'poly', layer: 'rooms', pts: r.polygon, closed: true })
-    const area = r.labelledArea ?? polygonArea(r.polygon)
     const c = labelPoint(r.polygon)
     prims.push({ t: 'text', layer: 'room-text', at: [c[0], c[1] - 0.14], text: r.name, size: 0.2 })
-    prims.push({ t: 'text', layer: 'room-text', at: [c[0], c[1] + 0.14], text: `${area.toFixed(1)} m2`, size: 0.16 })
+    prims.push({ t: 'text', layer: 'room-text', at: [c[0], c[1] + 0.14], text: `${roomAreaText(r)} m2`, size: 0.16 })
   }
   for (const w of p.walls) prims.push(...wallPrims(w, p.openings))
   if (opts.furniture !== false) {

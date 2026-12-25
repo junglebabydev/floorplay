@@ -43,7 +43,7 @@ describe('View mode floor plan', () => {
     expect(svg.endsWith('</svg>')).toBe(true)
     for (const id of ['rooms', 'walls', 'furniture', 'room-labels', 'scale']) expect(svg).toContain(`<g id="${id}"`)
     expect(svg).toContain('>Bedroom 3</text>')
-    expect(svg).toContain('>10.00 m²</text>')
+    expect(svg).toContain('>10.0 m²</text>')
     expect(svg).toContain('>Kids bed</text>')
     expect(width).toBeGreaterThan(1000)
     expect(height).toBeGreaterThan(800)

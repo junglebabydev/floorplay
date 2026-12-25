@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize, Minus, Plus } from 'lucide-react'
-import { dist, findClashes, footprint, labelPoint, openingSpan, polygonArea, projectOnSegment, snapOrtho, wallDir, wallFootprint, wallLength, wallNormal } from '../../core/geometry'
+import { dist, findClashes, footprint, labelPoint, openingSpan, projectOnSegment, roomAreaText, snapOrtho, wallDir, wallFootprint, wallLength, wallNormal } from '../../core/geometry'
 import { rescaleProject } from '../../core/ops'
 import { FLOOR_FINISHES } from '../../core/catalog'
 import { DEFAULT_WALL_THICKNESS, uid, type FurnitureItem, type Opening, type Project, type Vec2, type Wall } from '../../core/types'
@@ -347,7 +347,7 @@ export function PlanEditor() {
             return (
               <g key={`l-${r.id}`} pointerEvents="none">
                 <text x={x} y={y - fs * 0.2} fontSize={fs} fontWeight={600} textAnchor="middle" fill="#2b2925" style={{ paintOrder: 'stroke', stroke: '#ffffffd9', strokeWidth: 3 * lw }}>{r.name}</text>
-                <text x={x} y={y + fs * 1.0} fontSize={fs * 0.85} textAnchor="middle" fill="#6b665e" style={{ paintOrder: 'stroke', stroke: '#ffffffd9', strokeWidth: 3 * lw }}>{polygonArea(r.polygon).toFixed(1)} m²</text>
+                <text x={x} y={y + fs * 1.0} fontSize={fs * 0.85} textAnchor="middle" fill="#6b665e" style={{ paintOrder: 'stroke', stroke: '#ffffffd9', strokeWidth: 3 * lw }}>{roomAreaText(r)} m²</text>
               </g>
             )
           })}

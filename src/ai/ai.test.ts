@@ -204,7 +204,7 @@ describe('Photo model and defaults', () => {
   it('defaults to Gemini, with the eval winners for plans, photos and renders', () => {
     const d = defaultAISettings()
     expect(d.active).toBe('gemini')
-    expect(d.providers.gemini).toMatchObject({ model: 'gemini-3.8-flash', photoModel: 'gemini-3.5-flash-lite', imageModel: 'gemini-3.1-flash-image' })
+    expect(d.providers.gemini).toMatchObject({ model: 'gemini-3.8-flash', photoModel: 'gemini-3.5-flash-lite', imageModel: 'gemini-nano-banana-3' })
     expect(d.providers.openrouter.imageModel).toBe('google/gemini-nano-banana-2.1')
     expect(d.providers.anthropic.imageModel).toBeUndefined()
   })

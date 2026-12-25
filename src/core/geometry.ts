@@ -1,4 +1,4 @@
-import type { FurnitureItem, Opening, Project, Vec2, Wall } from './types'
+import type { FurnitureItem, Opening, Project, Room, Vec2, Wall } from './types'
 
 export const add = (a: Vec2, b: Vec2): Vec2 => [a[0] + b[0], a[1] + b[1]]
 export const sub = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]]
@@ -25,6 +25,14 @@ export function signedArea(poly: Vec2[]): number {
   return s / 2
 }
 export const polygonArea = (poly: Vec2[]): number => Math.abs(signedArea(poly))
+
+/**
+ * A room's area as shown to people: the one printed on the plan when there is one, otherwise measured from the
+ * outline. Outlines follow wall centrelines, so measured areas run larger than a brochure's.
+ */
+export const roomArea = (r: Pick<Room, 'polygon' | 'labelledArea'>): number => r.labelledArea ?? polygonArea(r.polygon)
+/** The same figure as text, so every view, export and chat summary agrees. */
+export const roomAreaText = (r: Pick<Room, 'polygon' | 'labelledArea'>): string => roomArea(r).toFixed(1)
 
 export function polygonCentroid(poly: Vec2[]): Vec2 {
   const a = signedArea(poly)
