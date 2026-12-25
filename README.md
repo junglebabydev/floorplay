@@ -24,7 +24,7 @@ You can also draw a plan entirely by hand with no AI at all.
 
 ## Share it
 
-- **View mode.** A calm, full-screen way to show the finished home to anyone, including older or non-technical family. One panel of big buttons: 3D model or Floor plan, a button per main room (furnished rooms first), Furniture, Room names and Low walls switches that say On or Off, and + / − / Reset instead of gestures. The floor plan is a drawn plan with the furniture, or the original uploaded plan. Open it with the View button; it opens by itself after processing on phones, and `?view=1` links straight to it. **Share** makes a picture, PDF, video tour, 3D model or CAD file, then opens the phone's own share menu, or saves the file where there is none.
+- **View mode.** A calm, full-screen way to show the finished home to anyone, including older or non-technical family. One panel of big buttons: 3D model or Floor plan, a button per main room (furnished rooms first), Furniture, Room names and Low walls switches that say On or Off, and + / − / Reset instead of gestures. The floor plan is a drawn plan with the furniture, or the original uploaded plan. Open it with the View button; it opens by itself after processing on phones, and `?view=1` links straight to it. **Share** makes a picture, PDF, video tour, 3D model or CAD file, then opens the phone's own share menu, or saves the file where there is none. **Link** copies an address that opens a copy of the home on any device. The home is inside the address itself, so nothing is uploaded; the plan picture and furniture photos are left out.
 - **Lifelike renders.** The Render button in the 3D view turns the current view into a photo-like image with an image model (Gemini or OpenRouter). It keeps the layout and camera, and uses your furniture photos so the render shows your real pieces. About 4 to 7 US cents per render on your key.
 - **Walkthrough video.** A fly-around of the home, then an eye-level look around each main room, recorded in the browser (MP4 where the browser supports it, otherwise WebM).
 - **Plan for movers (PDF).** The plan with every piece numbered, room names and areas, a scale bar, and a list of what goes where with sizes.
@@ -57,6 +57,24 @@ The server (`mcp/`) runs on Cloudflare Workers; the free plan is enough.
 
 Locally: `pnpm mcp` runs it on Node at `http://localhost:3001/mcp`, `pnpm mcp:dev` in the Workers runtime, `pnpm mcp:smoke <url>` calls it like a chat host, and `pnpm mcp:host` opens a test chat that renders the 3D view.
 
+## Accounts and AI without a key (built, switched off)
+
+With a Supabase project connected, the app gets a **Sign in** button (Google), saves homes to the person's account, runs the AI with our key within limits, and lets people delete their account and data. A person's own AI key still works and is never sent to our server. Without the two variables in step 6, none of this shows and nothing reaches a server.
+
+1. Create a [Supabase](https://supabase.com) project. Pick the region closest to your users.
+2. Sign-in: create a Google OAuth client, add it under Authentication, Sign In / Providers, Google, and add the app's address under Authentication, URL Configuration.
+3. From this repo, with the Supabase command line tool: `supabase link`, `supabase db push`, `supabase secrets set GEMINI_API_KEY=...` (or `OPENROUTER_API_KEY`; use a key with billing, so Google does not use people's pictures to improve its products), then `pnpm build:server` and `supabase functions deploy ai delete-account --use-api`.
+4. Set the limits in the SQL editor. **The AI refuses every request until both are set.** The numbers here are examples:
+   ```sql
+   -- plan, counted 'ever' or by 'month', homes, photos, renders
+   insert into ai_limits values ('free', 'ever', 1, 20, 0), ('pro', 'month', 20, 400, 40);
+   insert into ai_budget (monthly_usd) values (20);
+   ```
+5. Before opening it to people: publish a privacy policy with how long homes are kept, and change the landing page and this README where they say there is no server or account.
+6. On GitHub, Settings, Secrets and variables, Actions, Variables: add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, then run **Deploy to GitHub Pages**. For local work, put them in `.env.local` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+
+Not built yet: payments (nothing fills the `subscriptions` table), emailing files, phone sign-in, a storage limit per person, and automatic deletion after a set time.
+
 ## Bring your own AI
 
 Pick a provider in **Connect AI** and paste a key. Each provider has a model for plans, a cheaper model for photos, and (Gemini and OpenRouter) a model for renders. The defaults come from our evals below.
@@ -84,6 +102,8 @@ We ran Floorimate's real prompts against 23 models on OpenRouter: a real 3-bedro
 
 Plans need a strong model; photos do not. Seven open models took over 5 minutes or failed on the plan, and the free OpenRouter endpoints were rate-limited. For renders, OpenRouter has no open-source image models; Gemini image models (the evals ran before `gemini-nano-banana-3` came out) kept the layout and used the furniture photos. One plan was tested, so treat the plan scores as a guide.
 
+Costs are from November 2026. Google doubles the price of Gemini 3.8 Flash on January 1, 2027 ([pricing](https://ai.google.dev/gemini-api/docs/pricing)), so a plan then costs about $0.046 and a furnished home about 6 US cents.
+
 **Privacy.** Keys and projects are stored only in your browser (localStorage and IndexedDB). AI requests go directly from your browser to the provider you chose. On Google's free tier, Google may use what you send to improve its products, and people may review it. Keys with billing are not used that way. ([Google's terms](https://ai.google.dev/gemini-api/terms)) Use **Forget keys** on a shared computer.
 
 **Want to use your ChatGPT or Claude subscription instead of a key?** Use Floorimate inside ChatGPT or Claude (above). In the web app itself, subscriptions cannot be used: Anthropic does not allow Claude subscriptions in third-party apps, and OpenAI's Sign in with ChatGPT is limited to partner apps.
@@ -98,6 +118,7 @@ pnpm dev        # http://localhost:5173 (landing) and /app/
 pnpm test       # unit tests (vitest)
 pnpm typecheck
 pnpm build      # static site in dist/
+pnpm build:server  # Supabase functions, in supabase/functions/
 ```
 
 The build is a static site with a relative base, so `dist/` can be hosted anywhere. GitHub Pages deploys it from `main` (see `.github/workflows/pages.yml`).
@@ -111,6 +132,7 @@ The build is a static site with a relative base, so `dist/` can be hosted anywhe
 | `src/three` | Plan to three.js: walls with openings, doors, windows, procedural floor textures, parametric furniture, `.glb` export. |
 | `src/app` | The React app: store, 2D plan editor (SVG), 3D view (react-three-fiber), panels and settings. |
 | `mcp` | The MCP App for ChatGPT and Claude: server (`server.ts`, `home.ts`), the in-chat view (`widget/`), Worker and Node entries, a test host. |
+| `server`, `supabase` | Accounts, off by default: the two server functions, and the database with its access rules. |
 | `index.html` | The landing page. |
 
 `src/core`, `src/ai` and `src/three` are framework-free so they can be reused, for example in an MCP App.
@@ -119,7 +141,6 @@ The build is a static site with a relative base, so `dist/` can be hosted anywhe
 
 - Desktop builds (Tauri) for offline use with local models.
 - More furniture shapes, wall colours per room, multi-storey homes.
-- Share a read-only link to a furnished plan.
 
 ## Licence
 

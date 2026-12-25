@@ -11,6 +11,8 @@ import { PlanPanel } from './components/PlanPanel'
 import { RoomsPanel } from './components/RoomsPanel'
 import { FurniturePanel } from './components/FurniturePanel'
 import { SettingsDialog } from './components/SettingsDialog'
+import { Account } from './components/Account'
+import { startCloud } from './cloud'
 import { Button } from './components/ui'
 import { AddDetails } from './components/AddDetails'
 import { openSample, Start } from './components/Start'
@@ -83,6 +85,7 @@ function TopBar() {
           <KeyRound size={14} /><span className="hidden md:inline">{connected ? PROVIDERS[ai.active].label.split(' (')[0] : 'Connect AI'}</span>
           <span className={`h-2 w-2 rounded-full ${connected ? 'bg-[#3aa679]' : 'bg-white/80'}`} />
         </Button>
+        <Account />
       </div>
     </header>
   )
@@ -145,17 +148,18 @@ export function App() {
   const { project, view, settingsOpen, addOpen, renderOpen, viewOpen, loadRecent } = useStore()
   useEffect(() => {
     loadRecent()
+    startCloud().catch(() => useStore.getState().notify('Sign-in is not available right now.', 'error'))
     // Links from the landing page can open the sample straight away.
     const params = new URLSearchParams(location.search)
     if (params.has('sample') && !useStore.getState().project) openSample()
     // ?view=1 opens the simple full-screen viewer straight away (handy for sharing the sample).
     if (params.has('view') && useStore.getState().project) useStore.setState({ viewOpen: true })
-    // "Open in Floorimate" from ChatGPT or Claude passes the whole project in the URL fragment.
+    // Share links, and "Open in Floorimate" from ChatGPT or Claude, carry the whole project in the URL fragment.
     if (location.hash.startsWith('#p=')) {
       const data = location.hash.slice(3)
       history.replaceState(null, '', location.pathname + location.search)
       decodeProject(data)
-        .then((p) => { useStore.getState().setProject({ ...p, id: uid('proj') }); useStore.getState().setPanel(p.furniture.length ? 'furniture' : 'plan'); useStore.getState().notify(`Opened "${p.name}" from your chat. It is saved in this browser.`) })
+        .then((p) => { useStore.getState().setProject({ ...p, id: uid('proj') }); useStore.getState().setPanel(p.furniture.length ? 'furniture' : 'plan'); useStore.getState().notify(`Opened "${p.name}". This copy is saved in this browser.`) })
         .catch((e) => useStore.getState().notify((e as Error).message, 'error'))
     }
   }, [loadRecent])

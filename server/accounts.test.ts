@@ -1,0 +1,110 @@
+// Runs the real migration in an in-memory Postgres, with stand-ins for the parts Supabase provides.
+import { readFileSync } from 'node:fs'
+import { PGlite } from '@electric-sql/pglite'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+
+const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b'
+let db: PGlite
+
+beforeAll(async () => {
+  db = await PGlite.create()
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth; create schema storage;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
+    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
+    create table storage.objects (bucket_id text, name text);
+    alter table storage.objects enable row level security;
+    create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+    grant usage on schema public, auth, storage to anon, authenticated, service_role;
+    grant all on storage.objects to anon, authenticated;
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  `)
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261224000000_accounts.sql', import.meta.url), 'utf8'))
+}, 60_000)
+
+beforeEach(async () => {
+  await db.exec(`delete from public.usage; delete from public.ai_limits; delete from public.ai_budget; delete from storage.objects; delete from auth.users; insert into auth.users values ('${A}'), ('${B}')`)
+})
+
+/** Runs SQL the way the web app would: as this person, or as nobody. */
+async function as(who: string | null, sql: string) {
+  return db.transaction(async (tx) => {
+    await tx.exec(`set local role ${who ? 'authenticated' : 'anon'}; set local request.uid = '${who ?? ''}'`)
+    const r = await tx.query(sql)
+    return r.rows.length || r.affectedRows || 0
+  })
+}
+const reserve = async (job = 'home', cost = 0.06, who = A) =>
+  (await db.query<{ r: { id?: number; refused?: string } }>('select public.reserve_ai($1, $2, $3, $4) as r', [who, job, 'm', cost])).rows[0].r
+const limits = (budget = 10) => db.exec(`insert into public.ai_limits values ('free', 'ever', 1, 3, 0), ('pro', 'month', 5, 50, 5); insert into public.ai_budget (monthly_usd) values (${budget})`)
+const addHome = (who: string) => as(who, `insert into public.projects (id, name, home) values ('p1', 'Home', '{}') returning id`)
+
+describe('Who can see what', () => {
+  it('keeps homes, files and pictures to their owner', async () => {
+    await addHome(A)
+    await as(A, `insert into public.files (path, project_id, kind, size) values ('${A}/x', 'p1', 'plan', 1) returning path`)
+    await as(A, `insert into storage.objects values ('homes', '${A}/x') returning name`)
+    for (const table of ['public.projects', 'public.files', 'storage.objects']) {
+      expect(await as(A, `select * from ${table}`)).toBe(1)
+      expect(await as(B, `select * from ${table}`)).toBe(0)
+      expect(await as(B, `delete from ${table} returning *`)).toBe(0)
+    }
+    await expect(as(null, 'select * from public.projects')).rejects.toThrow(/permission denied/)
+    await expect(as(B, `insert into public.projects (id, owner, name, home) values ('p2', '${A}', 'x', '{}')`)).rejects.toThrow(/row-level security/)
+    await expect(as(B, `insert into storage.objects values ('homes', '${A}/y')`)).rejects.toThrow(/row-level security/)
+  })
+
+  it('lets nobody give themselves Pro, more allowance or free AI', async () => {
+    await expect(as(A, `insert into public.subscriptions (owner, status) values ('${A}', 'active')`)).rejects.toThrow(/permission denied/)
+    await expect(as(A, 'delete from public.usage')).rejects.toThrow(/permission denied/)
+    await expect(as(A, 'select * from public.ai_limits')).rejects.toThrow(/permission denied/)
+    await expect(as(A, `select public.reserve_ai('${A}', 'home', 'm', 0)`)).rejects.toThrow(/permission denied/)
+  })
+
+  it('removes homes and files with the account, and keeps only the cost of its AI use', async () => {
+    await limits()
+    await addHome(A)
+    await as(A, `insert into public.files (path, project_id, kind, size) values ('${A}/x', 'p1', 'plan', 1) returning path`)
+    await reserve()
+    await db.exec(`delete from auth.users where id = '${A}'`)
+    expect((await db.query('select * from public.projects')).rows).toHaveLength(0)
+    expect((await db.query('select * from public.files')).rows).toHaveLength(0)
+    expect((await db.query('select owner from public.usage')).rows).toEqual([{ owner: null }])
+  })
+})
+
+describe('AI limits', () => {
+  it('is off until limits and a budget are set', async () => {
+    expect(await reserve()).toEqual({ refused: 'off' })
+    await db.exec(`insert into public.ai_limits values ('free', 'ever', 1, 1, 1)`)
+    expect(await reserve()).toEqual({ refused: 'off' })
+  })
+
+  it('stops at the free allowance, for that person and that job only', async () => {
+    await limits()
+    expect((await reserve()).id).toBeGreaterThan(0)
+    expect(await reserve()).toEqual({ refused: 'allowance' })
+    expect((await reserve('photo')).id).toBeGreaterThan(0)
+    expect(await reserve('render')).toEqual({ refused: 'allowance' })
+    expect((await reserve('home', 0.06, B)).id).toBeGreaterThan(0)
+  })
+
+  it('gives more to an active subscriber, counted by month', async () => {
+    await limits()
+    await db.exec(`insert into public.subscriptions (owner, status) values ('${A}', 'active')`)
+    await db.exec(`insert into public.usage (owner, job, model, cost_usd, created_at) select '${A}', 'home', 'm', 0, now() - interval '40 days' from generate_series(1, 5)`)
+    expect((await reserve()).id).toBeGreaterThan(0)
+    await db.exec(`update public.subscriptions set renews_at = now() - interval '1 day'`)
+    expect(await reserve()).toEqual({ refused: 'allowance' })
+  })
+
+  it('stops everyone at the monthly budget', async () => {
+    await limits(0.1)
+    expect((await reserve()).id).toBeGreaterThan(0)
+    expect(await reserve('home', 0.06, B)).toEqual({ refused: 'budget' })
+    await db.exec(`update public.usage set created_at = now() - interval '40 days'`)
+    expect((await reserve('home', 0.06, B)).id).toBeGreaterThan(0)
+  })
+})

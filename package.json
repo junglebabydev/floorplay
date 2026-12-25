@@ -9,10 +9,11 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b && tsc --noEmit -p mcp",
+    "typecheck": "tsc -b && tsc --noEmit -p mcp && tsc --noEmit -p server",
     "test": "vitest run",
     "test:watch": "vitest",
     "build:mcp": "vite build -c mcp/vite.widget.config.ts",
+    "build:server": "vite build -c server/vite.config.ts --mode ai && vite build -c server/vite.config.ts --mode delete-account",
     "mcp": "pnpm build:mcp && tsx mcp/node.ts",
     "mcp:smoke": "tsx mcp/smoke.ts",
     "mcp:host": "vite -c mcp/vite.host.config.ts",
@@ -26,6 +27,7 @@
     "@modelcontextprotocol/server": "2.6.0",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
+    "@supabase/supabase-js": "2.121.0",
     "idb-keyval": "^6.3.0",
     "jspdf": "4.2.1",
     "lucide-react": "^1.69.0",
@@ -36,6 +38,7 @@
     "zustand": "5.0.16"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@modelcontextprotocol/client": "2.6.0",
     "@tailwindcss/vite": "4.3.4",
     "@types/node": "^22.20.5",
@@ -46,10 +49,10 @@
     "tailwindcss": "4.3.4",
     "tsx": "^4.23.15",
     "typescript": "~5.9.3",
-    "vite": "8.3.6",
+    "vite": "8.3.8",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "5.1.0",
-    "wrangler": "^4.158.0"
+    "wrangler": "^4.177.0"
   },
   "packageManager": "pnpm@10.28.0",
   "engines": {

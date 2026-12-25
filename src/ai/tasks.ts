@@ -6,6 +6,7 @@ import type { TraceResult } from '../core/trace'
 import { OPENING_KINDS, validateFinishes, validateFurniture, validateTrace, hex, rec, type FurnitureGuess, type RoomFinishes } from './validate'
 import type { FloorFinish } from '../core/types'
 import { generateJSON, type ImageInput } from './client'
+import { callHosted, onHosted } from './hosted'
 import type { AISettings } from './providers'
 
 const num = { type: 'number' }
@@ -46,6 +47,7 @@ Dimensions: for every dimension line with a printed length, give its two ends an
 Notes: one or two sentences on anything you were unsure of.`
 
 export async function tracePlan(settings: AISettings, image: ImageInput, hint: string, signal?: AbortSignal): Promise<TraceResult> {
+  if (onHosted(settings)) return callHosted({ job: 'trace', image, hint }, signal)
   const prompt = `Trace this floor plan.${hint.trim() ? `\n\nNotes from the user: ${hint.trim()}` : ''}`
   const raw = await generateJSON(settings, { system: TRACE_SYSTEM, prompt, images: [image], schema: TRACE_SCHEMA, schemaName: 'floor_plan_trace', effort: 'high', signal })
   return validateTrace(raw)
@@ -82,6 +84,7 @@ notes: one short sentence on what the size is based on.
 room: if a list of rooms is given, the room this piece most likely belongs in (a bed in a bedroom, a desk in the study, a dining table in the dining area); otherwise an empty string.`
 
 export async function identifyFurniture(settings: AISettings, images: ImageInput[], hint: string, signal?: AbortSignal, roomNames: string[] = []): Promise<FurnitureGuess> {
+  if (onHosted(settings)) return callHosted({ job: 'furniture', images, hint, rooms: roomNames }, signal)
   const rooms = roomNames.length ? `\n\nRooms in the new home: ${roomNames.join(', ')}.` : ''
   const prompt = `Identify this piece of furniture and its size.${hint.trim() ? `\n\nWhat the owner says about it: ${hint.trim()}` : ''}${rooms}`
   const raw = await generateJSON(settings, { system: FURNITURE_SYSTEM, prompt, images, schema: furnitureSchema(roomNames), schemaName: 'furniture', effort: 'medium', tier: 'photo', signal })
@@ -102,6 +105,7 @@ export const ROOM_SYSTEM = `You read interior finishes from a room photo for a 3
 export interface RoomFinishGuess { floor: FloorFinish; floorColor: string; wallColor: string; notes: string }
 
 export async function readRoomFinish(settings: AISettings, image: ImageInput, roomName: string, signal?: AbortSignal): Promise<RoomFinishGuess> {
+  if (onHosted(settings)) return callHosted({ job: 'room', image, room: roomName }, signal)
   const raw = await generateJSON(settings, { system: ROOM_SYSTEM, prompt: `This photo shows the ${roomName}. What are its floor and wall finishes?`, images: [image], schema: ROOM_SCHEMA, schemaName: 'room_finish', effort: 'low', tier: 'photo', signal })
   const r = rec(raw)
   const floor = (FLOOR_FINISH_LIST.includes(r.floor as FloorFinish) ? r.floor : 'plain') as FloorFinish
@@ -130,6 +134,7 @@ You are given the list of rooms on the plan. For each room you can actually see 
 notes: one short sentence, for example which rooms were not visible.`
 
 export async function readFinishes(settings: AISettings, images: ImageInput[], roomNames: string[], signal?: AbortSignal): Promise<{ rooms: RoomFinishes[]; notes: string }> {
+  if (onHosted(settings)) return callHosted({ job: 'finishes', images, rooms: roomNames }, signal)
   const prompt = `Rooms on the plan: ${roomNames.join(', ')}.\n\nThese ${images.length} images are photos and video frames from inside the home. What are the floor and wall finishes of each room you can see?`
   const raw = await generateJSON(settings, { system: FINISHES_SYSTEM, prompt, images, schema: finishesSchema(roomNames), schemaName: 'room_finishes', effort: 'medium', tier: 'photo', signal })
   return validateFinishes(raw, roomNames)

@@ -6,3 +6,6 @@ test-results
 *.tsbuildinfo
 dist-mcp
 .wrangler
+supabase/functions
+supabase/.temp
+supabase/.branches

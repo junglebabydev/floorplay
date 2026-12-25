@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { PROVIDERS } from '../../ai/providers'
+import { cloudOn, signIn } from '../cloud'
 import { useStore } from '../store'
 import { Button, inputCls } from './ui'
 
 /** The one-time AI setup, in place: get Google's free key, paste it, carry on. Other providers are in the full dialog. */
-export function ConnectStep({ action, onDone }: { action: string; onDone: () => void }) {
+export function ConnectStep({ action, onDone, plan }: { action: string; onDone: () => void; plan?: File }) {
   const { ai, setAI, openSettings } = useStore()
   const [key, setKey] = useState('')
   const save = (e: React.FormEvent) => {
@@ -13,6 +14,17 @@ export function ConnectStep({ action, onDone }: { action: string; onDone: () => 
     if (!key.trim()) return
     setAI({ active: 'gemini', providers: { ...ai.providers, gemini: { ...ai.providers.gemini, apiKey: key.trim() } } })
     onDone()
+  }
+  const [ownKey, setOwnKey] = useState(false)
+  if (cloudOn && !ownKey) {
+    return (
+      <div className="rounded-xl border border-[#2f6f5e]/25 bg-[#2f6f5e]/6 p-4 text-sm" data-testid="connect-sign-in">
+        <h3 className="font-semibold">Sign in to carry on</h3>
+        <p className="mt-1 text-[#4a463f]">Your homes are then saved to your account, and you need no AI key.{plan ? '' : ' You will have to add these pictures again after signing in.'}</p>
+        <Button variant="primary" className="mt-3 w-full !py-2.5" onClick={() => signIn(plan)} data-testid="connect-google">Continue with Google</Button>
+        <button type="button" className="mt-3 text-xs font-medium text-[#2f6f5e] underline" onClick={() => setOwnKey(true)} data-testid="connect-own-key">Use my own AI key instead</button>
+      </div>
+    )
   }
   return (
     <form onSubmit={save} className="rounded-xl border border-[#2f6f5e]/25 bg-[#2f6f5e]/6 p-4 text-sm" data-testid="connect-step">

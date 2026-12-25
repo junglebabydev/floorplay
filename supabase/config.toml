@@ -1,0 +1,11 @@
+# Used by the Supabase command line tool. Setup steps are in the README under "Accounts and AI without a key".
+project_id = "floorimate"
+
+# Both functions check who is calling themselves. Build them first: pnpm build:server
+[functions.ai]
+verify_jwt = false
+entrypoint = "./functions/ai/index.js"
+
+[functions.delete-account]
+verify_jwt = false
+entrypoint = "./functions/delete-account/index.js"

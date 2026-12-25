@@ -1,9 +1,10 @@
 // Share in View mode: pick what to share, then send it from the phone's own share menu, or save it.
 import { useState } from 'react'
-import { Box, Clapperboard, Download, FileText, Image as ImageIcon, Ruler, Send, X } from 'lucide-react'
+import { Box, Clapperboard, Download, FileText, Image as ImageIcon, Link as LinkIcon, Ruler, Send, X } from 'lucide-react'
 import { makeFile, stopVideo, type Action } from '../actions'
 import { download } from '../exports'
 import { isPro, PRO } from '../pro'
+import { shareUrl } from '../share'
 import { useStore } from '../store'
 import { Spinner } from './ui'
 
@@ -31,6 +32,12 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
     if (!file) return
     // Browsers open the share menu only right after a tap, and a file can take longer than that to make.
     if (canSend(file)) setReady(file); else save(file)
+  }
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(await shareUrl(useStore.getState().project!, location.origin + location.pathname))
+      notify('Link copied. Paste it into a message. It opens a copy of this home.')
+    } catch { notify('The link could not be copied here.', 'error') }
   }
   const send = async (f: File) => {
     try { await navigator.share({ files: [f] }) } catch (e) {
@@ -61,6 +68,10 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
           </div>
         ) : (
           <div className="grid gap-2">
+            <button disabled={busy != null} onClick={copyLink} data-testid="share-link" className="flex min-h-[60px] items-center gap-3 rounded-[13px] border-2 border-[#d6d1c7] px-3.5 py-2 text-left hover:border-[#b9b2a5] disabled:opacity-60">
+              <span className="flex-none text-[#234c41]"><LinkIcon size={22} /></span>
+              <span><span className="block text-base font-semibold leading-tight">Link</span><span className="text-sm text-[#5d5850]">Opens this home on any device, without your photos</span></span>
+            </button>
             {CHOICES.map((c) => (
               <button key={c.id} disabled={busy != null} onClick={() => make(c.id)} data-testid={`share-${c.id}`} className="flex min-h-[60px] items-center gap-3 rounded-[13px] border-2 border-[#d6d1c7] px-3.5 py-2 text-left hover:border-[#b9b2a5] disabled:opacity-60">
                 <span className="flex-none text-[#234c41]">{c.icon}</span>

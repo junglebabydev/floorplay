@@ -19,8 +19,10 @@ export interface JSONRequest {
   signal?: AbortSignal
 }
 
+export type AIErrorKind = 'auth' | 'rate' | 'refusal' | 'network' | 'format' | 'other'
+
 export class AIError extends Error {
-  constructor(message: string, readonly kind: 'auth' | 'rate' | 'refusal' | 'network' | 'format' | 'other' = 'other') {
+  constructor(message: string, readonly kind: AIErrorKind = 'other') {
     super(message)
   }
 }

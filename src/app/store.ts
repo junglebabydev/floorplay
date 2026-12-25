@@ -17,6 +17,9 @@ interface State {
   recent: ProjectMeta[]
   /** False until this browser's saved projects have been looked up. */
   recentLoaded: boolean
+  /** Signed in to a Floorimate account, and the homes saved in it (cloud.ts). */
+  user: { id: string; email: string } | null
+  cloudHomes: ProjectMeta[]
   selection: Selection
   tool: Tool
   view: ViewMode
@@ -82,6 +85,8 @@ export const useStore = create<State>((setState, getState) => ({
   project: null,
   recent: [],
   recentLoaded: false,
+  user: null,
+  cloudHomes: [],
   selection: null,
   tool: 'select',
   view: 'split',

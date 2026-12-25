@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, Copy, ImagePlus, RotateCw, Trash2, X } from 'lucide-react'
 import { prepareImage, thumbnail } from '../../ai/image'
 import { identifyFurniture, type FurnitureGuess } from '../../ai/tasks'
-import { isConfigured } from '../../ai/providers'
+import { aiReady } from '../../ai/hosted'
 import { FURNITURE_KINDS, FURNITURE_KIND_LIST } from '../../core/catalog'
 import { findClashes, labelPoint } from '../../core/geometry'
 import { uid, type FurnitureItem, type FurnitureKind, type Project, type Vec2 } from '../../core/types'
@@ -37,7 +37,7 @@ export function FurniturePanel() {
 
   const identify = async () => {
     if (!photos.length) return
-    if (!isConfigured(ai)) { openSettings(true); notify('Connect an AI provider to identify furniture from photos, or add pieces by type below.'); return }
+    if (!aiReady(ai)) { openSettings(true); notify('Connect an AI provider to identify furniture from photos, or add pieces by type below.'); return }
     setBusy(true)
     setGuess(null)
     try {
