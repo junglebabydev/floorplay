@@ -140,7 +140,7 @@ The build is a static site with a relative base, so `dist/` can be hosted anywhe
 ## Roadmap
 
 - Desktop builds (Tauri) for offline use with local models.
-- Reading bathroom fixtures from the plan, more furniture shapes, wall colours per room, multi-storey homes.
+- Reading bathroom fixtures from the plan, more furniture shapes, multi-storey homes.
 
 ## Licence
 

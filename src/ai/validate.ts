@@ -4,7 +4,7 @@ import { FLOOR_FINISH_LIST, FURNITURE_KIND_LIST, FURNITURE_KINDS } from '../core
 import type { TraceResult } from '../core/trace'
 import type { FloorFinish, FurnitureKind, OpeningKind } from '../core/types'
 
-export const OPENING_KINDS: OpeningKind[] = ['door', 'double-door', 'sliding-door', 'window', 'opening']
+export const OPENING_KINDS: OpeningKind[] = ['door', 'double-door', 'sliding-door', 'folding-door', 'window', 'opening']
 
 export const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(+v) ? +v : null)
 export const clamp1000 = (v: unknown) => Math.max(0, Math.min(1000, n(v) ?? 0))

@@ -49,7 +49,7 @@ Use it when someone shares a floor plan image (a brochure page, a listing screen
 How to fill it in, from the images in the conversation:
 - Coordinates: every x and y is 0 to 1000 across the whole floor plan image, x left to right, y top to bottom. Give image_width and image_height so the proportions are right.
 - walls: each wall's centreline, one straight segment per run. Split at corners and where walls meet, ending each segment on the centreline of the wall it meets. exterior: true for the unit's outer boundary. Leave out furniture, counters, fittings, railings, dimension lines, text and watermarks.
-- openings: both ends of each opening along its wall. A leaf with a quarter-circle swing is a door; two leaves a double-door; overlapping panels or a wide glazed panel to a balcony a sliding-door; thin parallel lines inside a wall a window; a gap an opening.
+- openings: both ends of each opening along its wall. A leaf with a quarter-circle swing is a door; two leaves a double-door; overlapping panels or a wide glazed panel to a balcony a sliding-door; short panels in a V or zigzag a folding-door; thin parallel lines inside a wall a window; a gap an opening.
 - rooms: a polygon per labelled space, with its printed name, and area_m2 when the plan or its area table prints one (1 sq ft = 0.0929 m²). Areas and dimensions set the scale, so include them.
 - finishes: if the person shares photos or a walkthrough video of the home, the floor type and colours of each room you can see.
 - furniture: if the person shares photos of their furniture, one entry per piece with its size in cm (published size when you recognise the product or they name it, otherwise your best estimate) and the room it belongs in.

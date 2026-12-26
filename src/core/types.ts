@@ -10,9 +10,12 @@ export interface Wall {
   b: Vec2
   thickness: number
   height: number
+  /** Colour picked for one side (left and right as you walk from a to b). Without one, the side takes the wall colour of the room it faces. */
+  leftColor?: string
+  rightColor?: string
 }
 
-export type OpeningKind = 'door' | 'double-door' | 'sliding-door' | 'window' | 'opening'
+export type OpeningKind = 'door' | 'double-door' | 'sliding-door' | 'folding-door' | 'window' | 'opening'
 
 export interface Opening {
   id: string
@@ -26,6 +29,8 @@ export interface Opening {
   sill: number
   /** Door swings to the other side of the wall. */
   flip?: boolean
+  /** Colour of a door and its frame. */
+  color?: string
 }
 
 export interface Stair {
@@ -45,6 +50,7 @@ export interface Room {
   polygon: Vec2[]
   floor: FloorFinish
   floorColor: string
+  /** Colour of the walls as seen from inside this room. */
   wallColor?: string
   /** Area printed on the source plan, if any. Used to check the scale. */
   labelledArea?: number
