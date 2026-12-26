@@ -75,6 +75,19 @@ describe('stairs', () => {
     expect(covered(groundGeometry([{ ...L, direction: 'down' }]), [-1.03, -2.07])).toBe(false)
   })
 
+  it('takes the picked colour, and keeps the wooden steps without one', () => {
+    const colours = (color?: string) => {
+      const out = new Set<string>()
+      buildHome({ ...emptyProject(), stairs: [{ ...L, color }] }).stairs.traverse((o) => { const m = (o as { material?: unknown }).material; for (const x of Array.isArray(m) ? m : []) out.add(x.color.getHexString()) })
+      return out
+    }
+    expect(colours('#336699')).toContain('336699')
+    expect(colours('#336699')).not.toContain('c39a6b')
+    expect(colours()).toContain('c39a6b')
+    // Neighbouring steps differ, black included.
+    expect(colours('#000000').size).toBe(2)
+  })
+
   it('shows in the drawn plan and the CAD file, and keeps furniture off', () => {
     const p: Project = { ...emptyProject(), stairs: [{ ...L, direction: 'down' }], rooms: [{ id: 'r', name: 'Hall', polygon: [[-4, -4], [4, -4], [4, 4], [-4, 4]], floor: 'plain', floorColor: '#ccc' }] }
     expect(planSvg(p).svg).toContain('>DN</text>')

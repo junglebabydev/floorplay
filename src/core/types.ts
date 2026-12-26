@@ -40,6 +40,8 @@ export interface Stair {
   width: number
   /** Which way the steps go from this floor. */
   direction: 'up' | 'down'
+  /** Colour of the whole flight. Without one: wooden steps with light fronts. */
+  color?: string
 }
 
 export type FloorFinish = 'marble' | 'parquet' | 'wood' | 'tile' | 'carpet' | 'concrete' | 'deck' | 'plain'

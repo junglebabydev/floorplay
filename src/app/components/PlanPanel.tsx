@@ -6,7 +6,7 @@ import { isConfigured, PROVIDERS } from '../../ai/providers'
 import { aiReady } from '../../ai/hosted'
 import { normalizeTrace } from '../../core/trace'
 import { guessScale } from '../../core/ops'
-import { stairSteps } from '../../core/stairs'
+import { STAIR_COLOR, stairSteps } from '../../core/stairs'
 import { isHinged, wallLength } from '../../core/geometry'
 import type { OpeningKind, Stair } from '../../core/types'
 import { doorColor, WALL_COLOR, WALL_SIDES, wallPaint, wallSideNames, type WallSide } from '../../core/paint'
@@ -177,7 +177,10 @@ export function PlanPanel() {
           <div className="mb-2 grid grid-cols-2 gap-2">
             {(['up', 'down'] as const).map((d) => <Button key={d} variant={selStair.direction === d ? 'primary' : 'secondary'} aria-pressed={selStair.direction === d} onClick={() => setStair({ direction: d })} data-testid={`stairs-${d}`}>{d === 'up' ? 'Up' : 'Down'}</Button>)}
           </div>
-          <Field label="Width (cm)"><input type="number" className={inputCls} value={Math.round(selStair.width * 100)} onChange={(e) => setStair({ width: Math.max(0.3, +e.target.value / 100) }, 'stair-w')} data-testid="stairs-width" /></Field>
+          <div className="flex gap-2">
+            <div className="flex-1"><Field label="Width (cm)"><input type="number" className={inputCls} value={Math.round(selStair.width * 100)} onChange={(e) => setStair({ width: Math.max(0.3, +e.target.value / 100) }, 'stair-w')} data-testid="stairs-width" /></Field></div>
+            <Field label="Colour"><input type="color" className={colorCls} value={selStair.color ?? STAIR_COLOR} onChange={(e) => setStair({ color: e.target.value }, `scol:${selStair.id}`)} data-testid="stairs-color" /></Field>
+          </div>
           <p className="text-xs text-[#8a847a]">Drag the stairs to move them, or a round handle to move one end or corner. Press Delete to remove them.</p>
         </Section>
       )}

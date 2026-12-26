@@ -3,13 +3,12 @@
 import * as THREE from 'three'
 import { foldingPanels, isHinged, openingSpan, wallDir, wallLength, wallPieces } from '../core/geometry'
 import { doorColor, FRAME_COLOR } from '../core/paint'
-import { stairOutline, stairRiser, stairSteps, subtractConvex } from '../core/stairs'
+import { STAIR_COLOR, stairOutline, stairRiser, stairSteps, subtractConvex } from '../core/stairs'
 import type { Opening, Project, Room, Stair, Vec2, Wall } from '../core/types'
-import { mat } from './furniture'
+import { mat, tint } from './furniture'
 import { floorTexture } from './textures'
 import { wallMeshes } from './walls'
 
-const STEP = ['#c39a6b', '#b98f60']
 const RISER = '#ece7dd'
 const WELL = '#cfc9be'
 
@@ -46,13 +45,17 @@ function stairGroup(s: Stair, ceiling: number): THREE.Group {
   const steps = stairSteps(s)
   const riser = stairRiser(steps.length, ceiling), bottom = s.direction === 'down' ? -riser * (steps.length + 1) : 0
   // Both sides are drawn so that a step cut through by "Cut walls" does not look hollow.
-  const sides = mat(RISER, 0.85, 0, { side: THREE.DoubleSide })
+  const color = s.color ?? STAIR_COLOR
+  // Every other step is a shade apart, so the steps can be told apart from above. Dark colours go lighter.
+  const light = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l
+  const tops = [color, tint(color, light < 0.2 ? 0.05 : -0.04)]
+  const sides = mat(s.color ?? RISER, 0.85, 0, { side: THREE.DoubleSide })
   steps.forEach((poly, i) => {
     const top = (i + 1) * riser * (s.direction === 'down' ? -1 : 1)
     // Two steps deep: solid from the side, and nothing left standing where the walls are cut.
     const from = Math.max(bottom, top - riser * 2)
     const geo = new THREE.ExtrudeGeometry(planShape(poly), { depth: top - from, bevelEnabled: false }).rotateX(-Math.PI / 2)
-    const mesh = new THREE.Mesh(geo, [mat(STEP[i % 2], 0.6, 0, { side: THREE.DoubleSide }), sides])
+    const mesh = new THREE.Mesh(geo, [mat(tops[i % 2], 0.6, 0, { side: THREE.DoubleSide }), sides])
     mesh.position.y = from
     mesh.castShadow = true
     mesh.receiveShadow = true
