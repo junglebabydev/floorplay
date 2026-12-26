@@ -1,15 +1,13 @@
 // Builds the 3D home from a plan: floors, walls with real openings, doors and windows.
 // Pure three.js so the same code can render in the app, in an export, or in a chat widget.
 import * as THREE from 'three'
-import { openingSpan, wallDir, wallLength, wallPieces } from '../core/geometry'
+import { foldingPanels, isHinged, openingSpan, wallDir, wallLength, wallPieces } from '../core/geometry'
+import { doorColor, FRAME_COLOR } from '../core/paint'
 import { STAIR_COLOR, stairOutline, stairRiser, stairSteps, subtractConvex } from '../core/stairs'
 import type { Opening, Project, Room, Stair, Vec2, Wall } from '../core/types'
 import { mat, tint } from './furniture'
 import { floorTexture } from './textures'
-
-const WALL = '#f1efea'
-const DOOR = '#5a3420'
-const FRAME = '#3b3a36'
+import { wallMeshes } from './walls'
 
 const RISER = '#ece7dd'
 const WELL = '#cfc9be'
@@ -106,7 +104,8 @@ function wallBox(w: Wall, from: number, to: number, bottom: number, top: number,
 function openingParts(w: Wall, o: Opening, group: THREE.Group) {
   const [s0, s1] = openingSpan(w, o)
   const width = s1 - s0
-  const frameM = mat(FRAME, 0.5, 0.2)
+  // A picked colour covers the frame too. Windows keep the standard one.
+  const frameM = mat((o.kind !== 'window' && o.color) || FRAME_COLOR, 0.5, 0.2)
   const glass = mat('#cfe3ea', 0.05, 0, { transparent: true, opacity: 0.35, depthWrite: false })
   const add = (m: THREE.Mesh) => { m.userData.openingId = o.id; group.add(m) }
   if (o.kind === 'window' || o.kind === 'sliding-door') {
@@ -119,12 +118,22 @@ function openingParts(w: Wall, o: Opening, group: THREE.Group) {
     add(wallBox(w, s1 - 0.04, s1, bottom, top, w.thickness * 0.6, frameM))
     const panes = Math.max(1, Math.round(width / 1.1))
     for (let i = 1; i < panes; i++) { const x = s0 + (width * i) / panes; add(wallBox(w, x - 0.02, x + 0.02, bottom, top, w.thickness * 0.5, frameM)) }
-  } else if (o.kind === 'door' || o.kind === 'double-door') {
-    const leafM = mat(DOOR, 0.45)
+  } else if (isHinged(o.kind)) {
+    const leafM = mat(doorColor(o), 0.45)
     const top = Math.min(o.height, w.height)
     add(wallBox(w, s0, s0 + 0.04, 0, top, w.thickness + 0.02, frameM))
     add(wallBox(w, s1 - 0.04, s1, 0, top, w.thickness + 0.02, frameM))
     add(wallBox(w, s0, s1, top - 0.04, top, w.thickness + 0.02, frameM))
+    if (o.kind === 'folding-door') {
+      for (const [a, b] of foldingPanels(w, o, 0, 0.04)) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(b[0] - a[0], b[1] - a[1]) - 0.01, top - 0.05, 0.03), leafM)
+        panel.position.set((a[0] + b[0]) / 2, (top - 0.05) / 2, (a[1] + b[1]) / 2)
+        panel.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0])
+        panel.castShadow = true
+        add(panel)
+      }
+      return
+    }
     // Leaves stand ajar so the doorway reads from above.
     const leaves = o.kind === 'double-door' ? 2 : 1
     const lw = (width - 0.08) / leaves
@@ -167,19 +176,10 @@ export function buildHome(p: Project): HomeObjects {
   const holes = stairwells(p.stairs)
   for (const r of p.rooms) if (r.polygon.length >= 3) floors.add(floorMesh(r, holes))
   for (const s of p.stairs ?? []) stairs.add(stairGroup(s, p.ceilingHeight))
-  const wallM = mat(WALL, 0.9)
   for (const w of p.walls) {
-    const L = wallLength(w)
-    if (L < 0.01) continue
+    if (wallLength(w) < 0.01) continue
     const own = p.openings.filter((o) => o.wallId === w.id)
-    for (const pc of wallPieces(w, own)) {
-      // Full-height pieces at the ends overlap the neighbouring wall so corners close.
-      const from = pc.bottom === 0 && pc.from < 0.001 ? -w.thickness / 2 : pc.from
-      const to = pc.bottom === 0 && pc.to > L - 0.001 ? L + w.thickness / 2 : pc.to
-      const m = wallBox(w, from, to, pc.bottom, pc.top, w.thickness, wallM)
-      m.userData.wallId = w.id
-      walls.add(m)
-    }
+    for (const m of wallMeshes(w, wallPieces(w, own), p.walls, p.rooms)) walls.add(m)
     for (const o of own) openingParts(w, o, openings)
   }
   root.add(floors, walls, openings, stairs)

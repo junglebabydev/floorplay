@@ -1,5 +1,5 @@
 import { stairSteps } from './stairs'
-import type { FurnitureItem, Opening, Project, Room, Vec2, Wall } from './types'
+import type { FurnitureItem, Opening, OpeningKind, Project, Room, Vec2, Wall } from './types'
 
 export const add = (a: Vec2, b: Vec2): Vec2 => [a[0] + b[0], a[1] + b[1]]
 export const sub = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]]
@@ -175,12 +175,37 @@ export function wallFootprint(w: Wall, from = 0, to = wallLength(w)): Vec2[] {
   return [add(s, scale(n, h)), add(e, scale(n, h)), add(e, scale(n, -h)), add(s, scale(n, -h))]
 }
 
-/** Clear zone a hinged door needs to swing, as a square on the side it opens towards. */
+/** Kinds of door that swing or fold to one side of the wall. */
+export const isHinged = (k: OpeningKind): boolean => k === 'door' || k === 'double-door' || k === 'folding-door'
+
+/** How far a folding door stands open when drawn: the angle between each panel and the wall. */
+const FOLD = (50 * Math.PI) / 180
+
+/** A wide doorway gets a pair of folding panels from each side, a normal one a single pair. */
+const foldingPairs = (width: number) => (width > 1.3 ? 2 : 1)
+
+/**
+ * The panels of a folding door standing half open, seen from above, each from its hinge to its far edge.
+ * `off` is the distance from the middle of the wall towards the side it folds to, `inset` the frame on each side.
+ */
+export function foldingPanels(w: Wall, o: Opening, off = 0, inset = 0): [Vec2, Vec2][] {
+  const [s0, s1] = openingSpan(w, o)
+  const pairs = foldingPairs(s1 - s0), panel = (s1 - s0 - inset * 2) / pairs / 2
+  const d = wallDir(w), n = scale(wallNormal(w), o.flip ? -1 : 1)
+  const at = (s: number, out: number): Vec2 => add(add(w.a, scale(d, s)), scale(n, off + out))
+  return Array.from({ length: pairs }, (_, i) => {
+    const hinge = i ? s1 - inset : s0 + inset, step = (i ? -1 : 1) * panel * Math.cos(FOLD)
+    const fold = at(hinge + step, panel * Math.sin(FOLD))
+    return [[at(hinge, 0), fold], [fold, at(hinge + step * 2, 0)]] as [Vec2, Vec2][]
+  }).flat()
+}
+
+/** Clear zone a hinged door needs to swing, as a square on the side it opens towards. A folding door needs half as much. */
 export function doorSwingZone(w: Wall, o: Opening): Vec2[] | null {
-  if (o.kind !== 'door' && o.kind !== 'double-door') return null
+  if (!isHinged(o.kind)) return null
   const [s0, s1] = openingSpan(w, o)
   const d = wallDir(w), n = scale(wallNormal(w), o.flip ? -1 : 1)
-  const depth = o.kind === 'double-door' ? (s1 - s0) / 2 : s1 - s0
+  const depth = o.kind === 'folding-door' ? (s1 - s0) / 2 / foldingPairs(s1 - s0) : o.kind === 'double-door' ? (s1 - s0) / 2 : s1 - s0
   const a = add(w.a, scale(d, s0)), b = add(w.a, scale(d, s1))
   const off = w.thickness / 2
   return [add(a, scale(n, off)), add(b, scale(n, off)), add(b, scale(n, off + depth)), add(a, scale(n, off + depth))]

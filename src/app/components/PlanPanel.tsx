@@ -7,20 +7,23 @@ import { aiReady } from '../../ai/hosted'
 import { normalizeTrace } from '../../core/trace'
 import { guessScale } from '../../core/ops'
 import { STAIR_COLOR, stairSteps } from '../../core/stairs'
-import { wallLength } from '../../core/geometry'
+import { isHinged, wallLength } from '../../core/geometry'
 import type { OpeningKind, Stair } from '../../core/types'
+import { doorColor, WALL_COLOR, WALL_SIDES, wallPaint, wallSideNames, type WallSide } from '../../core/paint'
 import { useStore, type Tool } from '../store'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; hint: string }[] = [
   { id: 'select', label: 'Select', icon: <MousePointer2 size={15} />, hint: 'Click to select. Drag furniture, wall ends or windows. Drag empty space to pan, scroll to zoom.' },
   { id: 'wall', label: 'Walls', icon: <PenLine size={15} />, hint: 'Click to start, click for each corner. Double-click or Enter to stop. Hold Shift for angled walls.' },
-  { id: 'door', label: 'Door', icon: <DoorOpen size={15} />, hint: 'Click on a wall to add a door there.' },
+  { id: 'door', label: 'Door', icon: <DoorOpen size={15} />, hint: 'Click on a wall to add a door there. Then pick its type below, such as a folding door for a bathroom, and its colour.' },
   { id: 'window', label: 'Window', icon: <SquareDashed size={15} />, hint: 'Click on a wall to add a window there.' },
   { id: 'stairs', label: 'Stairs', icon: <TrendingUp size={15} />, hint: 'Click the middle of the first step on this floor. Click the middle of each corner where the stairs turn. Double-click the last step to finish.' },
   { id: 'room', label: 'Room', icon: <Shapes size={15} />, hint: 'Click each corner of the room. Click the first corner or press Enter to finish.' },
   { id: 'scale', label: 'Set scale', icon: <Ruler size={15} />, hint: 'Click both ends of a wall or dimension you know, then type its real length in metres or millimetres. No sizes printed? Most bedroom doors are about 0.9 m wide.' },
 ]
+
+const colorCls = 'h-[34px] w-12 cursor-pointer rounded-lg border border-black/12'
 
 export function PlanPanel() {
   const { project, tool, setTool, update, ai, openSettings, notify, selection, showImage, toggle, select } = useStore()
@@ -71,6 +74,8 @@ export function PlanPanel() {
   }
 
   const selWall = selection?.type === 'wall' ? p.walls.find((w) => w.id === selection.id) : undefined
+  const sideNames = selWall && wallSideNames(selWall, p.rooms)
+  const setWallColor = (patch: Partial<Record<`${WallSide}Color`, string>>, key?: string) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall?.id ? { ...w, ...patch } : w)) }), key)
   const selOpening = selection?.type === 'opening' ? p.openings.find((o) => o.id === selection.id) : undefined
   const selStair = selection?.type === 'stair' ? p.stairs?.find((s) => s.id === selection.id) : undefined
   const setStair = (patch: Partial<Stair>, key?: string) => update((pr) => ({ ...pr, stairs: pr.stairs?.map((s) => (s.id === selStair?.id ? { ...s, ...patch } : s)) }), key)
@@ -128,6 +133,15 @@ export function PlanPanel() {
             <Field label="Thickness (cm)"><input type="number" className={inputCls} value={Math.round(selWall.thickness * 100)} onChange={(e) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall.id ? { ...w, thickness: Math.max(0.03, +e.target.value / 100) } : w)) }), 'wall-th')} /></Field>
             <Field label="Height (cm)"><input type="number" className={inputCls} value={Math.round(selWall.height * 100)} onChange={(e) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall.id ? { ...w, height: Math.max(0.3, +e.target.value / 100) } : w)) }), 'wall-h')} /></Field>
           </div>
+          <div className="grid grid-cols-2 gap-2">
+            {WALL_SIDES.map((side) => (
+              <Field key={side} label={`Colour: ${sideNames![side]}`}>
+                <input type="color" className={colorCls} value={wallPaint(selWall, side, p.rooms)[0]?.color ?? WALL_COLOR} onChange={(e) => setWallColor({ [`${side}Color`]: e.target.value }, `wcol:${selWall.id}:${side}`)} data-testid={`wall-color-${side}`} />
+              </Field>
+            ))}
+          </div>
+          {(selWall.leftColor || selWall.rightColor) && <Button className="mb-2.5" onClick={() => setWallColor({ leftColor: undefined, rightColor: undefined })} data-testid="wall-color-reset">Use the room colours</Button>}
+          <p className="mb-2 text-xs text-[#8a847a]">To paint a whole room at once, click the room and pick its wall colour.</p>
           <p className="text-xs text-[#8a847a]">Drag the round handles to move its ends. Press Delete to remove it.</p>
         </Section>
       )}
@@ -135,8 +149,8 @@ export function PlanPanel() {
       {selOpening && (
         <Section title="Selected opening">
           <Field label="Type">
-            <select className={inputCls} value={selOpening.kind} onChange={(e) => update((pr) => ({ ...pr, openings: pr.openings.map((o) => (o.id === selOpening.id ? { ...o, kind: e.target.value as OpeningKind, sill: e.target.value === 'window' ? (o.sill || 0.9) : 0 } : o)) }))}>
-              <option value="door">Door</option><option value="double-door">Double door</option><option value="sliding-door">Sliding door</option><option value="window">Window</option><option value="opening">Open doorway</option>
+            <select className={inputCls} data-testid="opening-kind" value={selOpening.kind} onChange={(e) => update((pr) => ({ ...pr, openings: pr.openings.map((o) => (o.id === selOpening.id ? { ...o, kind: e.target.value as OpeningKind, sill: e.target.value === 'window' ? (o.sill || 0.9) : 0 } : o)) }))}>
+              <option value="door">Door</option><option value="double-door">Double door</option><option value="sliding-door">Sliding door</option><option value="folding-door">Folding door</option><option value="window">Window</option><option value="opening">Open doorway</option>
             </select>
           </Field>
           <div className="grid grid-cols-3 gap-2">
@@ -146,8 +160,13 @@ export function PlanPanel() {
               </Field>
             ))}
           </div>
-          {(selOpening.kind === 'door' || selOpening.kind === 'double-door') && (
-            <Button onClick={() => update((pr) => ({ ...pr, openings: pr.openings.map((o) => (o.id === selOpening.id ? { ...o, flip: !o.flip } : o)) }))}>Swing the other way</Button>
+          {selOpening.kind.endsWith('door') && (
+            <Field label={selOpening.kind === 'sliding-door' ? 'Frame colour' : 'Colour'}>
+              <input type="color" className={colorCls} value={doorColor(selOpening)} onChange={(e) => update((pr) => ({ ...pr, openings: pr.openings.map((o) => (o.id === selOpening.id ? { ...o, color: e.target.value } : o)) }), `ocol:${selOpening.id}`)} data-testid="door-color" />
+            </Field>
+          )}
+          {isHinged(selOpening.kind) && (
+            <Button onClick={() => update((pr) => ({ ...pr, openings: pr.openings.map((o) => (o.id === selOpening.id ? { ...o, flip: !o.flip } : o)) }))}>{selOpening.kind === 'folding-door' ? 'Fold' : 'Swing'} the other way</Button>
           )}
         </Section>
       )}
@@ -160,7 +179,7 @@ export function PlanPanel() {
           </div>
           <div className="flex gap-2">
             <div className="flex-1"><Field label="Width (cm)"><input type="number" className={inputCls} value={Math.round(selStair.width * 100)} onChange={(e) => setStair({ width: Math.max(0.3, +e.target.value / 100) }, 'stair-w')} data-testid="stairs-width" /></Field></div>
-            <Field label="Colour"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={selStair.color ?? STAIR_COLOR} onChange={(e) => setStair({ color: e.target.value }, `scol:${selStair.id}`)} data-testid="stairs-color" /></Field>
+            <Field label="Colour"><input type="color" className={colorCls} value={selStair.color ?? STAIR_COLOR} onChange={(e) => setStair({ color: e.target.value }, `scol:${selStair.id}`)} data-testid="stairs-color" /></Field>
           </div>
           <p className="text-xs text-[#8a847a]">Drag the stairs to move them, or a round handle to move one end or corner. Press Delete to remove them.</p>
         </Section>

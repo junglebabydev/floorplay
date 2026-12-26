@@ -63,6 +63,7 @@ export const OPENING_DEFAULTS: Record<OpeningKind, { height: number; sill: numbe
   'door': { height: 2.1, sill: 0, min: 0.6, max: 1.2 },
   'double-door': { height: 2.1, sill: 0, min: 1.2, max: 2.4 },
   'sliding-door': { height: 2.3, sill: 0, min: 1.2, max: 5 },
+  'folding-door': { height: 2.1, sill: 0, min: 0.6, max: 3 },
   'window': { height: 1.4, sill: 0.8, min: 0.4, max: 5 },
   'opening': { height: 2.1, sill: 0, min: 0.6, max: 4 },
 }

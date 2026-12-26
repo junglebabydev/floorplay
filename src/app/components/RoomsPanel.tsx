@@ -5,6 +5,7 @@ import { readRoomFinish } from '../../ai/tasks'
 import { aiReady } from '../../ai/hosted'
 import { FLOOR_FINISHES, FLOOR_FINISH_LIST } from '../../core/catalog'
 import { polygonArea, roomAreaText } from '../../core/geometry'
+import { WALL_COLOR } from '../../core/paint'
 import type { FloorFinish } from '../../core/types'
 import { useStore } from '../store'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
@@ -62,12 +63,15 @@ export function RoomsPanel() {
                 {FLOOR_FINISH_LIST.map((f) => <option key={f} value={f}>{FLOOR_FINISHES[f].label}</option>)}
               </select>
             </Field>
-            <Field label="Colour"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={room.floorColor} onChange={(e) => update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, floorColor: e.target.value } : r)) }), `rcol:${room.id}`)} /></Field>
+            <Field label="Floor colour"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={room.floorColor} onChange={(e) => update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, floorColor: e.target.value } : r)) }), `rcol:${room.id}`)} /></Field>
           </div>
+          <Field label="Wall colour" hint="Every wall in this room, on this side only. A wall you coloured on its own keeps its colour.">
+            <input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={room.wallColor ?? WALL_COLOR} onChange={(e) => update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, wallColor: e.target.value } : r)) }), `rwcol:${room.id}`)} data-testid="room-wall-color" />
+          </Field>
           {busy ? <Spinner label="Reading the photo…" /> : (
             <DropZone onFiles={fromPhoto}>
-              <span className="flex items-center gap-1.5 font-medium"><Camera size={15} /> Match the floor from a photo</span>
-              <span className="text-xs text-[#8a847a]">A photo of this room; AI picks the finish and colour</span>
+              <span className="flex items-center gap-1.5 font-medium"><Camera size={15} /> Match the floor and walls from a photo</span>
+              <span className="text-xs text-[#8a847a]">A photo of this room; AI picks the floor and the colours</span>
             </DropZone>
           )}
           {note && <div className="mt-2"><Callout>{note}</Callout></div>}

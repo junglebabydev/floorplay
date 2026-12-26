@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize, Minus, Plus } from 'lucide-react'
-import { dist, findClashes, footprint, labelPoint, openingSpan, projectOnSegment, roomAreaText, snapOrtho, wallDir, wallFootprint, wallLength, wallNormal } from '../../core/geometry'
+import { dist, findClashes, foldingPanels, footprint, labelPoint, openingSpan, projectOnSegment, roomAreaText, snapOrtho, wallDir, wallFootprint, wallLength, wallNormal } from '../../core/geometry'
 import { parseLength, rescaleProject, scaleIsGuess } from '../../core/ops'
 import { stairArrow, stairLabel, stairLabelPoint, stairOutline, stairSteps, validStairPath } from '../../core/stairs'
 import { FLOOR_FINISHES } from '../../core/catalog'
@@ -342,6 +342,7 @@ export function PlanEditor() {
             )
           })
         })()}
+        {o.kind === 'folding-door' && foldingPanels(w, o, w.thickness / 2).map(([a, b], i) => <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={stroke} strokeWidth={2 * lw} strokeLinecap="round" />)}
         {o.kind === 'opening' && <line x1={at(s0)[0]} y1={at(s0)[1]} x2={at(s1)[0]} y2={at(s1)[1]} stroke="#9a9a9a" strokeWidth={lw} strokeDasharray={`${3 * lw} ${3 * lw}`} />}
       </g>
     )

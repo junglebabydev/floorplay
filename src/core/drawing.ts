@@ -1,6 +1,6 @@
 // A 2D drawing of a plan as simple primitives (polygons, lines, arcs, text) in plan metres.
 // Shared by the CAD (DXF) and PDF exports so both show the same thing.
-import { add, labelPoint, lerp, openingSpan, roomAreaText, scale, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
+import { add, foldingPanels, labelPoint, lerp, openingSpan, roomAreaText, scale, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
 import { fixtureSymbol } from './fixtures'
 import { stairArrow, stairLabel, stairLabelPoint, stairSteps } from './stairs'
 import type { Opening, Project, Vec2, Wall } from './types'
@@ -16,7 +16,7 @@ export type Prim =
 
 export interface Drawing { prims: Prim[]; min: Vec2; max: Vec2 }
 
-const GAP_KINDS = new Set(['door', 'double-door', 'sliding-door', 'opening'])
+const GAP_KINDS = new Set(['door', 'double-door', 'sliding-door', 'folding-door', 'opening'])
 
 function wallPrims(w: Wall, openings: Opening[]): Prim[] {
   const out: Prim[] = []
@@ -42,6 +42,8 @@ function wallPrims(w: Wall, openings: Opening[]): Prim[] {
     } else if (o.kind === 'sliding-door') {
       out.push({ t: 'line', layer: 'doors', a: at(s0, -w.thickness * 0.15), b: at(s0 + width * 0.55, -w.thickness * 0.15) })
       out.push({ t: 'line', layer: 'doors', a: at(s1 - width * 0.55, w.thickness * 0.15), b: at(s1, w.thickness * 0.15) })
+    } else if (o.kind === 'folding-door') {
+      for (const [a, b] of foldingPanels(w, o, w.thickness / 2)) out.push({ t: 'line', layer: 'doors', a, b })
     } else if (o.kind === 'door' || o.kind === 'double-door') {
       const side = o.flip ? -1 : 1
       const leaves: [number, number, number][] = o.kind === 'double-door' ? [[s0, width / 2, 1], [s1, width / 2, -1]] : [[s0, width, 1]]
