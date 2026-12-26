@@ -4,7 +4,8 @@ import { dist, findClashes, foldingPanels, footprint, labelPoint, openingSpan, p
 import { parseLength, rescaleProject, scaleIsGuess } from '../../core/ops'
 import { stairArrow, stairLabel, stairLabelPoint, stairOutline, stairSteps, validStairPath } from '../../core/stairs'
 import { FLOOR_FINISHES } from '../../core/catalog'
-import { fixtureSymbol, isFixture } from '../../core/fixtures'
+import { clearances, gapText } from '../../core/clearance'
+import { drawnAsSymbol, fixtureSymbol, isFixture } from '../../core/fixtures'
 import { DEFAULT_WALL_THICKNESS, uid, type FurnitureItem, type Opening, type Project, type Stair, type Vec2, type Wall } from '../../core/types'
 import { useStore } from '../store'
 
@@ -20,6 +21,7 @@ type Drag =
   | null
 
 const ACCENT = '#2f6f5e'
+const MEASURE = '#1f4e8c'
 const DEFAULT_STAIR_WIDTH = 0.9
 const pts = (poly: Vec2[]) => poly.map((p) => `${p[0]},${p[1]}`).join(' ')
 
@@ -364,6 +366,7 @@ export function PlanEditor() {
 
   const selWall = sel?.type === 'wall' ? wallById.get(sel.id) : undefined
   const selItem = sel?.type === 'furniture' ? project.furniture.find((f) => f.id === sel.id) : undefined
+  const gaps = useMemo(() => (selItem && showFurniture ? clearances(project, selItem).filter((g) => g.distance >= 0.05) : []), [project.walls, project.openings, project.stairs, project.furniture, selItem, showFurniture]) // eslint-disable-line react-hooks/exhaustive-deps
   const cursorClass = tool === 'select' ? (drag?.kind === 'pan' ? 'cursor-grabbing' : 'cursor-default') : 'cursor-crosshair'
   const scaleEnd = scaleLine ? scaleLine[1] ?? cursor : null
   const unscaled = Boolean(img && scaleIsGuess(img))
@@ -395,18 +398,18 @@ export function PlanEditor() {
             <polygon key={w.id} points={pts(wallFootprint(w))} fill={selWall?.id === w.id ? ACCENT : '#2b2b2b'} fillOpacity={img && showImage ? 0.75 : 1} onPointerDown={(e) => onWallDown(e, w)} style={{ cursor: tool === 'door' || tool === 'window' ? 'copy' : undefined }} />
           ))}
           {project.openings.map(openingGlyph)}
-          {showFurniture && project.furniture.map((f) => {
+          {showFurniture && [...project.furniture].sort((a, b) => (a.elevation ?? 0) - (b.elevation ?? 0)).map((f) => {
             const fp = footprint(f)
             const clash = clashIds.has(f.id)
             const isSel = selItem?.id === f.id
             const front = [fp[3], fp[2]]
             return (
               <g key={f.id} onPointerDown={(e) => onItemDown(e, f)} style={{ cursor: tool === 'select' ? 'move' : undefined }} opacity={f.elevation ? 0.75 : 1}>
-                <polygon points={pts(fp)} fill={f.color} fillOpacity={f.kind === 'rug' ? 0.45 : 0.85} stroke={clash ? '#d23c3c' : isSel ? ACCENT : '#3a3631'} strokeWidth={(clash || isSel ? 2.5 : 1) * lw} strokeDasharray={clash ? `${5 * lw} ${3 * lw}` : undefined} />
+                <polygon points={pts(fp)} fill={f.color} fillOpacity={f.kind === 'wall-cabinet' ? 0.15 : f.kind === 'rug' ? 0.45 : 0.85} stroke={clash ? '#d23c3c' : isSel ? ACCENT : '#3a3631'} strokeWidth={(clash || isSel ? 2.5 : 1) * lw} strokeDasharray={clash || f.kind === 'wall-cabinet' ? `${5 * lw} ${3 * lw}` : undefined} />
                 <line x1={front[0][0]} y1={front[0][1]} x2={front[1][0]} y2={front[1][1]} stroke={clash ? '#d23c3c' : '#3a3631'} strokeWidth={2.5 * lw} />
                 {fixtureSymbol(f).map((s, i) => <path key={i} d={`M${s.pts.map((q) => q.join(' ')).join('L')}${s.closed ? 'Z' : ''}`} fill="none" stroke="#3a3631" strokeWidth={lw} pointerEvents="none" />)}
-                {showLabels && Math.min(f.w, f.d) * cam.s > 26 && f.kind !== 'rug' && !isFixture(f.kind) && (
-                  <text x={f.x} y={f.y} fontSize={Math.min(fs, Math.min(f.w, f.d) * 0.28)} textAnchor="middle" dominantBaseline="middle" fill="#1f1d1a" pointerEvents="none" style={{ paintOrder: 'stroke', stroke: '#ffffffcc', strokeWidth: 3 * lw }}>{f.name.length > 18 ? `${f.name.slice(0, 17)}…` : f.name}</text>
+                {showLabels && Math.min(f.w, f.d) * cam.s > 26 && f.kind !== 'rug' && !drawnAsSymbol(f.kind) && (
+                  <text x={f.x} y={f.y} fontSize={Math.min(fs, Math.min(f.w, f.d) * 0.28, isFixture(f.kind) ? (f.w * 1.6) / f.name.length : fs)} textAnchor="middle" dominantBaseline="middle" fill="#1f1d1a" pointerEvents="none" style={{ paintOrder: 'stroke', stroke: '#ffffffcc', strokeWidth: 3 * lw }}>{f.name.length > 18 ? `${f.name.slice(0, 17)}…` : f.name}</text>
                 )}
               </g>
             )
@@ -431,6 +434,26 @@ export function PlanEditor() {
               onPointerDown={(e) => { e.stopPropagation(); setDrag({ kind: 'stair-point', id: selStair.id, i }); svgRef.current!.setPointerCapture(e.pointerId) }} />
           ))}
           {validStairPath(stairDraft) && <g pointerEvents="none" opacity={0.7}>{stairGlyph({ id: 'draft', path: stairDraft, width: DEFAULT_STAIR_WIDTH, direction: 'up' }, true)}</g>}
+          {gaps.map((g) => {
+            const text = gapText(g.distance), size = 11.5 * lw
+            const dx = (g.end[0] - g.from[0]) / g.distance, dy = (g.end[1] - g.from[1]) / g.distance
+            const w = (text.length * 6.6 + 8) * lw, h = 17 * lw
+            // The label sits on its line, or beside it when the gap is too small to hold it.
+            const need = Math.abs(dx) * w + Math.abs(dy) * h, half = (Math.abs(dy) * w + Math.abs(dx) * h) / 2
+            // Always away from the middle of the piece, and at the front clear of the turning handle.
+            const off = selItem ? (g.from[1] - selItem.y) * dx - (g.from[0] - selItem.x) * dy : 0
+            const clear = g.side === 'front' && g.distance < 90 * lw ? half + 11 * lw - Math.abs(off) : 0
+            const beside = Math.max(0, clear, g.distance < need + 8 * lw ? half + 5 * lw : 0) * (off < 0 ? -1 : 1)
+            const x = (g.from[0] + g.end[0]) / 2 - dy * beside, y = (g.from[1] + g.end[1]) / 2 + dx * beside
+            const tick = (q: Vec2) => <line x1={q[0] - dy * 4 * lw} y1={q[1] + dx * 4 * lw} x2={q[0] + dy * 4 * lw} y2={q[1] - dx * 4 * lw} />
+            return (
+              <g key={g.side} pointerEvents="none" data-testid={`gap-${g.side}`}>
+                <g stroke={MEASURE} strokeWidth={1.5 * lw}><line x1={g.from[0]} y1={g.from[1]} x2={g.end[0]} y2={g.end[1]} />{tick(g.from)}{tick(g.end)}</g>
+                <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx={4 * lw} fill="#fff" stroke={MEASURE} strokeWidth={lw} />
+                <text x={x} y={y} fontSize={size} fontWeight={600} textAnchor="middle" dominantBaseline="central" fill={MEASURE}>{text}</text>
+              </g>
+            )
+          })}
           {selItem && (() => {
             const r = (selItem.rotation * Math.PI) / 180
             const off = selItem.d / 2 + 22 * lw

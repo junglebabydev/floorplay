@@ -92,7 +92,8 @@ export function planDrawing(p: Project, opts: DrawingOptions = {}): Drawing {
       const label = opts.numbered ? String(i + 1) : f.name
       const size = opts.numbered ? Math.min(0.24, Math.max(0.12, Math.min(f.w, f.d) * 0.45)) : Math.min(0.14, Math.max(0.07, f.w / Math.max(6, f.name.length) * 1.4))
       // Rugs sit under other pieces, so their label goes near a corner instead of the middle.
-      const at = f.kind === 'rug' ? lerp([f.x, f.y], fp[0], 0.72) : ([f.x, f.y] as Vec2)
+      // So does the label of a wall cabinet, which hangs over the counter.
+      const at = f.kind === 'rug' || f.kind === 'wall-cabinet' ? lerp([f.x, f.y], fp[0], 0.72) : ([f.x, f.y] as Vec2)
       prims.push({ t: 'text', layer: 'furniture-text', at, text: label, size: f.kind === 'rug' ? Math.min(size, 0.14) : size })
     })
   }

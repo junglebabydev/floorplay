@@ -12,13 +12,13 @@ Floorimate is a free, open-source web app. It runs entirely in your browser with
 
 Start with one picture:
 
-1. **Floor plan.** Upload a brochure page, a photo of a printed plan or a screenshot and press **Show it in 3D**. Floorimate traces the walls, doors, windows and rooms, scaled from printed dimensions or room areas, and opens the home in 2D and 3D.
+1. **Floor plan.** Upload a PDF, a brochure page, a photo of a printed plan or a screenshot (a PDF with several pages asks which one) and press **Show it in 3D**. Floorimate traces the walls, doors, windows and rooms, scaled from printed dimensions or room areas, and opens the home in 2D and 3D.
 2. **Your furniture** (optional). Press **Add furniture and photos** and add one photo per piece, with the product name if you know it. Floorimate identifies each piece and its size (published dimensions when it recognises the product), then arranges the pieces: rugs and tables in the middle, chairs around the table, everything else against a wall facing into the room, clear of doors and each other.
 3. **Photos and videos of the home** (optional, same screen). Floorimate matches each room's floor and wall colours. Videos are sampled into still frames in the browser.
 
 The first visit shows a furnished sample home to look around, with no key needed. The first upload asks once for an AI key, on the same screen.
 
-Under **Furniture**, one press adds a toilet, basin, shower or bathtub to a bathroom, against a wall and clear of the door. Drag, rotate or resize anything; overlaps, pieces in walls and blocked doors show in red, and **Hide furniture** shows the empty home. The full editor (walls, doors, windows, stairs, rooms, set scale) is there for anything the AI got wrong. Projects autosave in the browser, save to a file, and export as `.glb`.
+Under **Furniture**, one press adds a toilet, basin, shower or bathtub to a bathroom, against a wall and clear of the door. **Kitchen and laundry** does the same for counters, a sink, a hob with oven, a fridge, a dishwasher, wall cabinets, an island, a washer and a dryer: they line up side by side, cabinets hang above the counter, and windows and doorways stay clear. Drag, rotate or resize anything; overlaps, pieces in walls and blocked doors show in red. Select a piece to see the free space on each side of it, on the plan and in the panel, while you drag. **Hide furniture** shows the empty home. The full editor (walls, doors, windows, stairs, rooms, set scale) is there for anything the AI got wrong. Projects autosave in the browser, save to a file, and export as `.glb`.
 
 You can also draw a plan entirely by hand with no AI at all.
 
@@ -141,7 +141,7 @@ The build is a static site with a relative base, so `dist/` can be hosted anywhe
 ## Roadmap
 
 - Desktop builds (Tauri) for offline use with local models.
-- Reading bathroom fixtures from the plan, more furniture shapes, multi-storey homes.
+- Reading bathroom fixtures and kitchens from the plan, more furniture shapes, multi-storey homes.
 
 ## Licence
 

@@ -1,6 +1,6 @@
 import type { FloorFinish, FurnitureKind } from './types'
 
-export interface KindInfo { label: string; w: number; d: number; h: number; color: string; accent?: string }
+export interface KindInfo { label: string; w: number; d: number; h: number; color: string; accent?: string; /** Usual height above the floor, for pieces that hang on a wall. */ elevation?: number }
 
 /** Typical sizes in metres, used when a photo gives no better estimate. */
 export const FURNITURE_KINDS: Record<FurnitureKind, KindInfo> = {
@@ -31,6 +31,16 @@ export const FURNITURE_KINDS: Record<FurnitureKind, KindInfo> = {
   'basin': { label: 'Basin', w: 0.6, d: 0.46, h: 0.85, color: '#a8743f', accent: '#f7f7f4' },
   'shower': { label: 'Shower', w: 0.9, d: 0.9, h: 2.0, color: '#f2f2ef', accent: '#9ea2a6' },
   'bathtub': { label: 'Bathtub', w: 1.7, d: 0.75, h: 0.56, color: '#f7f7f4' },
+  // Kitchen pieces share one height and depth, so they line up as a run with one worktop (the accent colour).
+  'kitchen-counter': { label: 'Kitchen counter', w: 1.2, d: 0.6, h: 0.9, color: '#f2f1ec', accent: '#5b5a57' },
+  'kitchen-sink': { label: 'Kitchen sink', w: 0.8, d: 0.6, h: 0.9, color: '#f2f1ec', accent: '#5b5a57' },
+  'hob': { label: 'Hob and oven', w: 0.6, d: 0.6, h: 0.9, color: '#f2f1ec', accent: '#5b5a57' },
+  'wall-cabinet': { label: 'Wall cabinet', w: 0.8, d: 0.35, h: 0.7, color: '#f2f1ec', accent: '#9ea2a6', elevation: 1.45 },
+  'kitchen-island': { label: 'Kitchen island', w: 1.8, d: 0.9, h: 0.9, color: '#f2f1ec', accent: '#5b5a57' },
+  'fridge': { label: 'Fridge', w: 0.7, d: 0.7, h: 1.8, color: '#c9ccce', accent: '#6f7376' },
+  'dishwasher': { label: 'Dishwasher', w: 0.6, d: 0.6, h: 0.9, color: '#c9ccce', accent: '#5b5a57' },
+  'washing-machine': { label: 'Washer', w: 0.6, d: 0.6, h: 0.85, color: '#f7f7f4', accent: '#3a3d42' },
+  'dryer': { label: 'Dryer', w: 0.6, d: 0.6, h: 0.85, color: '#f7f7f4', accent: '#9ea2a6' },
   'other': { label: 'Other', w: 0.8, d: 0.6, h: 0.8, color: '#b9b4ab' },
 }
 

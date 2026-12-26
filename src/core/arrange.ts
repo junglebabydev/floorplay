@@ -9,11 +9,13 @@ export interface ArrangeInput {
   item: Omit<FurnitureItem, 'x' | 'y' | 'rotation'>
   /** Name of the room the piece should go in, if known. */
   room?: string
+  /** Places to try first, best first, such as right beside the last kitchen counter. */
+  spots?: Pick<FurnitureItem, 'x' | 'y' | 'rotation'>[]
 }
 
 export interface ArrangeResult { items: FurnitureItem[]; unplaced: string[] }
 
-const CENTRE: FurnitureKind[] = ['rug', 'dining-table', 'coffee-table', 'ottoman']
+const CENTRE: FurnitureKind[] = ['rug', 'dining-table', 'coffee-table', 'ottoman', 'kitchen-island']
 /** Big pieces sit in the middle of a wall; small ones go to the corners first. */
 const MIDDLE_OF_WALL: FurnitureKind[] = ['bed', 'sofa', 'tv-console', 'sideboard', 'desk', 'wardrobe', 'dresser', 'crib', 'bookcase', 'tv']
 
@@ -32,6 +34,8 @@ function findRoom(rooms: Room[], name: string | undefined, kind: FurnitureKind):
     bed: /master|bed/, nightstand: /master|bed/, wardrobe: /master|bed/, crib: /nursery|kid|bed/, desk: /study|office|bed/, 'office-chair': /study|office|bed/,
     'dining-table': /dining/, 'dining-chair': /dining/, 'high-chair': /dining/, sideboard: /dining|living/,
     toilet: /bath|toilet|\bwc\b|powder/, basin: /bath|toilet|\bwc\b|powder/, shower: /bath|shower/, bathtub: /bath/,
+    'kitchen-counter': /kitchen/, 'kitchen-sink': /kitchen/, hob: /kitchen/, 'wall-cabinet': /kitchen/, 'kitchen-island': /kitchen/, fridge: /kitchen/, dishwasher: /kitchen/,
+    'washing-machine': /laundry|utility|yard|kitchen/, dryer: /laundry|utility|yard|kitchen/,
   }
   const re = guess[kind]
   return (re && byName(re)) || byName(/living|lounge|family/) || [...usable].sort((a, b) => polygonArea(b.polygon) - polygonArea(a.polygon))[0]
@@ -45,6 +49,9 @@ export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'stairs
   const steps = (p.stairs ?? []).flatMap(stairSteps)
   const doorZones = p.openings.flatMap((o) => { const w = p.walls.find((x) => x.id === o.wallId); const z = w && doorSwingZone(w, o); return z ? [z] : [] })
 
+  // A cabinet on the wall can hang above a counter, but not where a tall fridge stands.
+  const sameHeight = (a: FurnitureItem, b: FurnitureItem) => (a.elevation ?? 0) + 0.02 < (b.elevation ?? 0) + b.h && (b.elevation ?? 0) + 0.02 < (a.elevation ?? 0) + a.h
+
   const fits = (it: FurnitureItem, room: Room | undefined): boolean => {
     const fp = footprint(it)
     if (room && !fp.every((c) => pointInPolygon(c, room.polygon))) return false
@@ -53,7 +60,7 @@ export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'stairs
     if (wallShapes.some((s) => convexOverlap(fp, s, 0.01))) return false
     if (steps.some((s) => convexOverlap(fp, s, 0.02))) return false
     if (doorZones.some((z) => convexOverlap(fp, z, 0.02))) return false
-    return !placed.some((o) => o.kind !== 'rug' && !o.elevation && convexOverlap(fp, footprint(o), 0.01))
+    return !placed.some((o) => o.kind !== 'rug' && sameHeight(it, o) && convexOverlap(fp, footprint(o), 0.01))
   }
 
   // Rugs first, then large pieces, so the big things get the best walls.
@@ -61,12 +68,17 @@ export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'stairs
   // Chairs go after the table they belong to.
   order.sort((a, b) => (a.item.kind === 'dining-chair' ? 1 : 0) - (b.item.kind === 'dining-chair' ? 1 : 0))
 
-  for (const { item, room: roomName } of order) {
+  for (const { item, room: roomName, spots } of order) {
     const room = findRoom(p.rooms, roomName, item.kind)
     const base = { ...item, x: 0, y: 0, rotation: 0 } as FurnitureItem
     let done: FurnitureItem | null = null
 
-    if (room && CENTRE.includes(item.kind)) {
+    for (const s of spots ?? []) {
+      const cand = { ...base, ...s }
+      if (!done && fits(cand, room)) done = cand
+    }
+
+    if (!done && room && CENTRE.includes(item.kind)) {
       const c = labelPoint(room.polygon)
       const xs = room.polygon.map((q) => q[0]), ys = room.polygon.map((q) => q[1])
       const tall = Math.max(...ys) - Math.min(...ys) > Math.max(...xs) - Math.min(...xs)

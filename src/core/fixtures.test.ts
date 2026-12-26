@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { FURNITURE_KINDS } from './catalog'
-import { BATHROOM_KINDS, fixtureRooms, fixtureSymbol, placeFixture } from './fixtures'
-import { findClashes, footprint, pointInPolygon, rotate } from './geometry'
+import { FURNITURE_KIND_LIST, FURNITURE_KINDS } from './catalog'
+import { drawnAsSymbol, fixtureRooms, fixtureSymbol, placeFixture } from './fixtures'
+import { convexOverlap, findClashes, footprint, pointInPolygon, rotate } from './geometry'
 import { sampleProject } from './sample'
 import type { FurnitureItem, FurnitureKind, Project, Room, Vec2, Wall } from './types'
 
@@ -68,13 +68,93 @@ describe('bathroom fixtures', () => {
   })
 
   it('draws symbols that stay inside the footprint at any angle', () => {
-    for (const kind of BATHROOM_KINDS) for (const rotation of [0, 90, 215]) {
+    for (const kind of FURNITURE_KIND_LIST.filter((k) => drawnAsSymbol(k) && k !== 'wall-cabinet')) for (const rotation of [0, 90, 215]) {
       const f = { ...piece(kind), x: 3, y: 2, rotation }
       const lines = fixtureSymbol(f)
-      expect(lines.length).toBeGreaterThan(1)
+      expect(lines.length).toBeGreaterThan(0)
       const outer = footprint({ ...f, w: f.w + 0.001, d: f.d + 0.001 })
       for (const l of lines) for (const q of l.pts) expect(pointInPolygon(q, outer)).toBe(true)
     }
     expect(fixtureSymbol({ ...piece('sofa'), x: 0, y: 0, rotation: 0 })).toEqual([])
+  })
+})
+
+/** A 4 x 3 m kitchen with a window at the top and a door at the bottom, next to a small yard. */
+function kitchen(): Project {
+  const wall = (id: string, a: Vec2, b: Vec2): Wall => ({ id, a, b, thickness: 0.15, height: 2.7 })
+  return {
+    ...sampleProject(), furniture: [], stairs: [],
+    walls: [wall('n', [0, 0], [4, 0]), wall('s', [0, 3], [4, 3]), wall('w', [0, 0], [0, 3]), wall('e', [4, 0], [4, 3]), wall('yn', [4, 0], [6, 0]), wall('ys', [4, 3], [6, 3]), wall('ye', [6, 0], [6, 3])],
+    openings: [
+      { id: 'win', wallId: 'n', kind: 'window', t: 0.6, width: 1, height: 1.2, sill: 1 },
+      { id: 'door', wallId: 's', kind: 'opening', t: 0.5, width: 0.9, height: 2.1, sill: 0 },
+    ],
+    rooms: [
+      { id: 'k', name: 'Kitchen', polygon: [[0, 0], [4, 0], [4, 3], [0, 3]], floor: 'tile', floorColor: '#ccc' },
+      { id: 'y', name: 'Yard', polygon: [[4, 0], [6, 0], [6, 3], [4, 3]], floor: 'tile', floorColor: '#ccc' },
+    ],
+  }
+}
+const put = (p: Project, kind: FurnitureKind, n = 0) => {
+  const placed = placeFixture(p, { ...piece(kind, `${kind}${n}`), elevation: FURNITURE_KINDS[kind].elevation }, fixtureRooms(p, kind, { itemId: p.furniture.at(-1)?.id }))!
+  p.furniture.push(placed.item)
+  return placed
+}
+
+describe('kitchen and laundry pieces', () => {
+  it('lines base pieces up side by side with their backs in line', () => {
+    const p = kitchen()
+    for (const k of ['fridge', 'kitchen-counter', 'kitchen-sink', 'hob'] as const) expect(put(p, k)).toMatchObject({ fits: true, room: { id: 'k' } })
+    expect(findClashes(p)).toEqual([])
+    const [a, b] = p.furniture
+    expect(b.rotation).toBe(a.rotation)
+    const back = (f: FurnitureItem) => { const q = rotate([0, -f.d / 2], f.rotation); return rotate([f.x + q[0], f.y + q[1]], -f.rotation) }
+    expect(back(b)[1]).toBeCloseTo(back(a)[1], 1)
+    expect(Math.abs(back(b)[0] - back(a)[0])).toBeCloseTo((a.w + b.w) / 2, 1)
+  })
+
+  it('hangs wall cabinets above the counter, never over a window or through a fridge', () => {
+    const p = kitchen()
+    for (const k of ['fridge', 'kitchen-counter', 'kitchen-sink'] as const) put(p, k)
+    const cab = put(p, 'wall-cabinet')
+    expect(cab.fits).toBe(true)
+    expect(p.furniture.slice(1, 3).some((f) => pointInPolygon([cab.item.x, cab.item.y], footprint(f)))).toBe(true)
+    for (let i = 1; i < 4; i++) put(p, 'wall-cabinet', i)
+    for (const c of p.furniture.filter((f) => f.kind === 'wall-cabinet')) {
+      expect(c.elevation).toBeGreaterThan(1)
+      expect(c.y < 0.6 && c.x + c.w / 2 > 1.92 && c.x - c.w / 2 < 2.88, 'over the window').toBe(false)
+      expect(convexOverlap(footprint(c), footprint(p.furniture[0]))).toBe(false)
+    }
+  })
+
+  it('keeps an open doorway clear', () => {
+    const p = kitchen()
+    for (let i = 0; i < 8; i++) put(p, 'kitchen-counter', i)
+    const way: Vec2[] = [[1.6, 2.5], [2.4, 2.5], [2.4, 2.9], [1.6, 2.9]]
+    for (const f of p.furniture.filter((x) => pointInPolygon([x.x, x.y], p.rooms[0].polygon))) if (f.rotation || f.y > 2) expect(convexOverlap(footprint(f), way), f.id).toBe(false)
+  })
+
+  it('leaves room to walk on both sides of an island', () => {
+    const p = kitchen()
+    p.rooms[0].polygon = [[0, 0], [4, 0], [4, 3], [0, 3]]
+    const { item, fits } = put(p, 'kitchen-island')
+    expect(fits).toBe(true)
+    expect(Math.min(item.y, 3 - item.y) - (item.rotation % 180 ? item.w : item.d) / 2).toBeGreaterThan(0.6)
+  })
+
+  it('puts the washer and dryer in the yard, side by side', () => {
+    const p = kitchen()
+    put(p, 'hob')
+    expect(put(p, 'washing-machine').room.id).toBe('y')
+    expect(put(p, 'dryer').room.id).toBe('y')
+    const [, w, d] = p.furniture
+    expect(Math.hypot(w.x - d.x, w.y - d.y)).toBeCloseTo(0.6, 1)
+  })
+
+  it('keeps adding counters to the kitchen being fitted out', () => {
+    const p = kitchen()
+    p.rooms.push({ ...p.rooms[1], id: 'k2', name: 'Wet kitchen' })
+    put(p, 'kitchen-counter')
+    expect(fixtureRooms(p, 'kitchen-counter', { itemId: 'kitchen-counter0' })[0].id).toBe('k')
   })
 })

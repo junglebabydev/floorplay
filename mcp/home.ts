@@ -2,7 +2,7 @@
 // The chat model does the looking, using the person's own subscription; this does the geometry.
 import { z } from 'zod'
 import { arrangeFurniture } from '../src/core/arrange'
-import { FLOOR_FINISH_LIST, FURNITURE_KIND_LIST, FLOOR_FINISHES } from '../src/core/catalog'
+import { FLOOR_FINISH_LIST, FURNITURE_KIND_LIST, FURNITURE_KINDS, FLOOR_FINISHES } from '../src/core/catalog'
 import { findClashes, pointInPolygon, polygonArea, roomAreaText } from '../src/core/geometry'
 import { normalizeTrace } from '../src/core/trace'
 import { emptyProject, uid, type FloorFinish, type FurnitureKind, type Project } from '../src/core/types'
@@ -80,7 +80,7 @@ export function buildHome(args: ShowHomeArgs): BuiltHome {
   const roomNames = project.rooms.map((r) => r.name)
   const pieces = (args.furniture ?? []).map((f) => {
     const g = validateFurniture({ kind: f.kind, name: f.name, width_cm: f.width_cm, depth_cm: f.depth_cm, height_cm: f.height_cm, color: f.color, accent: f.accent, size_source: 'estimate', confidence: 'medium', notes: '', room: f.room }, roomNames)
-    return { room: g.room || undefined, item: { id: uid('item'), kind: g.kind as FurnitureKind, name: g.name, w: g.w, d: g.d, h: g.h, color: g.color, accent: g.accent, sizeSource: 'estimate' as const } }
+    return { room: g.room || undefined, item: { id: uid('item'), kind: g.kind as FurnitureKind, name: g.name, w: g.w, d: g.d, h: g.h, color: g.color, accent: g.accent, elevation: FURNITURE_KINDS[g.kind].elevation, sizeSource: 'estimate' as const } }
   })
   if (pieces.length) {
     const { items, unplaced } = arrangeFurniture(project, pieces)
