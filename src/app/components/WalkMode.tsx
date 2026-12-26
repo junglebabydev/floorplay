@@ -52,7 +52,7 @@ function Daylight({ phone }: { phone: boolean }) {
   return (
     <>
       <hemisphereLight args={['#ffffff', '#e9e2d8', 1.75]} />
-      <directionalLight ref={light} color="#fff1dc" position={[cx + sun[0] * span * 1.6, sun[1] * span * 1.6, cy + sun[2] * span * 1.6]} intensity={3} castShadow shadow-mapSize={[size, size]} shadow-bias={-0.00004} shadow-normalBias={0.02}>
+      <directionalLight ref={light} color="#fff1dc" position={[cx + sun[0] * span * 1.6, sun[1] * span * 1.6, cy + sun[2] * span * 1.6]} intensity={2.3} castShadow shadow-mapSize={[size, size]} shadow-bias={-0.00004} shadow-normalBias={0.02}>
         <orthographicCamera attach="shadow-camera" args={[-reach, reach, reach, -reach, 0.5, span * 3.4]} />
       </directionalLight>
     </>

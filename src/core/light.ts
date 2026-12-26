@@ -10,8 +10,8 @@ export type P3 = [number, number, number]
 /** A box standing upright: middle, half size along its own two directions, bottom and top. */
 interface Slab { x: number; y: number; ux: number; uy: number; hw: number; hd: number; bottom: number; top: number }
 
-const SKY = 4.2
-const GROUND = 1.7
+const SKY = 3.4
+const GROUND = 1.5
 const INSIDE = 0.8
 const LAMP = 0.85
 const RAYS = 96

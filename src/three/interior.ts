@@ -65,7 +65,7 @@ function subdivide(geo: THREE.BufferGeometry, cell: number, keepUv: boolean): TH
 }
 
 /** Brings the light worked out for a surface into the range the screen can show. */
-const tone = (light: number) => Math.min(1.35, 0.02 + 1.75 * (1 - Math.exp(-light * 0.75)))
+const tone = (light: number) => Math.min(1.2, 0.02 + 1.75 * (1 - Math.exp(-light * 0.75)))
 
 interface Lit { mesh: THREE.Mesh; room?: Vec2[]; key: string }
 

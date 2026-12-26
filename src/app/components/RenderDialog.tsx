@@ -109,7 +109,7 @@ export function RenderDialog() {
         </div>
         <div className="overflow-y-auto px-5 py-4 text-sm">
           <div className="relative overflow-hidden rounded-xl border border-black/8 bg-[#e9e7e1]">
-            {result ? <img src={result} alt="Lifelike render" className="block w-full" data-testid="render-result" /> : view ? <img src={view} alt="Current 3D view" className="block w-full opacity-90" /> : <div className="h-64" />}
+            {result ? <img src={result} alt="Lifelike render" className="mx-auto block max-h-[50vh] max-w-full" data-testid="render-result" /> : view ? <img src={view} alt="Current 3D view" className="mx-auto block max-h-[50vh] max-w-full opacity-90" /> : <div className="h-64" />}
             {busy && <div className="absolute inset-0 grid place-items-center bg-white/55"><Spinner label={walkOpen ? 'Making your photo, about 10 seconds…' : 'Rendering, about 10 seconds…'} /></div>}
             {result && mark && <span className="absolute bottom-2 left-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-[#5d5850]">Saved with a small Floorimate mark</span>}
           </div>
@@ -126,7 +126,7 @@ export function RenderDialog() {
               <Button className="mt-2" onClick={() => { close(); openSettings(true) }}>Open Connect AI</Button>
             </div>
           )}
-          {error && <div className="mt-3"><Callout tone="error">{error.text}{walkOpen ? ' You can still walk around for free.' : ''}</Callout>{error.ownKey && <Button className="mt-2" onClick={() => { close(); openSettings(true) }}>Connect my own key</Button>}</div>}
+          {error && <div className="mt-3"><Callout tone="error">{error.text}</Callout>{walkOpen && <p className="mt-2 text-[13px] text-[#6b665e]">You can still walk around for free.</p>}{error.ownKey && <Button className="mt-2" onClick={() => { close(); openSettings(true) }}>Connect my own key</Button>}</div>}
           {ready && onHosted(ai) && <p className="mt-3 text-[12px] text-[#8a847a]">Sent to the Floorimate AI. Counts toward your allowance.</p>}
           {ready && !onHosted(ai) && <p className="mt-3 text-[12px] text-[#8a847a]">Sent to {PROVIDERS[ai.active].label.split(' (')[0]} ({ai.providers[ai.active].imageModel}). About 4 to 7 US cents per render on your key.{ai.active === 'gemini' && ' Google has no free tier for renders, so your key needs billing.'}</p>}
         </div>
