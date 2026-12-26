@@ -54,7 +54,7 @@ export type FurnitureKind =
   | 'sofa' | 'armchair' | 'ottoman' | 'coffee-table' | 'side-table' | 'tv-console' | 'tv'
   | 'sideboard' | 'dining-table' | 'dining-chair' | 'high-chair' | 'bed' | 'nightstand'
   | 'wardrobe' | 'dresser' | 'desk' | 'office-chair' | 'bookcase' | 'crib' | 'rug'
-  | 'floor-lamp' | 'plant' | 'cabinet' | 'other'
+  | 'floor-lamp' | 'plant' | 'cabinet' | 'toilet' | 'basin' | 'shower' | 'bathtub' | 'other'
 
 export interface FurnitureItem {
   id: string

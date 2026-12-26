@@ -39,6 +39,25 @@ class Kit {
     this.g.add(mesh)
     return mesh
   }
+  /** A block with rounded corners and a hollow cut from the top: a tub, or a counter with a bowl. */
+  hollow(w: number, h: number, d: number, inner: { w: number; d: number; r: number; z?: number }, r: number, m: THREE.Material, y = 0) {
+    const outline = <T extends THREE.Path>(s: T, W: number, D: number, R: number, z = 0): T => {
+      const rr = Math.min(R, W / 2 - 1e-3, D / 2 - 1e-3), x = W / 2, t = z + D / 2, b = z - D / 2
+      s.moveTo(-x + rr, b); s.lineTo(x - rr, b); s.absarc(x - rr, b + rr, rr, -Math.PI / 2, 0)
+      s.lineTo(x, t - rr); s.absarc(x - rr, t - rr, rr, 0, Math.PI / 2)
+      s.lineTo(-x + rr, t); s.absarc(-x + rr, t - rr, rr, Math.PI / 2, Math.PI)
+      s.lineTo(-x, b + rr); s.absarc(-x + rr, b + rr, rr, Math.PI, Math.PI * 1.5)
+      return s
+    }
+    const shape = outline(new THREE.Shape(), w, d, r)
+    // Shape y points to the back once laid flat, so the hollow's z is flipped.
+    shape.holes.push(outline(new THREE.Path(), inner.w, inner.d, inner.r, -(inner.z ?? 0)))
+    const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 10 }), m)
+    mesh.rotation.x = -Math.PI / 2
+    mesh.position.y = y
+    this.g.add(mesh)
+    return mesh
+  }
   legs(w: number, d: number, h: number, m: THREE.Material, inset = 0.06, r = 0.02) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.cyl(r, r * 0.7, h, m, sx * (w / 2 - inset), 0, sz * (d / 2 - inset))
   }
@@ -210,6 +229,62 @@ const GENERATORS: Record<FurnitureKind, Gen> = {
     const doors = w > 0.6 ? 2 : 1, dw = w / doors
     for (let i = 0; i < doors; i++) k.box(dw - 0.01, h - 0.04, 0.01, mat(a || tint(c, 0.03), 0.5), -w / 2 + dw * (i + 0.5), 0.02, d / 2)
   },
+  toilet(k, w, d, h, c, a) {
+    const china = mat(c, 0.2), seat = mat(a, 0.3)
+    const tank = d * 0.27, len = d - tank, rim = Math.min(0.4, h * 0.52), cz = -d / 2 + tank + len / 2
+    const oval = (r0: number, r1: number, hh: number, y: number, z: number, m: THREE.Material) => { const o = k.cyl(r0, r1, hh, m, 0, y, z, 32); o.scale.z = len / w }
+    k.box(w * 0.55, rim * 0.9, len * 0.7, china, 0, 0, -d / 2 + tank + len * 0.3, 0.05)
+    oval(w * 0.48, w * 0.3, rim * 0.6, rim * 0.4, cz, china)
+    oval(w * 0.5, w * 0.5, 0.035, rim, cz, seat)
+    k.box(w * 0.7, rim, tank, china, 0, 0, -d / 2 + tank / 2, 0.02)
+    k.box(w, h - rim - 0.03, tank, china, 0, rim, -d / 2 + tank / 2, 0.03)
+    k.box(w, 0.03, tank, seat, 0, h - 0.03, -d / 2 + tank / 2, 0.01)
+    k.cyl(0.022, 0.022, 0.008, mat(STEEL, 0.25, 0.8), 0, h, -d / 2 + tank / 2)
+  },
+  basin(k, w, d, h, c, a) {
+    const body = mat(c, 0.55), front = mat(tint(c, 0.04), 0.55), china = mat(a, 0.2), steel = mat(STEEL, 0.25, 0.8)
+    const top = 0.13, cab = h - top, doors = w > 0.5 ? 2 : 1, dw = (w - 0.02) / doors
+    k.box(w - 0.02, Math.max(0.05, cab - 0.1), d - 0.02, body, 0, 0.1, 0, 0.005)
+    k.box(w - 0.08, 0.1, d - 0.1, mat(tint(c, -0.2), 0.7), 0, 0, -0.03)
+    for (let i = 0; i < doors; i++) {
+      const x = -w / 2 + 0.01 + dw * (i + 0.5)
+      k.box(dw - 0.008, Math.max(0.03, cab - 0.12), 0.012, front, x, 0.11, d / 2 - 0.006)
+      k.box(0.012, 0.12, 0.015, steel, x + (doors === 1 || i === 0 ? 1 : -1) * (dw / 2 - 0.04), Math.max(0.12, cab - 0.2), d / 2 + 0.005)
+    }
+    const bw = Math.min(w * 0.76, d * 1.1), bd = d * 0.62
+    k.hollow(w, top, d, { w: bw, d: bd, r: bd * 0.45, z: d * 0.06 }, 0.015, china, cab)
+    k.box(bw + 0.01, 0.02, bd + 0.01, china, 0, cab + 0.005, d * 0.06)
+    k.cyl(0.014, 0.016, 0.16, steel, 0, h, -d * 0.38)
+    k.rod([0, h + 0.15, -d * 0.38], [0, h + 0.13, -d * 0.12], 0.011, steel)
+  },
+  shower(k, w, d, h, c, a) {
+    const metal = mat(a, 0.25, 0.8), glass = mat('#cfe3ea', 0.05, 0, { transparent: true, opacity: 0.25, depthWrite: false })
+    const tray = 0.05, back = -d / 2 + 0.04
+    k.box(w, tray, d, mat(c, 0.4), 0, 0, 0, 0.01)
+    k.cyl(0.045, 0.045, 0.004, metal, 0, tray, 0, 20)
+    // Glass on one side and most of the front; the gap is the way in.
+    k.box(0.01, h - tray, d - 0.02, glass, w / 2 - 0.01, tray, 0)
+    k.box(w * 0.55, h - tray, 0.01, glass, w * 0.225 - 0.005, tray, d / 2 - 0.01)
+    k.box(0.02, h - tray, 0.02, metal, w / 2 - 0.01, tray, d / 2 - 0.01)
+    k.box(0.02, h - tray, 0.02, metal, w / 2 - 0.01, tray, -d / 2 + 0.01)
+    k.box(w * 0.55, 0.02, 0.02, metal, w * 0.225 - 0.01, h - 0.02, d / 2 - 0.01)
+    k.box(0.02, 0.02, d, metal, w / 2 - 0.01, h - 0.02, 0)
+    k.rod([0, h * 0.5, back], [0, h - 0.06, back], 0.01, metal)
+    k.rod([0, h - 0.06, back], [0, h - 0.06, -d * 0.12], 0.01, metal)
+    k.cyl(0.1, 0.1, 0.015, metal, 0, h - 0.085, -d * 0.12, 24)
+    k.box(0.22, 0.04, 0.04, metal, 0, h * 0.5, back, 0.01)
+  },
+  bathtub(k, w, d, h, c) {
+    const china = mat(c, 0.2), steel = mat(STEEL, 0.25, 0.8), small = Math.min(w, d), rim = small * 0.1
+    const floor = Math.min(0.14, h * 0.3), tap = w >= d
+    k.hollow(w, h, d, { w: w - 2 * rim, d: d - 2 * rim, r: small * 0.25 }, 0.03, china)
+    k.box(w - rim, floor, d - rim, china)
+    const end = (w >= d ? w : d) / 2, at = (v: number, y: number): [number, number, number] => (tap ? [-end + v, y, 0] : [0, y, -end + v])
+    k.rod(at(rim / 2, h), at(rim / 2, h + 0.12), 0.014, steel)
+    k.rod(at(rim / 2, h + 0.12), at(rim + 0.09, h + 0.1), 0.012, steel)
+    const [x, , z] = at(small * 0.32, 0)
+    k.cyl(0.025, 0.025, 0.004, steel, x, floor, z)
+  },
   other(k, w, d, h, c) { k.box(w, h, d, mat(c, 0.7), 0, 0, 0, Math.min(0.03, h / 4)) },
 }
 
@@ -218,7 +293,7 @@ export function buildFurniture(item: FurnitureItem): THREE.Group {
   const def = FURNITURE_KINDS[item.kind] ?? FURNITURE_KINDS.other
   const gen = GENERATORS[item.kind] ?? GENERATORS.other
   gen(kit, item.w, item.d, item.h, item.color || def.color, item.accent || def.accent || def.color, item)
-  kit.g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = item.kind !== 'rug'; o.receiveShadow = true } })
+  kit.g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = item.kind !== 'rug' && !((o as THREE.Mesh).material as THREE.Material).transparent; o.receiveShadow = true } })
   kit.g.userData.itemId = item.id
   return kit.g
 }

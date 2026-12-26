@@ -27,6 +27,10 @@ export const FURNITURE_KINDS: Record<FurnitureKind, KindInfo> = {
   'floor-lamp': { label: 'Floor lamp', w: 0.4, d: 0.4, h: 1.6, color: '#9ea2a6', accent: '#e9e3d6' },
   'plant': { label: 'Plant', w: 0.5, d: 0.5, h: 1.2, color: '#4f7a4a', accent: '#c9b79a' },
   'cabinet': { label: 'Cabinet / storage', w: 0.8, d: 0.45, h: 0.9, color: '#f2f1ec', accent: '#9ea2a6' },
+  'toilet': { label: 'Toilet', w: 0.38, d: 0.68, h: 0.78, color: '#f7f7f4' },
+  'basin': { label: 'Basin', w: 0.6, d: 0.46, h: 0.85, color: '#a8743f', accent: '#f7f7f4' },
+  'shower': { label: 'Shower', w: 0.9, d: 0.9, h: 2.0, color: '#f2f2ef', accent: '#9ea2a6' },
+  'bathtub': { label: 'Bathtub', w: 1.7, d: 0.75, h: 0.56, color: '#f7f7f4' },
   'other': { label: 'Other', w: 0.8, d: 0.6, h: 0.8, color: '#b9b4ab' },
 }
 

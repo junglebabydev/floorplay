@@ -18,7 +18,7 @@ Start with one picture:
 
 The first visit shows a furnished sample home to look around, with no key needed. The first upload asks once for an AI key, on the same screen.
 
-Drag, rotate or resize anything; overlaps, pieces in walls and blocked doors show in red, and **Hide furniture** shows the empty home. The full editor (walls, doors, windows, stairs, rooms, set scale) is there for anything the AI got wrong. Projects autosave in the browser, save to a file, and export as `.glb`.
+Under **Furniture**, one press adds a toilet, basin, shower or bathtub to a bathroom, against a wall and clear of the door. Drag, rotate or resize anything; overlaps, pieces in walls and blocked doors show in red, and **Hide furniture** shows the empty home. The full editor (walls, doors, windows, stairs, rooms, set scale) is there for anything the AI got wrong. Projects autosave in the browser, save to a file, and export as `.glb`.
 
 You can also draw a plan entirely by hand with no AI at all.
 
@@ -140,7 +140,7 @@ The build is a static site with a relative base, so `dist/` can be hosted anywhe
 ## Roadmap
 
 - Desktop builds (Tauri) for offline use with local models.
-- More furniture shapes, wall colours per room, multi-storey homes.
+- Reading bathroom fixtures from the plan, more furniture shapes, wall colours per room, multi-storey homes.
 
 ## Licence
 

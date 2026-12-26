@@ -4,6 +4,7 @@ import { prepareImage, thumbnail } from '../../ai/image'
 import { identifyFurniture, type FurnitureGuess } from '../../ai/tasks'
 import { aiReady } from '../../ai/hosted'
 import { FURNITURE_KINDS, FURNITURE_KIND_LIST } from '../../core/catalog'
+import { BATHROOM_KINDS, fixtureRooms, placeFixture } from '../../core/fixtures'
 import { findClashes, labelPoint } from '../../core/geometry'
 import { uid, type FurnitureItem, type FurnitureKind, type Project, type Vec2 } from '../../core/types'
 import { useStore } from '../store'
@@ -51,12 +52,25 @@ export function FurniturePanel() {
     }
   }
 
-  const place = (base: Omit<FurnitureItem, 'id' | 'x' | 'y' | 'rotation'>) => {
-    const [x, y] = dropPoint(p, lastRoom)
-    const it: FurnitureItem = { ...base, id: uid('item'), x, y, rotation: 0 }
+  const show = (it: FurnitureItem) => {
     update((pr) => ({ ...pr, furniture: [...pr.furniture, it] }))
     select({ type: 'furniture', id: it.id })
     useStore.getState().showFurniture || useStore.getState().toggle('showFurniture')
+  }
+
+  const addFixture = (kind: FurnitureKind) => {
+    const { label, w, d, h, color, accent } = FURNITURE_KINDS[kind]
+    const base = { id: uid('item'), kind, name: label, w, d, h, color, accent, sizeSource: 'manual' as const }
+    const placed = placeFixture(p, base, fixtureRooms(p, kind, { roomId: lastRoom, itemId: item?.id }))
+    if (!placed) { const [x, y] = dropPoint(p); show({ ...base, x, y, rotation: 0 }); return }
+    show(placed.item)
+    if (!placed.fits) notify(`No clear wall space for the ${label.toLowerCase()} in ${placed.room.name}. Make it smaller or move it.`)
+  }
+
+  const place = (base: Omit<FurnitureItem, 'id' | 'x' | 'y' | 'rotation'>) => {
+    const [x, y] = dropPoint(p, lastRoom)
+    const it: FurnitureItem = { ...base, id: uid('item'), x, y, rotation: 0 }
+    show(it)
     return it
   }
 
@@ -125,6 +139,13 @@ export function FurniturePanel() {
           </select>
           <Button onClick={() => { const d = FURNITURE_KINDS[addKind]; place({ kind: addKind, name: d.label, w: d.w, d: d.d, h: d.h, color: d.color, accent: d.accent, sizeSource: 'manual' }) }}>Add</Button>
         </div>
+      </Section>
+
+      <Section title="Bathroom fixtures">
+        <div className="grid grid-cols-2 gap-2">
+          {BATHROOM_KINDS.map((k) => <Button key={k} onClick={() => addFixture(k)} data-testid={`add-${k}`}>{FURNITURE_KINDS[k].label}</Button>)}
+        </div>
+        <p className="mt-2 text-xs text-[#8a847a]">Goes against a wall in the selected room, or in the next bathroom with space for it.</p>
       </Section>
 
       {item && (
