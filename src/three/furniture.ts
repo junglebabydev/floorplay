@@ -13,7 +13,7 @@ export function mat(color: string, roughness = 0.7, metalness = 0, extra: Partia
   return m
 }
 
-const tint = (hex: string, k: number) => { const c = new THREE.Color(hex); c.offsetHSL(0, 0, k); return `#${c.getHexString()}` }
+export const tint = (hex: string, k: number) => { const c = new THREE.Color(hex); c.offsetHSL(0, 0, k); return `#${c.getHexString()}` }
 
 class Kit {
   g = new THREE.Group()

@@ -350,7 +350,7 @@ export function PlanEditor() {
     const [x, y] = stairLabelPoint(s)
     return (
       <>
-        <polygon points={pts(stairOutline(s))} fill="#ffffff" fillOpacity={img && showImage ? 0.6 : 0.9} />
+        <polygon points={pts(stairOutline(s))} fill={s.color ?? '#ffffff'} fillOpacity={s.color ? 0.45 : img && showImage ? 0.6 : 0.9} />
         {stairSteps(s).map((q, i) => <polygon key={i} points={pts(q)} fill="none" stroke={isSel ? ACCENT : '#6b665e'} strokeWidth={lw} />)}
         {stairArrow(s).map(([a, b], i) => <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={isSel ? ACCENT : '#2b2b2b'} strokeWidth={1.5 * lw} />)}
         <text x={x} y={y} fontSize={Math.min(fs * 0.85, s.width * 0.25)} fontWeight={600} textAnchor="middle" dominantBaseline="central" fill={isSel ? ACCENT : '#2b2b2b'} pointerEvents="none">{stairLabel(s)}</text>

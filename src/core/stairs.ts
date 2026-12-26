@@ -3,6 +3,9 @@
 import { add, dist, dot, lerp, normalize, scale, sub } from './geometry'
 import type { Stair, Vec2 } from './types'
 
+/** Colour of the steps until someone picks another. */
+export const STAIR_COLOR = '#c39a6b'
+
 const GOING = 0.25
 const MAX_RISER = 0.2
 /** Floor to floor is the ceiling height plus the slab. */
