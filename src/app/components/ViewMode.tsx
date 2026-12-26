@@ -7,7 +7,7 @@ import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/OrbitControls.js'
-import { Box, Map as MapIcon, Pencil, RotateCcw, Share2, Sofa } from 'lucide-react'
+import { Box, Footprints, Map as MapIcon, Pencil, RotateCcw, Share2, Sofa } from 'lucide-react'
 import { labelPoint, roomAreaText } from '../../core/geometry'
 import { viewPresets, type CameraPreset } from '../../core/cameras'
 import { planSvg } from '../../core/plansvg'
@@ -305,8 +305,9 @@ export function ViewMode() {
       </div>
 
       <nav data-view-dock aria-label="Controls" className="absolute bottom-3 left-1/2 z-10 grid w-[min(900px,calc(100vw-24px))] -translate-x-1/2 gap-1.5 rounded-[20px] border border-[#d6d1c7] bg-white p-2 shadow-[0_8px_30px_rgba(0,0,0,0.12)] sm:gap-2 sm:p-2.5" style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom))' }}>
-        <div className="grid grid-cols-2 gap-1.5 sm:gap-2" role="group" aria-label="What to show">
+        <div className={`grid gap-1.5 sm:gap-2 ${project.rooms.length ? 'grid-cols-3' : 'grid-cols-2'}`} role="group" aria-label="What to show">
           <Choice big label="3D model" icon={<Box size={22} />} on={mode === '3d'} onClick={() => setMode('3d')} testId="view-mode-3d" />
+          {project.rooms.length > 0 && <Choice big label="Walk inside" icon={<Footprints size={22} className="flex-none" />} on={false} onClick={() => useStore.setState({ walkOpen: { room: place.replace(/^room-/, '') } })} testId="view-walk" />}
           <Choice big label="Floor plan" icon={<MapIcon size={22} />} on={mode === '2d'} onClick={() => setMode('2d')} testId="view-mode-2d" />
         </div>
         {mode === '3d' ? (

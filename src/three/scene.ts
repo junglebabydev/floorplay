@@ -1,10 +1,11 @@
 // Builds the 3D home from a plan: floors, walls with real openings, doors and windows.
 // Pure three.js so the same code can render in the app, in an export, or in a chat widget.
 import * as THREE from 'three'
-import { foldingPanels, isHinged, openingSpan, wallDir, wallLength, wallPieces } from '../core/geometry'
+import { foldingPanels, isHinged, lerp, openingSpan, wallDir, wallLength, wallPieces } from '../core/geometry'
 import { doorColor, FRAME_COLOR } from '../core/paint'
 import { stairOutline, stairRiser, stairSteps, subtractConvex } from '../core/stairs'
 import type { Opening, Project, Room, Stair, Vec2, Wall } from '../core/types'
+import { slidingPanes } from '../core/walk'
 import { mat } from './furniture'
 import { floorTexture } from './textures'
 import { wallMeshes } from './walls'
@@ -98,16 +99,35 @@ function wallBox(w: Wall, from: number, to: number, bottom: number, top: number,
   return mesh
 }
 
-function openingParts(w: Wall, o: Opening, group: THREE.Group) {
+/** A door that can open further, for walk mode. */
+export interface MovingDoor {
+  /** Middle of the doorway on the plan. */
+  at: Vec2
+  /** 0 is how it stands in the editor, 1 is open wide enough to walk through, and -1 is shut. */
+  set: (k: number) => void
+  opening: Opening
+  wall: Wall
+}
+
+function openingParts(w: Wall, o: Opening, group: THREE.Group, doors: MovingDoor[]) {
   const [s0, s1] = openingSpan(w, o)
   const width = s1 - s0
+  const at = lerp(w.a, w.b, (s0 + s1) / 2 / wallLength(w))
   // A picked colour covers the frame too. Windows keep the standard one.
   const frameM = mat((o.kind !== 'window' && o.color) || FRAME_COLOR, 0.5, 0.2)
   const glass = mat('#cfe3ea', 0.05, 0, { transparent: true, opacity: 0.35, depthWrite: false })
   const add = (m: THREE.Mesh) => { m.userData.openingId = o.id; group.add(m) }
   if (o.kind === 'window' || o.kind === 'sliding-door') {
     const bottom = o.sill, top = Math.min(o.sill + o.height, w.height)
-    add(wallBox(w, s0, s1, bottom, top, 0.02, glass))
+    if (o.kind === 'sliding-door') {
+      const { panes: spans, moving, shift } = slidingPanes(w, o), pane = new THREE.Group(), d = wallDir(w)
+      spans.forEach(([a, b], i) => { if (i !== moving) add(wallBox(w, a, b, bottom, top, 0.02, glass)) })
+      const [a, b] = spans[moving]
+      pane.add(wallBox(w, a, b, bottom, top, 0.02, glass), wallBox(w, a, a + 0.03, bottom, top, 0.035, frameM), wallBox(w, b - 0.03, b, bottom, top, 0.035, frameM))
+      pane.userData.openingId = o.id
+      group.add(pane)
+      doors.push({ at, opening: o, wall: w, set: (k) => { const s = shift * Math.max(0, k); pane.position.set(d[0] * s, 0, d[1] * s) } })
+    } else add(wallBox(w, s0, s1, bottom, top, 0.02, glass))
     // frame: sill, head, jambs, and a mullion for wide panes
     add(wallBox(w, s0, s1, bottom, bottom + 0.04, w.thickness * 0.6, frameM))
     add(wallBox(w, s0, s1, top - 0.04, top, w.thickness * 0.6, frameM))
@@ -122,19 +142,25 @@ function openingParts(w: Wall, o: Opening, group: THREE.Group) {
     add(wallBox(w, s1 - 0.04, s1, 0, top, w.thickness + 0.02, frameM))
     add(wallBox(w, s0, s1, top - 0.04, top, w.thickness + 0.02, frameM))
     if (o.kind === 'folding-door') {
-      for (const [a, b] of foldingPanels(w, o, 0, 0.04)) {
+      const panels = foldingPanels(w, o, 0, 0.04).map(([a, b]) => {
         const panel = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(b[0] - a[0], b[1] - a[1]) - 0.01, top - 0.05, 0.03), leafM)
-        panel.position.set((a[0] + b[0]) / 2, (top - 0.05) / 2, (a[1] + b[1]) / 2)
-        panel.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0])
         panel.castShadow = true
         add(panel)
-      }
+        return panel
+      })
+      const set = (k: number) => foldingPanels(w, o, 0, 0.04, ((k < 0 ? 50 + 49 * k : 50 + 36 * k) * Math.PI) / 180).forEach(([a, b], i) => {
+        panels[i].position.set((a[0] + b[0]) / 2, (top - 0.05) / 2, (a[1] + b[1]) / 2)
+        panels[i].rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0])
+      })
+      set(0)
+      doors.push({ at, opening: o, wall: w, set })
       return
     }
     // Leaves stand ajar so the doorway reads from above.
     const leaves = o.kind === 'double-door' ? 2 : 1
     const lw = (width - 0.08) / leaves
     const d = wallDir(w)
+    const swings: ((k: number) => void)[] = []
     for (let i = 0; i < leaves; i++) {
       const hingeAt = i === 0 ? s0 + 0.04 : s1 - 0.04
       const hinge = new THREE.Vector3(w.a[0] + d[0] * hingeAt, 0, w.a[1] + d[1] * hingeAt)
@@ -145,6 +171,7 @@ function openingParts(w: Wall, o: Opening, group: THREE.Group) {
       pivot.rotation.y = -Math.atan2(d[1], d[0])
       const open = (i === 0 ? 1 : -1) * (o.flip ? -1 : 1) * (Math.PI / 6)
       const inner = new THREE.Group()
+      swings.push((k) => { inner.rotation.y = open * (k < 0 ? 1 + k : 1 + 1.9 * k) })
       inner.rotation.y = open
       leaf.position.set((i === 0 ? 1 : -1) * (lw / 2), (top - 0.05) / 2, 0)
       leaf.castShadow = true
@@ -153,6 +180,7 @@ function openingParts(w: Wall, o: Opening, group: THREE.Group) {
       pivot.userData.openingId = o.id
       group.add(pivot)
     }
+    doors.push({ at, opening: o, wall: w, set: (k) => swings.forEach((f) => f(k)) })
   }
 }
 
@@ -162,6 +190,7 @@ export interface HomeObjects {
   walls: THREE.Group
   openings: THREE.Group
   stairs: THREE.Group
+  doors: MovingDoor[]
 }
 
 export function buildHome(p: Project): HomeObjects {
@@ -170,6 +199,7 @@ export function buildHome(p: Project): HomeObjects {
   const walls = new THREE.Group(); walls.name = 'Walls'
   const openings = new THREE.Group(); openings.name = 'Openings'
   const stairs = new THREE.Group(); stairs.name = 'Stairs'
+  const doors: MovingDoor[] = []
   const holes = stairwells(p.stairs)
   for (const r of p.rooms) if (r.polygon.length >= 3) floors.add(floorMesh(r, holes))
   for (const s of p.stairs ?? []) stairs.add(stairGroup(s, p.ceilingHeight))
@@ -177,10 +207,10 @@ export function buildHome(p: Project): HomeObjects {
     if (wallLength(w) < 0.01) continue
     const own = p.openings.filter((o) => o.wallId === w.id)
     for (const m of wallMeshes(w, wallPieces(w, own), p.walls, p.rooms)) walls.add(m)
-    for (const o of own) openingParts(w, o, openings)
+    for (const o of own) openingParts(w, o, openings, doors)
   }
   root.add(floors, walls, openings, stairs)
-  return { root, floors, walls, openings, stairs }
+  return { root, floors, walls, openings, stairs, doors }
 }
 
 export function disposeObject(o: THREE.Object3D) {

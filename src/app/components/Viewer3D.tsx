@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/OrbitControls.js'
-import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Clapperboard, X } from 'lucide-react'
+import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Clapperboard, Footprints, X } from 'lucide-react'
 import { labelPoint, roomAreaText } from '../../core/geometry'
 import type { Project } from '../../core/types'
 import { buildHome, disposeObject, groundGeometry } from '../../three/scene'
@@ -46,13 +46,13 @@ export function Home() {
   return <primitive object={home.root} />
 }
 
-export function Ground() {
+export function Ground({ color = '#e6e3dc' }: { color?: string }) {
   const stairs = useStore((s) => s.project!.stairs)
   const geo = useMemo(() => groundGeometry(stairs), [stairs])
   useEffect(() => () => geo.dispose(), [geo])
   return (
     <mesh geometry={geo} position={[0, -0.02, 0]} receiveShadow>
-      <meshStandardMaterial color="#e6e3dc" roughness={1} />
+      <meshStandardMaterial color={color} roughness={1} />
     </mesh>
   )
 }
@@ -169,9 +169,10 @@ function CameraRig({ mode }: { mode: 'orbit' | 'top' }) {
   return null
 }
 
-/** The web app passes the Render and Video actions; the in-chat view leaves them out (and their code). */
-export function Viewer3D({ onRender, onVideo, onStopVideo }: { onRender?: () => void; onVideo?: () => void; onStopVideo?: () => void }) {
+/** The web app passes the Walk, Render and Video actions; the in-chat view leaves them out (and their code). */
+export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: () => void; onRender?: () => void; onVideo?: () => void; onStopVideo?: () => void }) {
   const { showFurniture, cutWalls, showLabels, toggle, select, recording } = useStore()
+  const hasRooms = useStore((s) => s.project!.rooms.length > 0)
   const [mode, setMode] = useState<'orbit' | 'top'>('orbit')
   const labelEls = useRef(new Map<string, HTMLDivElement>())
   return (
@@ -196,6 +197,7 @@ export function Viewer3D({ onRender, onVideo, onStopVideo }: { onRender?: () => 
         <ToolbarButton active={cutWalls} onClick={() => toggle('cutWalls')} icon={<Scissors size={15} />} label="Cut walls" />
         <ToolbarButton active={showLabels} onClick={() => toggle('showLabels')} icon={<Tag size={15} />} label="Labels" />
         <ToolbarButton active={mode === 'top'} onClick={() => setMode(mode === 'top' ? 'orbit' : 'top')} icon={mode === 'top' ? <Rotate3d size={15} /> : <Square size={15} />} label={mode === 'top' ? '3D view' : 'Top view'} />
+        {onWalk && hasRooms && recording == null && <ToolbarButton active={false} onClick={onWalk} icon={<Footprints size={15} />} label="Walk inside" testId="open-walk" />}
         {onRender && <ToolbarButton active={false} onClick={() => { select(null); onRender() }} icon={<Sparkles size={15} />} label="Render" testId="open-render" />}
         {onVideo && <ToolbarButton active={false} onClick={onVideo} icon={<Clapperboard size={15} />} label="Video" testId="record-video" />}
       </div>

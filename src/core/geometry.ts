@@ -188,14 +188,14 @@ const foldingPairs = (width: number) => (width > 1.3 ? 2 : 1)
  * The panels of a folding door standing half open, seen from above, each from its hinge to its far edge.
  * `off` is the distance from the middle of the wall towards the side it folds to, `inset` the frame on each side.
  */
-export function foldingPanels(w: Wall, o: Opening, off = 0, inset = 0): [Vec2, Vec2][] {
+export function foldingPanels(w: Wall, o: Opening, off = 0, inset = 0, angle = FOLD): [Vec2, Vec2][] {
   const [s0, s1] = openingSpan(w, o)
   const pairs = foldingPairs(s1 - s0), panel = (s1 - s0 - inset * 2) / pairs / 2
   const d = wallDir(w), n = scale(wallNormal(w), o.flip ? -1 : 1)
   const at = (s: number, out: number): Vec2 => add(add(w.a, scale(d, s)), scale(n, off + out))
   return Array.from({ length: pairs }, (_, i) => {
-    const hinge = i ? s1 - inset : s0 + inset, step = (i ? -1 : 1) * panel * Math.cos(FOLD)
-    const fold = at(hinge + step, panel * Math.sin(FOLD))
+    const hinge = i ? s1 - inset : s0 + inset, step = (i ? -1 : 1) * panel * Math.cos(angle)
+    const fold = at(hinge + step, panel * Math.sin(angle))
     return [[at(hinge, 0), fold], [fold, at(hinge + step * 2, 0)]] as [Vec2, Vec2][]
   }).flat()
 }

@@ -38,6 +38,8 @@ interface State {
   renderOpen: boolean
   /** View mode: the full-screen, senior-friendly viewer. */
   viewOpen: boolean
+  /** Walk mode: inside the home at eye level, starting in this room if given. */
+  walkOpen: { room?: string } | null
   /** Walkthrough video being recorded: progress 0..1. */
   recording: number | null
   toast: { text: string; tone: 'info' | 'error' } | null
@@ -102,6 +104,7 @@ export const useStore = create<State>((setState, getState) => ({
   proOpen: null,
   renderOpen: false,
   viewOpen: false,
+  walkOpen: null,
   recording: null,
   toast: null,
   past: [],
@@ -109,7 +112,7 @@ export const useStore = create<State>((setState, getState) => ({
   lastEditKey: null,
   lastEditAt: 0,
 
-  setProject: (p) => setState({ project: p, selection: null, past: [], future: [], tool: 'select', addOpen: false, viewOpen: p ? getState().viewOpen : false }),
+  setProject: (p) => setState({ project: p, selection: null, past: [], future: [], tool: 'select', addOpen: false, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
   update: (fn, key) => {
     const s = getState()
     if (!s.project) return

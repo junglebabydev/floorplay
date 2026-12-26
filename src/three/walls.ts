@@ -1,7 +1,7 @@
 // Painted walls: one mesh per solid piece of wall, with its own colour on each side.
 import * as THREE from 'three'
 import { dist, dot, projectOnSegment, scale, wallDir, wallLength, wallNormal, type WallPiece } from '../core/geometry'
-import { colorBeyond, WALL_COLOR, WALL_SIDES, wallPaint, type WallSide } from '../core/paint'
+import { colorBeyond, facingRooms, WALL_COLOR, WALL_SIDES, wallPaint, type WallSide } from '../core/paint'
 import type { Room, Vec2, Wall } from '../core/types'
 import { mat } from './furniture'
 
@@ -47,6 +47,29 @@ function wallEnd(w: Wall, end: 'a' | 'b', walls: Wall[]): End {
     const cos = dot(v, u), reach = Math.max(0, Math.min((oh + h * cos) / Math.sqrt(1 - cos * cos), 4 * h))
     const side = dot(v, left) > 0 ? 'right' : 'left'
     out[side] = Math.max(out[side], reach)
+  }
+  return out
+}
+
+const SKIRT_H = 0.08, SKIRT_D = 0.012
+
+/** Skirting boards along both sides of a wall, wherever it faces a room that `wants` them. */
+export function skirtingBoxes(w: Wall, pieces: WallPiece[], walls: Wall[], rooms: Room[], wants: (r: Room) => boolean): THREE.BufferGeometry[] {
+  const L = wallLength(w), d = wallDir(w), n = wallNormal(w)
+  const ends = { a: wallEnd(w, 'a', walls), b: wallEnd(w, 'b', walls) }
+  const out: THREE.BufferGeometry[] = []
+  for (const pc of pieces) {
+    if (pc.bottom > 0 || pc.top < SKIRT_H * 2) continue
+    for (const side of WALL_SIDES) facingRooms(w, side, rooms).forEach((q, i, all) => {
+      if (!q.room || !wants(q.room)) return
+      // Round an outside corner the board runs on by its own thickness, so the two boards meet.
+      const past = (e: End) => (e[side] ? e[side] + SKIRT_D : 0)
+      const from = Math.max(pc.from, i ? q.from : 0) - (pc.from < 0.001 && !i ? past(ends.a) : 0)
+      const to = Math.min(pc.to, i < all.length - 1 ? q.to : L) + (pc.to > L - 0.001 && i === all.length - 1 ? past(ends.b) : 0)
+      if (to - from < 0.01) return
+      const off = (w.thickness / 2 + SKIRT_D / 2) * (side === 'left' ? 1 : -1), mid = (from + to) / 2
+      out.push(new THREE.BoxGeometry(to - from, SKIRT_H, SKIRT_D).rotateY(-Math.atan2(d[1], d[0])).translate(w.a[0] + d[0] * mid + n[0] * off, SKIRT_H / 2, w.a[1] + d[1] * mid + n[1] * off))
+    })
   }
   return out
 }
