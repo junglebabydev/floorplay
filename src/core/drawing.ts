@@ -1,6 +1,7 @@
 // A 2D drawing of a plan as simple primitives (polygons, lines, arcs, text) in plan metres.
 // Shared by the CAD (DXF) and PDF exports so both show the same thing.
 import { add, labelPoint, lerp, openingSpan, roomAreaText, scale, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
+import { fixtureSymbol } from './fixtures'
 import { stairArrow, stairLabel, stairLabelPoint, stairSteps } from './stairs'
 import type { Opening, Project, Vec2, Wall } from './types'
 
@@ -85,6 +86,7 @@ export function planDrawing(p: Project, opts: DrawingOptions = {}): Drawing {
     p.furniture.forEach((f, i) => {
       const fp = footprint(f)
       prims.push({ t: 'poly', layer: 'furniture', pts: fp, closed: true })
+      for (const s of fixtureSymbol(f)) prims.push({ t: 'poly', layer: 'furniture', ...s })
       const label = opts.numbered ? String(i + 1) : f.name
       const size = opts.numbered ? Math.min(0.24, Math.max(0.12, Math.min(f.w, f.d) * 0.45)) : Math.min(0.14, Math.max(0.07, f.w / Math.max(6, f.name.length) * 1.4))
       // Rugs sit under other pieces, so their label goes near a corner instead of the middle.
