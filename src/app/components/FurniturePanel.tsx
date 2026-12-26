@@ -5,6 +5,7 @@ import { identifyFurniture, type FurnitureGuess } from '../../ai/tasks'
 import { aiReady } from '../../ai/hosted'
 import { FURNITURE_KINDS, FURNITURE_KIND_LIST } from '../../core/catalog'
 import { BATHROOM_KINDS, fixtureRooms, KITCHEN_KINDS, LAUNDRY_KINDS, placeFixture } from '../../core/fixtures'
+import { clearances, gapText, SIDES } from '../../core/clearance'
 import { findClashes, labelPoint } from '../../core/geometry'
 import { uid, type FurnitureItem, type FurnitureKind, type Project, type Vec2 } from '../../core/types'
 import { useStore } from '../store'
@@ -35,6 +36,8 @@ export function FurniturePanel() {
   const clashes = useMemo(() => findClashes(p), [p.walls, p.openings, p.stairs, p.furniture]) // eslint-disable-line react-hooks/exhaustive-deps
   const clashIds = useMemo(() => new Set(clashes.flatMap((c) => (c.kind === 'furniture' ? [c.a, c.b] : [c.item]))), [clashes])
   const item = selection?.type === 'furniture' ? p.furniture.find((f) => f.id === selection.id) : undefined
+
+  const gaps = useMemo(() => (item ? clearances(p, item) : []), [p.walls, p.openings, p.stairs, p.furniture, item]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const identify = async () => {
     if (!photos.length) return
@@ -164,6 +167,24 @@ export function FurniturePanel() {
           </div>
         }>
           {clashIds.has(item.id) && <div className="mb-2"><Callout tone="error">This piece overlaps something, sits in a wall, or blocks a door.</Callout></div>}
+          {gaps.length > 0 && (
+            <div className="mb-3 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm" data-testid="space-around">
+              <h4 className="mb-1 text-xs font-medium text-[#4a463f]">Space around it</h4>
+              <dl className="grid grid-cols-[auto_auto_1fr] gap-x-3 gap-y-0.5">
+                {SIDES.map((side) => {
+                  const g = gaps.find((x) => x.side === side)
+                  return (
+                    <div key={side} className="contents">
+                      <dt className="capitalize text-[#6b665e]">{side}</dt>
+                      <dd className="font-medium tabular-nums">{!g ? 'Open' : g.distance < 0.01 ? 'Touching' : gapText(g.distance)}</dd>
+                      <dd className="truncate text-[#6b665e]">{g && (g.distance < 0.01 ? g.to : `to ${g.to}`)}</dd>
+                    </div>
+                  )
+                })}
+              </dl>
+              <p className="mt-1.5 text-xs text-[#8a847a]">Allow about 60 cm to walk past. Left and right are as you face its front.</p>
+            </div>
+          )}
           <Field label="Name"><input className={inputCls} value={item.name} onChange={(e) => setItem({ name: e.target.value }, `iname:${item.id}`)} /></Field>
           <Field label="Type">
             <select className={inputCls} value={item.kind} onChange={(e) => setItem({ kind: e.target.value as FurnitureKind })}>
