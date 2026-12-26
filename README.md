@@ -18,7 +18,7 @@ Start with one picture:
 
 The first visit shows a furnished sample home to look around, with no key needed. The first upload asks once for an AI key, on the same screen.
 
-Drag, rotate or resize anything; overlaps, pieces in walls and blocked doors show in red, and **Hide furniture** shows the empty home. The full editor (walls, doors, windows, rooms, set scale) is there for anything the AI got wrong. Projects autosave in the browser, save to a file, and export as `.glb`.
+Drag, rotate or resize anything; overlaps, pieces in walls and blocked doors show in red, and **Hide furniture** shows the empty home. The full editor (walls, doors, windows, stairs, rooms, set scale) is there for anything the AI got wrong. Projects autosave in the browser, save to a file, and export as `.glb`.
 
 You can also draw a plan entirely by hand with no AI at all.
 

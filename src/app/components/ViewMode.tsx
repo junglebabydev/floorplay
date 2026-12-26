@@ -13,7 +13,7 @@ import { viewPresets, type CameraPreset } from '../../core/cameras'
 import { planSvg } from '../../core/plansvg'
 import { useStore } from '../store'
 import { SharePanel } from './SharePanel'
-import { Furniture, Home, Registrar, sceneRegistry } from './Viewer3D'
+import { Furniture, Ground, Home, Registrar, sceneRegistry } from './Viewer3D'
 
 type Command = { kind: 'goto'; preset: CameraPreset; instant?: boolean } | { kind: 'zoom'; k: number }
 interface Frame { top: number; bottom: number }
@@ -255,10 +255,7 @@ export function ViewMode() {
           <directionalLight position={[-10, 18, 9]} intensity={1.8} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.02}>
             <orthographicCamera attach="shadow-camera" args={[-20, 20, 20, -20, 0.5, 80]} />
           </directionalLight>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
-            <circleGeometry args={[80, 48]} />
-            <meshStandardMaterial color="#e6e3dc" roughness={1} />
-          </mesh>
+          <Ground />
           <Home />
           <Furniture />
           <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI * 0.495} />

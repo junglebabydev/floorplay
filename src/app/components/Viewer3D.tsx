@@ -6,7 +6,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/O
 import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Clapperboard, X } from 'lucide-react'
 import { labelPoint, roomAreaText } from '../../core/geometry'
 import type { Project } from '../../core/types'
-import { buildHome, disposeObject } from '../../three/scene'
+import { buildHome, disposeObject, groundGeometry } from '../../three/scene'
 import { buildFurniture, placeFurniture } from '../../three/furniture'
 import { useStore } from '../store'
 
@@ -40,10 +40,21 @@ function centre(p: Project): [THREE.Vector3, number] {
 
 export function Home() {
   const project = useStore((s) => s.project)!
-  const { walls, openings, rooms } = project
-  const home = useMemo(() => buildHome({ ...project, walls, openings, rooms }), [walls, openings, rooms]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { walls, openings, stairs, rooms, ceilingHeight } = project
+  const home = useMemo(() => buildHome({ ...project, walls, openings, stairs, rooms, ceilingHeight }), [walls, openings, stairs, rooms, ceilingHeight]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { sceneRegistry.home = home.root; return () => disposeObject(home.root) }, [home])
   return <primitive object={home.root} />
+}
+
+export function Ground() {
+  const stairs = useStore((s) => s.project!.stairs)
+  const geo = useMemo(() => groundGeometry(stairs), [stairs])
+  useEffect(() => () => geo.dispose(), [geo])
+  return (
+    <mesh geometry={geo} position={[0, -0.02, 0]} receiveShadow>
+      <meshStandardMaterial color="#e6e3dc" roughness={1} />
+    </mesh>
+  )
 }
 
 export function Furniture() {
@@ -140,7 +151,7 @@ function CameraRig({ mode }: { mode: 'orbit' | 'top' }) {
   const project = useStore((s) => s.project)!
   const view = useStore((s) => s.view)
   const { camera, controls, size } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null; size: { width: number; height: number } }
-  const key = `${project.id}|${project.walls.length > 0}|${mode}|${view}`
+  const key = `${project.id}|${project.walls.length > 0}|${mode}|${view}|${project.image?.scale}`
   useEffect(() => {
     const [c, span] = centre(project)
     // Fit the plan to the panel: use the narrower of the vertical and horizontal fields of view.
@@ -170,10 +181,7 @@ export function Viewer3D({ onRender, onVideo, onStopVideo }: { onRender?: () => 
         <directionalLight position={[-10, 18, 9]} intensity={2} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.02}>
           <orthographicCamera attach="shadow-camera" args={[-20, 20, 20, -20, 0.5, 80]} />
         </directionalLight>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
-          <circleGeometry args={[80, 48]} />
-          <meshStandardMaterial color="#e6e3dc" roughness={1} />
-        </mesh>
+        <Ground />
         <Home />
         <Furniture />
         <LabelProjector els={labelEls} />

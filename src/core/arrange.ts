@@ -2,6 +2,7 @@
 // the table, everything else with its back to a wall, facing into the room, clear of walls,
 // doors and other pieces. People adjust from there.
 import { add, convexOverlap, dist, doorSwingZone, footprint, labelPoint, pointInPolygon, polygonArea, scale, sub, wallFootprint, wallPieces } from './geometry'
+import { stairSteps } from './stairs'
 import type { FurnitureItem, FurnitureKind, Project, Room, Vec2 } from './types'
 
 export interface ArrangeInput {
@@ -35,10 +36,11 @@ function findRoom(rooms: Room[], name: string | undefined, kind: FurnitureKind):
   return (re && byName(re)) || byName(/living|lounge|family/) || [...usable].sort((a, b) => polygonArea(b.polygon) - polygonArea(a.polygon))[0]
 }
 
-export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'rooms'>, inputs: ArrangeInput[], existing: FurnitureItem[] = []): ArrangeResult {
+export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'stairs' | 'rooms'>, inputs: ArrangeInput[], existing: FurnitureItem[] = []): ArrangeResult {
   const placed: FurnitureItem[] = [...existing]
   const unplaced: string[] = []
   const wallShapes = p.walls.flatMap((w) => wallPieces(w, p.openings).filter((pc) => pc.bottom < 0.05).map((pc) => wallFootprint(w, pc.from, pc.to)))
+  const steps = (p.stairs ?? []).flatMap(stairSteps)
   const doorZones = p.openings.flatMap((o) => { const w = p.walls.find((x) => x.id === o.wallId); const z = w && doorSwingZone(w, o); return z ? [z] : [] })
 
   const fits = (it: FurnitureItem, room: Room | undefined): boolean => {
@@ -46,6 +48,7 @@ export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'rooms'
     if (room && !fp.every((c) => pointInPolygon(c, room.polygon))) return false
     if (it.kind === 'rug') return true
     if (wallShapes.some((s) => convexOverlap(fp, s, 0.01))) return false
+    if (steps.some((s) => convexOverlap(fp, s, 0.02))) return false
     if (doorZones.some((z) => convexOverlap(fp, z, 0.02))) return false
     return !placed.some((o) => o.kind !== 'rug' && !o.elevation && convexOverlap(fp, footprint(o), 0.01))
   }

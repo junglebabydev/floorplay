@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { DoorOpen, MousePointer2, PenLine, Ruler, Shapes, Sparkles, SquareDashed } from 'lucide-react'
+import { DoorOpen, MousePointer2, PenLine, Ruler, Shapes, Sparkles, SquareDashed, TrendingUp } from 'lucide-react'
 import { prepareImage } from '../../ai/image'
 import { tracePlan } from '../../ai/tasks'
 import { isConfigured, PROVIDERS } from '../../ai/providers'
 import { aiReady } from '../../ai/hosted'
 import { normalizeTrace } from '../../core/trace'
+import { guessScale } from '../../core/ops'
+import { stairSteps } from '../../core/stairs'
 import { wallLength } from '../../core/geometry'
-import type { OpeningKind } from '../../core/types'
+import type { OpeningKind, Stair } from '../../core/types'
 import { useStore, type Tool } from '../store'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
 
@@ -15,8 +17,9 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode; hint: string }[] 
   { id: 'wall', label: 'Walls', icon: <PenLine size={15} />, hint: 'Click to start, click for each corner. Double-click or Enter to stop. Hold Shift for angled walls.' },
   { id: 'door', label: 'Door', icon: <DoorOpen size={15} />, hint: 'Click on a wall to add a door there.' },
   { id: 'window', label: 'Window', icon: <SquareDashed size={15} />, hint: 'Click on a wall to add a window there.' },
+  { id: 'stairs', label: 'Stairs', icon: <TrendingUp size={15} />, hint: 'Click the middle of the first step on this floor. Click the middle of each corner where the stairs turn. Double-click the last step to finish.' },
   { id: 'room', label: 'Room', icon: <Shapes size={15} />, hint: 'Click each corner of the room. Click the first corner or press Enter to finish.' },
-  { id: 'scale', label: 'Set scale', icon: <Ruler size={15} />, hint: 'Click both ends of a wall or dimension you know, then type its real length.' },
+  { id: 'scale', label: 'Set scale', icon: <Ruler size={15} />, hint: 'Click both ends of a wall or dimension you know, then type its real length in metres or millimetres. No sizes printed? Most bedroom doors are about 0.9 m wide.' },
 ]
 
 export function PlanPanel() {
@@ -30,8 +33,9 @@ export function PlanPanel() {
   const onPlan = async (files: File[]) => {
     try {
       const im = await prepareImage(files[0], { maxSide: 2400, keepPng: true })
-      update((pr) => ({ ...pr, image: { dataUrl: im.dataUrl, width: im.width, height: im.height, scale: 14 / Math.max(im.width, im.height), x: 0, y: 0, opacity: 0.6, visible: true } }))
+      update((pr) => ({ ...pr, image: { dataUrl: im.dataUrl, width: im.width, height: im.height, scale: guessScale(im.width, im.height), scaleGuess: true, x: 0, y: 0, opacity: 0.6, visible: true } }))
       setReport(null)
+      setTool('scale')
     } catch {
       notify('That image could not be read. Try a PNG or JPG.', 'error')
     }
@@ -48,11 +52,12 @@ export function PlanPanel() {
       const send = await prepareImage(blob, { maxSide: 1568, keepPng: true })
       const t = await tracePlan(ai, send, hint)
       const n = normalizeTrace(t, img.width, img.height, { ceiling: p.ceilingHeight })
-      update((pr) => ({ ...pr, walls: n.walls, openings: n.openings, rooms: n.rooms, image: pr.image ? { ...pr.image, scale: n.scale, x: 0, y: 0 } : pr.image }))
+      update((pr) => ({ ...pr, walls: n.walls, openings: n.openings, stairs: n.stairs, rooms: n.rooms, image: pr.image ? { ...pr.image, scale: n.scale, scaleGuess: n.scaleSource === 'guess', x: 0, y: 0 } : pr.image }))
+      setTool('select')
       select(null)
       setReport({
         lines: [
-          `${n.walls.length} walls, ${n.openings.length} doors and windows, ${n.rooms.length} rooms.`,
+          `${n.walls.length} walls, ${n.openings.length} doors and windows, ${n.rooms.length} rooms${n.stairs.length ? `, ${n.stairs.length} stairs` : ''}.`,
           n.scaleSource === 'dimensions' ? 'Scale taken from the dimensions printed on the plan.' : n.scaleSource === 'room-areas' ? 'Scale taken from the room areas printed on the plan.' : 'Scale is a guess: use Set scale.',
           ...(t.notes ? [`Model notes: ${t.notes}`] : []),
         ],
@@ -67,6 +72,8 @@ export function PlanPanel() {
 
   const selWall = selection?.type === 'wall' ? p.walls.find((w) => w.id === selection.id) : undefined
   const selOpening = selection?.type === 'opening' ? p.openings.find((o) => o.id === selection.id) : undefined
+  const selStair = selection?.type === 'stair' ? p.stairs?.find((s) => s.id === selection.id) : undefined
+  const setStair = (patch: Partial<Stair>, key?: string) => update((pr) => ({ ...pr, stairs: pr.stairs?.map((s) => (s.id === selStair?.id ? { ...s, ...patch } : s)) }), key)
   const toolHint = TOOLS.find((t) => t.id === tool)?.hint
 
   return (
@@ -142,6 +149,17 @@ export function PlanPanel() {
           {(selOpening.kind === 'door' || selOpening.kind === 'double-door') && (
             <Button onClick={() => update((pr) => ({ ...pr, openings: pr.openings.map((o) => (o.id === selOpening.id ? { ...o, flip: !o.flip } : o)) }))}>Swing the other way</Button>
           )}
+        </Section>
+      )}
+
+      {selStair && (
+        <Section title="Selected stairs">
+          <p className="mb-2 text-sm">{stairSteps(selStair).length} steps. From this floor they go:</p>
+          <div className="mb-2 grid grid-cols-2 gap-2">
+            {(['up', 'down'] as const).map((d) => <Button key={d} variant={selStair.direction === d ? 'primary' : 'secondary'} aria-pressed={selStair.direction === d} onClick={() => setStair({ direction: d })} data-testid={`stairs-${d}`}>{d === 'up' ? 'Up' : 'Down'}</Button>)}
+          </div>
+          <Field label="Width (cm)"><input type="number" className={inputCls} value={Math.round(selStair.width * 100)} onChange={(e) => setStair({ width: Math.max(0.3, +e.target.value / 100) }, 'stair-w')} data-testid="stairs-width" /></Field>
+          <p className="text-xs text-[#8a847a]">Drag the stairs to move them, or a round handle to move one end or corner. Press Delete to remove them.</p>
         </Section>
       )}
 
