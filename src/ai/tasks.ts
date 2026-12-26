@@ -28,6 +28,7 @@ export const TRACE_SCHEMA = obj({
       floor: nullable({ type: 'string', enum: FLOOR_FINISH_LIST }),
     }),
   },
+  stairs: { type: 'array', items: obj({ direction: { type: 'string', enum: ['up', 'down'] }, path: { type: 'array', items: { type: 'array', items: num } }, ...segment }) },
   dimensions: { type: 'array', items: obj({ ...segment, metres: num }) },
   notes: { type: 'string' },
 })
@@ -41,6 +42,8 @@ Walls: trace each wall as its centreline, one straight segment per straight run.
 Openings: give the two ends of each opening along its wall. A door is drawn as a leaf with a quarter-circle swing; two leaves meeting is a double-door; a door drawn as overlapping parallel panels or a wide glazed panel to a balcony is a sliding-door; a window is a set of thin parallel lines inside a wall; a gap with no door is an opening.
 
 Rooms: one polygon per labelled space following the wall centrelines, using the label printed on the plan (Living, Kitchen, Bedroom 2, Bath 1, Yard, Balcony...). If the plan prints an area for the room, or an area table lists it, put it in area_m2, converted to square metres (1 sq ft = 0.0929 m2). Choose floor only when the plan shows it (tile hatching, decking); otherwise null.
+
+Stairs: a run of evenly spaced parallel lines, often with an arrow and UP or DN. path is the line you walk along the middle of the steps: start at the first step on this floor, add one point where the middle line turns a corner, and end at the last step drawn. x1, y1, x2, y2 are the two ends of the first step's edge, so they give the width. direction is down when the label says DN or down, otherwise up. Trace the walls beside stairs as walls, but not the step lines.
 
 Dimensions: for every dimension line with a printed length, give its two ends and the length in metres (convert mm, cm or feet and inches).
 

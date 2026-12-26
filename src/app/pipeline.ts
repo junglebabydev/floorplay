@@ -9,6 +9,7 @@ import { extractFrames } from '../ai/video'
 import { identifyFurniture, readFinishes, tracePlan, type FurnitureGuess, type RoomFinishes } from '../ai/tasks'
 import type { AISettings } from '../ai/providers'
 import { arrangeFurniture } from '../core/arrange'
+import { guessScale } from '../core/ops'
 import { normalizeTrace } from '../core/trace'
 import { emptyProject, uid, type FurnitureItem, type Project } from '../core/types'
 
@@ -64,15 +65,15 @@ export async function readPlan(ai: AISettings, input: PlanInput, report: Report,
     throw new Error('This file could not be opened as a picture. Use a PNG or JPG of your plan.')
   }
   signal?.throwIfAborted()
-  project.image = { dataUrl: stored.dataUrl, width: stored.width, height: stored.height, scale: 14 / Math.max(stored.width, stored.height), x: 0, y: 0, opacity: 0.45, visible: true }
+  project.image = { dataUrl: stored.dataUrl, width: stored.width, height: stored.height, scale: guessScale(stored.width, stored.height), scaleGuess: true, x: 0, y: 0, opacity: 0.45, visible: true }
   report('open', 'done')
 
   report('trace', 'running')
   try {
     const t = await tracePlan(ai, send, input.planNotes, signal)
     const n = normalizeTrace(t, stored.width, stored.height, { ceiling: project.ceilingHeight })
-    Object.assign(project, { walls: n.walls, openings: n.openings, rooms: n.rooms })
-    project.image = { ...project.image, scale: n.scale }
+    Object.assign(project, { walls: n.walls, openings: n.openings, stairs: n.stairs, rooms: n.rooms })
+    project.image = { ...project.image, scale: n.scale, scaleGuess: n.scaleSource === 'guess' }
     warnings.push(...n.warnings)
     report('trace', 'done', `${n.rooms.length} rooms, ${n.walls.length} walls, ${n.openings.length} doors and windows`)
   } catch (e) {

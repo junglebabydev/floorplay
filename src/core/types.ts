@@ -28,6 +28,15 @@ export interface Opening {
   flip?: boolean
 }
 
+export interface Stair {
+  id: string
+  /** The line you walk, along the middle of the steps: starts on this floor, one point per turn, ends at the far end. */
+  path: Vec2[]
+  width: number
+  /** Which way the steps go from this floor. */
+  direction: 'up' | 'down'
+}
+
 export type FloorFinish = 'marble' | 'parquet' | 'wood' | 'tile' | 'carpet' | 'concrete' | 'deck' | 'plain'
 
 export interface Room {
@@ -83,6 +92,8 @@ export interface PlanImage {
   y: number
   opacity: number
   visible: boolean
+  /** True while nobody has checked the scale. Missing on homes saved before this was recorded: see scaleIsGuess. */
+  scaleGuess?: boolean
 }
 
 export interface Project {
@@ -95,6 +106,8 @@ export interface Project {
   image?: PlanImage
   walls: Wall[]
   openings: Opening[]
+  /** Missing on homes saved before stairs existed. */
+  stairs?: Stair[]
   rooms: Room[]
   furniture: FurnitureItem[]
 }

@@ -1,18 +1,22 @@
 // Turns a floor-plan trace from an AI model (coordinates normalised to 0..1000 on each image axis)
 // into a clean plan in metres: calibrated scale, squared walls, joined corners, openings on walls.
-import { dist, lerp, polygonArea, projectOnSegment, round } from './geometry'
+import { dist, lerp, polygonArea, projectOnSegment, round, snapOrtho } from './geometry'
 import { FLOOR_FINISHES, guessFloor } from './catalog'
-import type { FloorFinish, Opening, OpeningKind, Room, Vec2, Wall } from './types'
+import { validStairPath } from './stairs'
+import type { FloorFinish, Opening, OpeningKind, Room, Stair, Vec2, Wall } from './types'
 import { uid } from './types'
 
 export interface TraceWall { x1: number; y1: number; x2: number; y2: number; exterior: boolean }
 export interface TraceOpening { kind: OpeningKind; x1: number; y1: number; x2: number; y2: number }
 export interface TraceRoom { name: string; polygon: number[][]; area_m2: number | null; floor: FloorFinish | null }
+/** path runs along the middle of the steps from this floor; x1..y2 are the two ends of the first step's edge. */
+export interface TraceStair { direction: 'up' | 'down'; path: number[][]; x1: number; y1: number; x2: number; y2: number }
 export interface TraceDimension { x1: number; y1: number; x2: number; y2: number; metres: number }
 export interface TraceResult {
   walls: TraceWall[]
   openings: TraceOpening[]
   rooms: TraceRoom[]
+  stairs?: TraceStair[]
   dimensions: TraceDimension[]
   notes: string
 }
@@ -24,6 +28,7 @@ export interface NormalizedTrace {
   scaleSource: ScaleSource
   walls: Wall[]
   openings: Opening[]
+  stairs: Stair[]
   rooms: Room[]
   warnings: string[]
 }
@@ -54,7 +59,7 @@ export function estimateScale(t: TraceResult, W: number, H: number): { scale: nu
   return { scale: 14 / Math.max(spanPx, 1), source: 'guess' }
 }
 
-const OPENING_DEFAULTS: Record<OpeningKind, { height: number; sill: number; min: number; max: number }> = {
+export const OPENING_DEFAULTS: Record<OpeningKind, { height: number; sill: number; min: number; max: number }> = {
   'door': { height: 2.1, sill: 0, min: 0.6, max: 1.2 },
   'double-door': { height: 2.1, sill: 0, min: 1.2, max: 2.4 },
   'sliding-door': { height: 2.3, sill: 0, min: 1.2, max: 5 },
@@ -148,5 +153,18 @@ export function normalizeTrace(t: TraceResult, W: number, H: number, opts: { cei
       }
     })
 
-  return { scale: s, scaleSource: source, walls, openings, rooms, warnings }
+  // 6. Stairs, squared to the page like the walls.
+  const stairs: Stair[] = (t.stairs ?? []).flatMap((ts) => {
+    const path: Vec2[] = []
+    for (const [x, y] of ts.path) {
+      const p = m(x, y), prev = path[path.length - 1]
+      if (!prev) path.push(p)
+      else if (dist(p, prev) >= 0.05) path.push(snapOrtho(prev, p, 8))
+    }
+    if (!validStairPath(path)) return []
+    const width = dist(m(ts.x1, ts.y1), m(ts.x2, ts.y2))
+    return [{ id: uid('stair'), path, width: width > 0.3 ? Math.max(0.6, Math.min(3, round(width, 0.05))) : 0.9, direction: ts.direction }]
+  })
+
+  return { scale: s, scaleSource: source, walls, openings, stairs, rooms, warnings }
 }

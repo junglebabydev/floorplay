@@ -5,10 +5,10 @@ import { emptyProject, type Project } from '../core/types'
 import { touch } from '../core/ops'
 import { loadLicense, saveLicense, type License, type ProFeature } from './pro'
 
-export type Tool = 'select' | 'wall' | 'door' | 'window' | 'room' | 'scale'
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'room' | 'scale'
 export type ViewMode = '2d' | '3d' | 'split'
 export type Panel = 'plan' | 'rooms' | 'furniture'
-export type Selection = { type: 'wall' | 'opening' | 'room' | 'furniture'; id: string } | null
+export type Selection = { type: 'wall' | 'opening' | 'stair' | 'room' | 'furniture'; id: string } | null
 
 export interface ProjectMeta { id: string; name: string; updatedAt: string }
 

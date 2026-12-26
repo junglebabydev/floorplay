@@ -1,3 +1,4 @@
+import { stairSteps } from './stairs'
 import type { FurnitureItem, Opening, Project, Room, Vec2, Wall } from './types'
 
 export const add = (a: Vec2, b: Vec2): Vec2 => [a[0] + b[0], a[1] + b[1]]
@@ -188,10 +189,11 @@ export function doorSwingZone(w: Wall, o: Opening): Vec2[] | null {
 export type Clash =
   | { kind: 'furniture'; a: string; b: string }
   | { kind: 'wall'; item: string; wall: string }
+  | { kind: 'stairs'; item: string; stair: string }
   | { kind: 'door'; item: string; opening: string }
 
-/** Furniture that overlaps other furniture, pokes through a wall, or blocks a door swing. Rugs sit under things and are ignored. */
-export function findClashes(p: Pick<Project, 'walls' | 'openings' | 'furniture'>): Clash[] {
+/** Furniture that overlaps other furniture, pokes through a wall, stands on stairs, or blocks a door swing. Rugs sit under things and are ignored. */
+export function findClashes(p: Pick<Project, 'walls' | 'openings' | 'stairs' | 'furniture'>): Clash[] {
   const solid = p.furniture.filter((f) => f.kind !== 'rug' && !f.elevation)
   const fps = new Map(solid.map((f) => [f.id, footprint(f)]))
   const out: Clash[] = []
@@ -199,8 +201,10 @@ export function findClashes(p: Pick<Project, 'walls' | 'openings' | 'furniture'>
     for (let j = i + 1; j < solid.length; j++)
       if (convexOverlap(fps.get(solid[i].id)!, fps.get(solid[j].id)!)) out.push({ kind: 'furniture', a: solid[i].id, b: solid[j].id })
   const wallsById = new Map(p.walls.map((w) => [w.id, w]))
+  const stairs = (p.stairs ?? []).map((s) => ({ id: s.id, steps: stairSteps(s) }))
   for (const f of solid) {
     const fp = fps.get(f.id)!
+    for (const s of stairs) if (s.steps.some((q) => convexOverlap(fp, q, 0.03))) out.push({ kind: 'stairs', item: f.id, stair: s.id })
     for (const w of p.walls) {
       // Only the solid parts of the wall count: a sofa may stand in front of a window.
       const pieces = wallPieces(w, p.openings).filter((pc) => pc.bottom < 0.05)

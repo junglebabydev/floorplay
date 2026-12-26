@@ -31,7 +31,7 @@ export function FurniturePanel() {
   const [addKind, setAddKind] = useState<FurnitureKind>('sofa')
   const lastRoom = useStore((s) => (s.selection?.type === 'room' ? s.selection.id : undefined))
 
-  const clashes = useMemo(() => findClashes(p), [p.walls, p.openings, p.furniture]) // eslint-disable-line react-hooks/exhaustive-deps
+  const clashes = useMemo(() => findClashes(p), [p.walls, p.openings, p.stairs, p.furniture]) // eslint-disable-line react-hooks/exhaustive-deps
   const clashIds = useMemo(() => new Set(clashes.flatMap((c) => (c.kind === 'furniture' ? [c.a, c.b] : [c.item]))), [clashes])
   const item = selection?.type === 'furniture' ? p.furniture.find((f) => f.id === selection.id) : undefined
 

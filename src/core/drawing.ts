@@ -1,9 +1,10 @@
 // A 2D drawing of a plan as simple primitives (polygons, lines, arcs, text) in plan metres.
 // Shared by the CAD (DXF) and PDF exports so both show the same thing.
 import { add, labelPoint, lerp, openingSpan, roomAreaText, scale, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
+import { stairArrow, stairLabel, stairLabelPoint, stairSteps } from './stairs'
 import type { Opening, Project, Vec2, Wall } from './types'
 
-export type Layer = 'walls' | 'windows' | 'doors' | 'rooms' | 'room-text' | 'furniture' | 'furniture-text'
+export type Layer = 'stairs' | 'walls' | 'windows' | 'doors' | 'rooms' | 'room-text' | 'furniture' | 'furniture-text'
 
 export type Prim =
   | { t: 'poly'; layer: Layer; pts: Vec2[]; closed: boolean }
@@ -71,6 +72,13 @@ export function planDrawing(p: Project, opts: DrawingOptions = {}): Drawing {
     const c = labelPoint(r.polygon)
     prims.push({ t: 'text', layer: 'room-text', at: [c[0], c[1] - 0.14], text: r.name, size: 0.2 })
     prims.push({ t: 'text', layer: 'room-text', at: [c[0], c[1] + 0.14], text: `${roomAreaText(r)} m2`, size: 0.16 })
+  }
+  for (const s of p.stairs ?? []) {
+    const steps = stairSteps(s)
+    if (!steps.length) continue
+    for (const pts of steps) prims.push({ t: 'poly', layer: 'stairs', pts, closed: true })
+    for (const [a, b] of stairArrow(s)) prims.push({ t: 'line', layer: 'stairs', a, b })
+    prims.push({ t: 'text', layer: 'stairs', at: stairLabelPoint(s), text: stairLabel(s), size: 0.14 })
   }
   for (const w of p.walls) prims.push(...wallPrims(w, p.openings))
   if (opts.furniture !== false) {
