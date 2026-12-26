@@ -63,7 +63,7 @@ With a Supabase project connected, the app gets a **Sign in** button (Google), s
 
 1. Create a [Supabase](https://supabase.com) project. Pick the region closest to your users.
 2. Sign-in: create a Google OAuth client, add it under Authentication, Sign In / Providers, Google, and add the app's address under Authentication, URL Configuration.
-3. From this repo, with the Supabase command line tool: `supabase link`, `supabase db push`, `supabase secrets set GEMINI_API_KEY=...` (or `OPENROUTER_API_KEY`; use a key with billing, so Google does not use people's pictures to improve its products), then `pnpm build:server` and `supabase functions deploy ai delete-account --use-api`.
+3. From this repo, with the Supabase command line tool: `supabase link`, `supabase db push --remote` (without `--remote` it looks for a database on your computer), `supabase secrets set GEMINI_API_KEY=...` (or `OPENROUTER_API_KEY`; use a key with billing, so Google does not use people's pictures to improve its products), then `pnpm build:server` and `supabase functions deploy ai delete-account --use-api`.
 4. Set the limits in the SQL editor. **The AI refuses every request until both are set.** The numbers here are examples:
    ```sql
    -- plan, counted 'ever' or by 'month', homes, photos, renders
