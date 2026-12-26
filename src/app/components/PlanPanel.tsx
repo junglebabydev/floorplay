@@ -10,8 +10,9 @@ import { STAIR_COLOR, stairSteps } from '../../core/stairs'
 import { isHinged, wallLength } from '../../core/geometry'
 import type { OpeningKind, Stair } from '../../core/types'
 import { doorColor, WALL_COLOR, WALL_SIDES, wallPaint, wallSideNames, type WallSide } from '../../core/paint'
+import { PlanDrop } from './PlanDrop'
 import { useStore, type Tool } from '../store'
-import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
+import { Button, Callout, Field, inputCls, Section, Spinner } from './ui'
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; hint: string }[] = [
   { id: 'select', label: 'Select', icon: <MousePointer2 size={15} />, hint: 'Click to select. Drag furniture, wall ends or windows. Drag empty space to pan, scroll to zoom.' },
@@ -33,14 +34,14 @@ export function PlanPanel() {
   const p = project!
   const img = p.image
 
-  const onPlan = async (files: File[]) => {
+  const onPlan = async (file: File) => {
     try {
-      const im = await prepareImage(files[0], { maxSide: 2400, keepPng: true })
+      const im = await prepareImage(file, { maxSide: 2400, keepPng: true })
       update((pr) => ({ ...pr, image: { dataUrl: im.dataUrl, width: im.width, height: im.height, scale: guessScale(im.width, im.height), scaleGuess: true, x: 0, y: 0, opacity: 0.6, visible: true } }))
       setReport(null)
       setTool('scale')
     } catch {
-      notify('That image could not be read. Try a PNG or JPG.', 'error')
+      notify('That image could not be read. Try a PDF, PNG or JPG.', 'error')
     }
   }
 
@@ -85,10 +86,10 @@ export function PlanPanel() {
     <div>
       <Section title="Floor plan">
         {!img ? (
-          <DropZone onFiles={onPlan} testId="plan-upload">
+          <PlanDrop onPlan={onPlan} testId="plan-upload">
             <span className="font-medium">Upload a floor plan</span>
-            <span className="text-xs text-[#8a847a]">A brochure image, a photo of a printed plan, or a screenshot</span>
-          </DropZone>
+            <span className="text-xs text-[#8a847a]">A PDF, a brochure image, a photo of a printed plan, or a screenshot</span>
+          </PlanDrop>
         ) : (
           <div className="space-y-2.5">
             <Field label="Help the AI (optional)" hint="For example: the area table is in square feet, or ignore the second unit on the right.">
@@ -109,7 +110,7 @@ export function PlanPanel() {
               <label className="flex items-center gap-1.5"><input type="checkbox" checked={showImage} onChange={() => toggle('showImage')} /> Show plan image</label>
               <input type="range" min={0.1} max={1} step={0.05} value={img.opacity} onChange={(e) => update((pr) => ({ ...pr, image: pr.image && { ...pr.image, opacity: +e.target.value } }), 'opacity')} className="flex-1 accent-[#2f6f5e]" title="Image opacity" />
             </div>
-            <DropZone onFiles={onPlan}><span className="text-xs">Replace image</span></DropZone>
+            <PlanDrop onPlan={onPlan}><span className="text-xs">Replace the plan (picture or PDF)</span></PlanDrop>
           </div>
         )}
       </Section>

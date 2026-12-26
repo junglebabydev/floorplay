@@ -12,7 +12,7 @@ Floorimate is a free, open-source web app. It runs entirely in your browser with
 
 Start with one picture:
 
-1. **Floor plan.** Upload a brochure page, a photo of a printed plan or a screenshot and press **Show it in 3D**. Floorimate traces the walls, doors, windows and rooms, scaled from printed dimensions or room areas, and opens the home in 2D and 3D.
+1. **Floor plan.** Upload a PDF, a brochure page, a photo of a printed plan or a screenshot (a PDF with several pages asks which one) and press **Show it in 3D**. Floorimate traces the walls, doors, windows and rooms, scaled from printed dimensions or room areas, and opens the home in 2D and 3D.
 2. **Your furniture** (optional). Press **Add furniture and photos** and add one photo per piece, with the product name if you know it. Floorimate identifies each piece and its size (published dimensions when it recognises the product), then arranges the pieces: rugs and tables in the middle, chairs around the table, everything else against a wall facing into the room, clear of doors and each other.
 3. **Photos and videos of the home** (optional, same screen). Floorimate matches each room's floor and wall colours. Videos are sampled into still frames in the browser.
 

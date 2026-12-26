@@ -13,9 +13,10 @@ import { cloudOn, deleteHome, openHome, takePendingPlan } from '../cloud'
 import { useStore } from '../store'
 import { Account } from './Account'
 import { ConnectStep } from './ConnectStep'
+import { PlanDrop } from './PlanDrop'
 import { ProgressSteps, useProgress } from './Progress'
 import { SamplePreview } from './SamplePreview'
-import { Button, Callout, DropZone, inputCls } from './ui'
+import { Button, Callout, inputCls } from './ui'
 
 export function openSample(view = false) {
   const s = useStore.getState()
@@ -74,7 +75,7 @@ export function Start() {
       <div className="mx-auto max-w-5xl px-5 py-6 sm:py-10">
         <div className="flex items-center gap-2 text-sm font-semibold text-[#2f6f5e]"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[#2f6f5e] text-white"><LayoutTemplate size={16} /></span> {BRAND.name}<span className="ml-auto"><Account /></span></div>
         <h1 className="mt-5 text-3xl font-semibold tracking-tight sm:text-4xl">See your floor plan in 3D</h1>
-        <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-[#4a463f]">Add a picture of your floor plan and look around your home. You can add your own furniture after that.</p>
+        <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-[#4a463f]">Add your floor plan, as a picture or a PDF, and look around your home. You can add your own furniture after that.</p>
 
         <div className={`mt-6 grid items-start gap-4 ${firstVisit ? 'md:grid-cols-2' : 'md:grid-cols-[3fr_2fr]'}`}>
           <section className="rounded-2xl border border-black/8 bg-white p-4 shadow-sm sm:p-5">
@@ -86,11 +87,11 @@ export function Start() {
                 <div className="mt-6 flex justify-end"><Button onClick={cancel}>Cancel</Button></div>
               </div>
             ) : !plan ? (
-              <DropZone onFiles={(f) => choose(f[0])} testId="plan-file" className="min-h-[240px] md:min-h-[300px]">
+              <PlanDrop onPlan={choose} testId="plan-file" className="min-h-[240px] md:min-h-[300px]">
                 <ImagePlus size={30} className="mb-1 text-[#2f6f5e]" />
                 <span className="rounded-lg bg-[#2f6f5e] px-5 py-2.5 text-base font-semibold text-white">Add your floor plan</span>
-                <span className="mt-2 max-w-[260px] text-[13px] text-[#6b665e]">A brochure page, a photo of a printed plan, or a screenshot. PNG or JPG.</span>
-              </DropZone>
+                <span className="mt-2 max-w-[260px] text-[13px] text-[#6b665e]">A brochure page, a photo of a printed plan, or a screenshot. PDF, PNG or JPG.</span>
+              </PlanDrop>
             ) : (
               <div className="space-y-4">
                 <div className="relative">

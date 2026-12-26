@@ -48,13 +48,16 @@ export function Callout({ tone = 'info', children }: { tone?: 'info' | 'warn' | 
   return <div className={`rounded-lg border px-3 py-2 text-[13px] leading-snug ${c}`}>{children}</div>
 }
 
+/** Whether a dropped file is one the picker would have offered. */
+const accepted = (f: File, accept: string) => accept.split(',').some((a) => (a.startsWith('.') ? f.name.toLowerCase().endsWith(a) : a.endsWith('/*') ? f.type.startsWith(a.slice(0, -1)) : f.type === a))
+
 /** Reads a file picker or drop and hands back the files. */
 export function DropZone({ onFiles, accept = 'image/*', multiple = false, children, testId, className = '' }: { onFiles: (f: File[]) => void; accept?: string; multiple?: boolean; children: ReactNode; testId?: string; className?: string }) {
   return (
     <label
       className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-black/15 bg-white/60 px-3 py-5 text-center text-sm text-[#4a463f] transition focus-within:border-[#2f6f5e] hover:border-[#2f6f5e]/60 hover:bg-[#2f6f5e]/5 ${className}`}
       onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => { e.preventDefault(); const f = [...e.dataTransfer.files].filter((x) => x.type.startsWith('image/') || accept !== 'image/*'); if (f.length) onFiles(multiple ? f : [f[0]]) }}
+      onDrop={(e) => { e.preventDefault(); const f = [...e.dataTransfer.files].filter((x) => accepted(x, accept)); if (f.length) onFiles(multiple ? f : [f[0]]) }}
     >
       {children}
       <input type="file" accept={accept} multiple={multiple} className="sr-only" data-testid={testId} onChange={(e) => { const f = [...(e.target.files ?? [])]; if (f.length) onFiles(f); e.target.value = '' }} />

@@ -62,7 +62,7 @@ export async function readPlan(ai: AISettings, input: PlanInput, report: Report,
     send = await prepareImage(input.plan, { maxSide: 1568, keepPng: true })
   } catch {
     report('open', 'error')
-    throw new Error('This file could not be opened as a picture. Use a PNG or JPG of your plan.')
+    throw new Error('This file could not be opened as a picture. Use a PDF, PNG or JPG of your plan.')
   }
   signal?.throwIfAborted()
   project.image = { dataUrl: stored.dataUrl, width: stored.width, height: stored.height, scale: guessScale(stored.width, stored.height), scaleGuess: true, x: 0, y: 0, opacity: 0.45, visible: true }
