@@ -4,7 +4,7 @@ import { prepareImage, thumbnail } from '../../ai/image'
 import { identifyFurniture, type FurnitureGuess } from '../../ai/tasks'
 import { aiReady } from '../../ai/hosted'
 import { FURNITURE_KINDS, FURNITURE_KIND_LIST } from '../../core/catalog'
-import { BATHROOM_KINDS, fixtureRooms, placeFixture } from '../../core/fixtures'
+import { BATHROOM_KINDS, fixtureRooms, KITCHEN_KINDS, LAUNDRY_KINDS, placeFixture } from '../../core/fixtures'
 import { findClashes, labelPoint } from '../../core/geometry'
 import { uid, type FurnitureItem, type FurnitureKind, type Project, type Vec2 } from '../../core/types'
 import { useStore } from '../store'
@@ -59,8 +59,8 @@ export function FurniturePanel() {
   }
 
   const addFixture = (kind: FurnitureKind) => {
-    const { label, w, d, h, color, accent } = FURNITURE_KINDS[kind]
-    const base = { id: uid('item'), kind, name: label, w, d, h, color, accent, sizeSource: 'manual' as const }
+    const { label, w, d, h, color, accent, elevation } = FURNITURE_KINDS[kind]
+    const base = { id: uid('item'), kind, name: label, w, d, h, color, accent, elevation, sizeSource: 'manual' as const }
     const placed = placeFixture(p, base, fixtureRooms(p, kind, { roomId: lastRoom, itemId: item?.id }))
     if (!placed) { const [x, y] = dropPoint(p); show({ ...base, x, y, rotation: 0 }); return }
     show(placed.item)
@@ -76,7 +76,7 @@ export function FurniturePanel() {
 
   const addGuess = () => {
     if (!guess) return
-    place({ kind: guess.kind, name: guess.name, w: guess.w, d: guess.d, h: guess.h, color: guess.color, accent: guess.accent, photo: guess.photo, notes: guess.notes, sizeSource: guess.sizeSource })
+    place({ kind: guess.kind, name: guess.name, w: guess.w, d: guess.d, h: guess.h, color: guess.color, accent: guess.accent, elevation: FURNITURE_KINDS[guess.kind].elevation, photo: guess.photo, notes: guess.notes, sizeSource: guess.sizeSource })
     setGuess(null); setPhotos([]); setHint('')
   }
 
@@ -137,7 +137,7 @@ export function FurniturePanel() {
           <select className={inputCls} value={addKind} onChange={(e) => setAddKind(e.target.value as FurnitureKind)}>
             {FURNITURE_KIND_LIST.map((k) => <option key={k} value={k}>{FURNITURE_KINDS[k].label}</option>)}
           </select>
-          <Button onClick={() => { const d = FURNITURE_KINDS[addKind]; place({ kind: addKind, name: d.label, w: d.w, d: d.d, h: d.h, color: d.color, accent: d.accent, sizeSource: 'manual' }) }}>Add</Button>
+          <Button onClick={() => { const d = FURNITURE_KINDS[addKind]; place({ kind: addKind, name: d.label, w: d.w, d: d.d, h: d.h, color: d.color, accent: d.accent, elevation: d.elevation, sizeSource: 'manual' }) }}>Add</Button>
         </div>
       </Section>
 
@@ -146,6 +146,13 @@ export function FurniturePanel() {
           {BATHROOM_KINDS.map((k) => <Button key={k} onClick={() => addFixture(k)} data-testid={`add-${k}`}>{FURNITURE_KINDS[k].label}</Button>)}
         </div>
         <p className="mt-2 text-xs text-[#8a847a]">Goes against a wall in the selected room, or in the next bathroom with space for it.</p>
+      </Section>
+
+      <Section title="Kitchen and laundry">
+        <div className="grid grid-cols-2 gap-2">
+          {[...KITCHEN_KINDS, ...LAUNDRY_KINDS].map((k) => <Button key={k} onClick={() => addFixture(k)} data-testid={`add-${k}`}>{FURNITURE_KINDS[k].label}</Button>)}
+        </div>
+        <p className="mt-2 text-xs text-[#8a847a]">Pieces line up side by side along the wall. Wall cabinets hang above the counter. Pick a room first to choose where they go.</p>
       </Section>
 
       {item && (
