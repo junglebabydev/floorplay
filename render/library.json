@@ -1,0 +1,122 @@
+{
+  "sofa": [
+    {"id": "B07B4L6C47", "path": "7/B07B4L6C47.glb"},
+    {"id": "B07B4ML4BY", "path": "Y/B07B4ML4BY.glb"},
+    {"id": "B07HZ65Q43", "path": "3/B07HZ65Q43.glb"},
+    {"id": "B072C8Q9N5", "path": "5/B072C8Q9N5.glb"},
+    {"id": "B07BKJXRTQ", "path": "Q/B07BKJXRTQ.glb"},
+    {"id": "B072C8Q9RF", "path": "F/B072C8Q9RF.glb"},
+    {"id": "B07VMLFYTF", "path": "F/B07VMLFYTF.glb"},
+    {"id": "B075X4R4LM", "path": "M/B075X4R4LM.glb"}
+  ],
+  "armchair": [
+    {"id": "B07DBJQC1K", "path": "K/B07DBJQC1K.glb"},
+    {"id": "B082QDLG2M", "path": "M/B082QDLG2M.glb"},
+    {"id": "B07DB92L77", "path": "7/B07DB92L77.glb"},
+    {"id": "B075X52BM1", "path": "1/B075X52BM1.glb"},
+    {"id": "B07J2VY555", "path": "5/B07J2VY555.glb"}
+  ],
+  "ottoman": [
+    {"id": "B07B4MF6YH", "path": "H/B07B4MF6YH.glb"},
+    {"id": "B082QCWRTW", "path": "W/B082QCWRTW.glb"},
+    {"id": "B07HZ1RWZJ", "path": "J/B07HZ1RWZJ.glb"},
+    {"id": "B071W5VJF4", "path": "4/B071W5VJF4.glb"}
+  ],
+  "coffee-table": [
+    {"id": "B07QF9X1KF", "path": "F/B07QF9X1KF.glb"},
+    {"id": "B07H8SSJTX", "path": "X/B07H8SSJTX.glb"},
+    {"id": "B07L85XV75", "path": "5/B07L85XV75.glb"},
+    {"id": "B07DBFFG9Z", "path": "Z/B07DBFFG9Z.glb"}
+  ],
+  "side-table": [
+    {"id": "B075Z8FV7N", "path": "N/B075Z8FV7N.glb"},
+    {"id": "B072ZKPK7J", "path": "J/B072ZKPK7J.glb"},
+    {"id": "B07DBDX5ZB", "path": "B/B07DBDX5ZB.glb"},
+    {"id": "B07DVRLW48", "path": "8/B07DVRLW48.glb"}
+  ],
+  "dining-table": [
+    {"id": "B07K7LZVMX", "path": "X/B07K7LZVMX.glb"},
+    {"id": "B075YMXWZC", "path": "C/B075YMXWZC.glb"},
+    {"id": "B07B7BJK89", "path": "9/B07B7BJK89.glb"},
+    {"id": "B07B87J7L3", "path": "3/B07B87J7L3.glb"},
+    {"id": "B0853Q3Z93", "path": "3/B0853Q3Z93.glb"},
+    {"id": "B07H93GTHW", "path": "W/B07H93GTHW.glb"}
+  ],
+  "dining-chair": [
+    {"id": "B075YMY2J7", "path": "7/B075YMY2J7.glb"},
+    {"id": "B07B83KVGK", "path": "K/B07B83KVGK.glb"},
+    {"id": "B07B7B6PL8", "path": "8/B07B7B6PL8.glb"},
+    {"id": "B084S16SRF", "path": "F/B084S16SRF.glb"},
+    {"id": "B07GNF6Q9L", "path": "L/B07GNF6Q9L.glb"},
+    {"id": "B07B7B94DP", "path": "P/B07B7B94DP.glb"}
+  ],
+  "tv-console": [
+    {"id": "B075Z8KX9N", "path": "N/B075Z8KX9N.glb"},
+    {"id": "B07V38TBKP", "path": "P/B07V38TBKP.glb"}
+  ],
+  "sideboard": [
+    {"id": "B07HSLVMP2", "path": "2/B07HSLVMP2.glb"},
+    {"id": "B071FJR479", "path": "9/B071FJR479.glb"},
+    {"id": "B07B77VXN8", "path": "8/B07B77VXN8.glb"}
+  ],
+  "bed": [
+    {"id": "B075QFCHLB", "path": "B/B075QFCHLB.glb"},
+    {"id": "B075QFCZ2J", "path": "J/B075QFCZ2J.glb"},
+    {"id": "B07H8V14CZ", "path": "Z/B07H8V14CZ.glb"},
+    {"id": "B07B4VXZZX", "path": "X/B07B4VXZZX.glb"},
+    {"id": "B07B4SCPH1", "path": "1/B07B4SCPH1.glb"}
+  ],
+  "nightstand": [
+    {"id": "B07177355J", "path": "J/B07177355J.glb"},
+    {"id": "B07B4W2FFY", "path": "Y/B07B4W2FFY.glb"},
+    {"id": "B07GFWF2CX", "path": "X/B07GFWF2CX.glb"},
+    {"id": "B07RPZSM4W", "path": "W/B07RPZSM4W.glb"}
+  ],
+  "wardrobe": [
+    {"id": "B07S74K5Y9", "path": "9/B07S74K5Y9.glb"},
+    {"id": "B07GFRKNR1", "path": "1/B07GFRKNR1.glb"},
+    {"id": "B07H8PQC9V", "path": "V/B07H8PQC9V.glb"},
+    {"id": "B07GFS1R5B", "path": "B/B07GFS1R5B.glb"}
+  ],
+  "dresser": [
+    {"id": "B07HSHYZKN", "path": "N/B07HSHYZKN.glb"},
+    {"id": "B07PXFVNXR", "path": "R/B07PXFVNXR.glb"},
+    {"id": "B07HSNQW37", "path": "7/B07HSNQW37.glb"}
+  ],
+  "desk": [
+    {"id": "B07GFFKRSD", "path": "D/B07GFFKRSD.glb"},
+    {"id": "B075ZBVZST", "path": "T/B075ZBVZST.glb"},
+    {"id": "B07GFWW5JZ", "path": "Z/B07GFWW5JZ.glb"},
+    {"id": "B07K6N3XKZ", "path": "Z/B07K6N3XKZ.glb"}
+  ],
+  "office-chair": [
+    {"id": "B00IIFW2L4", "path": "4/B00IIFW2L4.glb"},
+    {"id": "B07GPSQKV9", "path": "9/B07GPSQKV9.glb"},
+    {"id": "B0758HV5FG", "path": "G/B0758HV5FG.glb"}
+  ],
+  "bookcase": [
+    {"id": "B07HSCNKCT", "path": "T/B07HSCNKCT.glb"},
+    {"id": "B07QY2XJ5J", "path": "J/B07QY2XJ5J.glb"},
+    {"id": "B07B7J2VCD", "path": "D/B07B7J2VCD.glb"},
+    {"id": "B07GP6DMDF", "path": "F/B07GP6DMDF.glb"},
+    {"id": "B07HSGCNVB", "path": "B/B07HSGCNVB.glb"}
+  ],
+  "cabinet": [
+    {"id": "B07QF9Y23Z", "path": "Z/B07QF9Y23Z.glb"},
+    {"id": "B082JH6LSF", "path": "F/B082JH6LSF.glb"},
+    {"id": "B082L28P18", "path": "8/B082L28P18.glb"},
+    {"id": "B07PGK6H8M", "path": "M/B07PGK6H8M.glb"}
+  ],
+  "floor-lamp": [
+    {"id": "B0824F7ZLF", "path": "F/B0824F7ZLF.glb"},
+    {"id": "B073P484RR", "path": "R/B073P484RR.glb"},
+    {"id": "B082JHN9VW", "path": "W/B082JHN9VW.glb"},
+    {"id": "B0825D7RYX", "path": "X/B0825D7RYX.glb"}
+  ],
+  "rug": [
+    {"id": "B0735SFWM2", "path": "2/B0735SFWM2.glb"},
+    {"id": "B071PB4VK1", "path": "1/B071PB4VK1.glb"},
+    {"id": "B07B4WH6NM", "path": "M/B07B4WH6NM.glb"},
+    {"id": "B07HSHG84W", "path": "W/B07HSHG84W.glb"}
+  ]
+}

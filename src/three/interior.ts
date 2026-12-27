@@ -83,6 +83,10 @@ export interface Interior {
   clearDoors: (eye: Vec2 | null, at: Vec2) => boolean
   /** Works out the light a little at a time, so the page stays usable. Finished when it returns. */
   bake: Generator<void, void>
+  /** Where the ceiling lights are on the plan. */
+  lamps: Vec2[]
+  /** Puts every door as it stands in a saved picture of the home: inner doors open, outer doors shut. */
+  poseDoors: () => void
   dispose: () => void
 }
 
@@ -140,6 +144,7 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
     // Just below the top of the walls, so no sun slips in over them.
     mesh.position.y = H - 0.015
     mesh.castShadow = true
+    mesh.userData.ceiling = r.id
     root.add(mesh)
     lit.push({ mesh, room: r.polygon, key: `ceiling ${r.id}` })
     lampSpots.push(...ceilingLights(r).filter((q) => storey.flights.every((f) => heightOn(f, q) === null)))
@@ -173,6 +178,7 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
   const ends = new THREE.Group(), endM = new THREE.MeshStandardMaterial({ color: WALL_COLOR, roughness: 0.9 })
   own.push(endM)
   ends.visible = false
+  ends.name = 'Ends'
   for (const { wall: w, end } of bareEnds(houseWalls(place), outside)) {
     const d = wallDir(w), k = end === 'a' ? -1 : 1, cap = new THREE.Mesh(new THREE.PlaneGeometry(w.thickness, w.height), endM)
     cap.position.set(w[end][0] + d[0] * k * 0.002, w.height / 2, w[end][1] + d[1] * k * 0.002)
@@ -183,6 +189,7 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
   // Draws nothing, but still throws a shadow.
   const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
   own.push(ghost)
+  for (const mesh of outer) mesh.userData.outside = true
   const looks = outer.map((mesh) => ({ mesh, material: mesh.material }))
 
   // Glass lets the sun through.
@@ -297,6 +304,8 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
       return changed
     },
     bake: bake(),
+    lamps: lampSpots,
+    poseDoors() { for (const d of doors) d.set(d.opening.kind === 'sliding-door' ? 0 : isOuterDoor(p, d.wall, d.opening) ? -1 : 1) },
     dispose() { disposeObject(root); own.forEach((m) => m.dispose()) },
   }
 }

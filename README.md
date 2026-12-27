@@ -32,6 +32,7 @@ You can also draw a plan entirely by hand with no AI at all.
 
 - **View mode.** A calm, full-screen way to show the finished home to anyone, including older or non-technical family. One panel of big buttons: 3D model or Floor plan, a button per main room (furnished rooms first), Furniture, Room names and Low walls switches that say On or Off, and + / − / Reset instead of gestures. The floor plan is a drawn plan with the furniture, or the original uploaded plan. Open it with the View button; it opens by itself after processing on phones, and `?view=1` links straight to it. **Share** makes a picture, PDF, video tour, 3D model or CAD file, then opens the phone's own share menu, or saves the file where there is none. **Link** copies an address that opens a copy of the home on any device. The home is inside the address itself, so nothing is uploaded; the plan picture, furniture photos and real furniture models are left out.
 - **Walk inside.** Stand in the home at eye level and walk through it. On a computer: W, A, S, D or the arrow keys, Shift to go faster, and drag or click to look around. On phones: a thumb circle to walk and a drag to look. In a small room the view steps back behind you, through the wall if it must, so a bathroom shows as a room and not as one wall. The **Walls** button has three switches: hide the outside walls and keep the inner ones, walk through walls (on at first; when off, walls, stairs and furniture stop you, but a door always lets you through and furniture never shuts you in), and the step back in small rooms. Doors open as you come near, and stairs take you to the next floor when the home has one. Rooms have ceilings, lights and soft daylight worked out on the device, so walking is free. The **Photo** button turns the view you are standing in into a lifelike picture with the same AI as the renders below: straight away on a computer, after a second tap on phones.
+- **Near-photo walking (sample home only for now).** The **Near-photo** button in walk mode shows the sample home with real light, detailed furniture and reflections, while you walk at normal speed. See "Near-photo walking" below.
 - **Lifelike renders.** The Render button in the 3D view turns the current view into a photo-like image with an image model (Gemini or OpenRouter). It keeps the layout and camera, and uses your furniture photos so the render shows your real pieces. About 4 to 7 US cents per render on your key.
 - **Walkthrough video.** A fly-around of the home, then an eye-level look around each main room, recorded in the browser (MP4 where the browser supports it, otherwise WebM).
 - **Plan for movers (PDF).** The plan with every piece numbered, room names and areas, a scale bar, and a list of what goes where with sizes.
@@ -91,6 +92,23 @@ With a Supabase project connected, the app gets a **Sign in** button (Google), s
 5. Try it on your computer first: put `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` (the publishable key) and `VITE_CONTACT_EMAIL` in `.env.local`, then `pnpm dev`.
 6. Sign in once with a Google account that is not on your test user list. Floorimate asks Google only for name, email and profile picture, and [Google lets anyone sign in to such apps](https://support.google.com/cloud/answer/15549945) while the app still says Testing. If it refuses, complete the Branding page and press **Publish app** under Audience.
 7. To open it to everyone, read `privacy/index.html`, set the real limits (step 4), then fill in the three values in `.env.production` and push to `main`. They are all public. The landing page then switches to its accounts text and links to the privacy page. The build stops if the contact email is missing. To switch it all off again, empty the values. To stop only the AI, run `update ai_budget set monthly_usd = 0;`.
+
+### Near-photo walking
+
+`render/nearphoto.py` works out the light in a home once, with Blender, and swaps each piece of furniture for a detailed one of the same kind, size and color. The result is one file, and the browser only has to show it. So far only the sample home has one (`public/nearphoto/sample.bin`), and it needs no server.
+
+It is on for everyone through `VITE_NEAR_PHOTO=sample` in `.env.production`. Empty the value to turn it off, or put it in `.env.local` to try it on your computer. The button shows for the sample home until someone changes something in it.
+
+To make the file again after a change to the sample home or to `nearphoto.py` (about 40 minutes on 4 processor threads):
+
+```
+pip install -r render/requirements.txt && npm install --global @gltf-transform/cli@4.5.1
+python render/prepare.py /tmp/furniture          # fetches about 1.3 GB
+npx tsx render/sample.ts /tmp/sample.json        # also prints the new SAMPLE_CODE for src/app/nearphoto.ts
+python render/nearphoto.py /tmp/sample.json public/nearphoto/sample.bin /tmp/furniture
+```
+
+The detailed furniture is from [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html) (CC BY 4.0, named in walk mode while it shows). The floor pictures and the view outside are from [Poly Haven](https://polyhaven.com) (CC0).
 
 Each account holds up to 100 MB of pictures and 30 homes (`supabase/migrations`). If the AI says it has a problem on our side, look at the logs of the `ai` function in Supabase.
 
