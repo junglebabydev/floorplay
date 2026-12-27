@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { lookCode } from '../core/nearphoto'
+import { sampleProject } from '../core/sample'
+import { SAMPLE_CODE } from '../app/nearphoto'
+import { bakeScene } from './bakescene'
+import { unpack } from './nearphoto'
+
+const pack = (files: Record<string, number[]>, cut = 0) => {
+  const about = new TextEncoder().encode(JSON.stringify({ zones: {}, lamps: [], files: Object.entries(files).map(([name, b]) => ({ name, size: b.length })) }))
+  const body = Object.values(files).flat(), out = new Uint8Array(8 + about.length + body.length)
+  out.set(new TextEncoder().encode('FNP1'))
+  new DataView(out.buffer).setUint32(4, about.length, true)
+  out.set(about, 8)
+  out.set(body, 8 + about.length)
+  return out.buffer.slice(0, out.length - cut)
+}
+
+describe('Near-photo homes', () => {
+  const home = sampleProject()
+
+  it('knows when the light is out of date, and when it is not', () => {
+    const code = lookCode(home)
+    expect(lookCode({ ...home, id: 'x', name: 'Other', updatedAt: '2020', furniture: home.furniture.map((f) => ({ ...f, id: f.id + 'b', name: 'My piece' })) })).toBe(code)
+    expect(lookCode({ ...home, furniture: home.furniture.map((f, i) => (i ? f : { ...f, x: f.x + 0.1 })) })).not.toBe(code)
+    expect(lookCode({ ...home, rooms: home.rooms.map((r, i) => (i ? r : { ...r, floorColor: '#123456' })) })).not.toBe(code)
+    expect(lookCode({ ...home, walls: home.walls.map((w, i) => (i ? w : { ...w, leftColor: '#123456' })) })).not.toBe(code)
+  })
+
+  // When this fails, the sample home changed: make public/nearphoto/sample.bin again (README, "Near-photo walking").
+  it('ships light that belongs to the sample home', () => expect(SAMPLE_CODE).toBe(lookCode(home)))
+
+  it('describes the whole home for the light job, without names', () => {
+    const s = bakeScene(home)
+    expect(s.items).toHaveLength(home.furniture.length)
+    expect(s.items.every((i) => i.shape.length > 0)).toBe(true)
+    expect(s.floors[0].rooms).toHaveLength(home.rooms.length)
+    expect(s.floors[0].windows.length).toBeGreaterThan(0)
+    for (const tag of ['wall', 'floor', 'ceiling', 'opening', 'glass']) expect(s.meshes.some((m) => m.tag === tag), tag).toBe(true)
+    for (const m of s.meshes) { expect(m.pos.length % 9).toBe(0); expect(m.pos.every(Number.isFinite)).toBe(true) }
+    const text = JSON.stringify(s)
+    for (const f of home.furniture) expect(text).not.toContain(f.name)
+  })
+
+  it('splits the file into its parts, and refuses one that is cut off or something else', () => {
+    const { part } = unpack(pack({ a: [1, 2], b: [3] }))
+    expect([...new Uint8Array(part('a')!)]).toEqual([1, 2])
+    expect([...new Uint8Array(part('b')!)]).toEqual([3])
+    expect(part('c')).toBeUndefined()
+    expect(() => unpack(pack({ a: [1, 2] }, 1))).toThrow(/not complete/)
+    expect(() => unpack(new ArrayBuffer(20))).toThrow(/not a near-photo/)
+  })
+})

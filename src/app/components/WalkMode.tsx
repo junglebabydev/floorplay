@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { Camera, Footprints, SlidersHorizontal, X } from 'lucide-react'
+import { Camera, Footprints, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { homeBounds } from '../../core/cameras'
 import { floorName, footing, openFloorId, storeyHeight, storeysOf, wholePlan, type Storey } from '../../core/floors'
 import { pointInPolygon } from '../../core/geometry'
@@ -13,9 +13,12 @@ import { EYE, roomSpot, storeyBlocks, walkFree, walkRooms, walkStep, type Blocks
 import { backWish, cutBehind, gentleBack, TRIM, viewSolids } from '../../core/smallroom'
 import type { Vec2 } from '../../core/types'
 import { buildInterior, type Interior as InteriorFloor } from '../../three/interior'
+import type { NearPhoto } from '../../three/nearphoto'
 import { skyTexture } from '../../three/textures'
 import { onTouch } from '../device'
+import { hasNearPhoto } from '../nearphoto'
 import { useStore } from '../store'
+import { NearPhotoCredit, NearPhotoLoader } from './NearPhotoPanel'
 import { Ground, Registrar, sceneRegistry } from './Viewer3D'
 
 const WALK = 1.7, RUN = 3.2, TURN = 1.9
@@ -26,6 +29,8 @@ const KEYS: Record<string, [forward: number, side: number, turn: number]> = {
 
 /** Everything the controls change between frames, kept out of React so moving stays smooth. */
 interface Walker { at: Vec2; /** Which floor, and the height of the feet: where they are, and as shown while they catch up. */ storey: number; y: number; climbing: boolean; shown: number; facing: number; tilt: number; /** How fast the keys turn the view, and how far it stands behind the person in a small room. */ turning: number; back: number; keys: Set<string>; fast: boolean; stick: Vec2; speed: Vec2; wake: () => void }
+
+const DAYLIGHT_LOOK = { toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 0.95 }
 
 const NOWHERE: Vec2 = [1e6, 1e6]
 /** Two floors may have rooms with the same id. */
@@ -68,7 +73,7 @@ function Daylight({ phone, house, start }: { phone: boolean; house: Storey[]; st
   )
 }
 
-function Interior({ walker, house, blocks, phone, onReady, onRoom }: { walker: React.MutableRefObject<Walker>; house: Storey[]; blocks: Blocks[]; phone: boolean; onReady: () => void; onRoom: (storey: number, id: string | null) => void }) {
+function Interior({ walker, house, blocks, phone, near, onReady, onRoom }: { walker: React.MutableRefObject<Walker>; house: Storey[]; blocks: Blocks[]; phone: boolean; near: NearPhoto | null; onReady: () => void; onRoom: (storey: number, id: string | null) => void }) {
   const project = useStore((s) => s.project)!
   const showFurniture = useStore((s) => s.showFurniture)
   const modelsReady = useStore((s) => s.modelsReady)
@@ -94,13 +99,16 @@ function Interior({ walker, house, blocks, phone, onReady, onRoom }: { walker: R
     gl.clippingPlanes = [cutter]
     return () => { gl.clippingPlanes = []; sceneRegistry.standing = undefined }
   }, [gl, cutter])
-  useEffect(() => { inside.floors.forEach((f) => f.showOutside(outsideWalls)); invalidate() }, [inside, outsideWalls, invalidate])
+  useEffect(() => { inside.floors.forEach((f) => f.showOutside(outsideWalls)); near?.showOutside(outsideWalls); invalidate() }, [inside, near, outsideWalls, invalidate])
+  useEffect(() => {
+    sceneRegistry.home = near ? near.root : inside.root
+    invalidate()
+  }, [near, inside, invalidate])
   useEffect(() => invalidate(), [stepBack, invalidate])
   useEffect(() => {
     // Only doors move, so the sun's shadows are drawn again just for them.
     gl.shadowMap.autoUpdate = false
     gl.shadowMap.needsUpdate = true
-    sceneRegistry.home = inside.root
     walker.current.wake = invalidate
     invalidate()
     let timer = 0
@@ -173,7 +181,7 @@ function Interior({ walker, house, blocks, phone, onReady, onRoom }: { walker: R
     running.current = Boolean(moving || rising || doors || w.turning || l || settling)
     if (running.current) invalidate()
   })
-  return <primitive object={inside.root} />
+  return <primitive object={near ? near.root : inside.root} dispose={null} />
 }
 
 /** A thumb stick. Reports how far it is pushed, from -1 to 1 each way. */
@@ -215,7 +223,12 @@ export function WalkMode() {
     const seen = new Map<string, number>()
     return walkRooms(s.floor).map((r) => { const n = (seen.get(r.name) ?? 0) + 1; seen.set(r.name, n); return { room: r, name: n > 1 ? `${r.name} (${n})` : r.name } })
   }), [house])
-  const blocks = useMemo(() => house.map((_, i) => storeyBlocks(house, i, showFurniture)), [house, showFurniture])
+  const [nearOn, setNearOn] = useState(false)
+  const [near, setNear] = useState<NearPhoto | null>(null)
+  const nearReady = useMemo(() => hasNearPhoto(project), [project])
+  // The saved light always has the furniture in it.
+  const furnished = showFurniture || nearOn
+  const blocks = useMemo(() => house.map((_, i) => storeyBlocks(house, i, furnished)), [house, furnished])
   const start = useMemo(() => {
     const open = house.findIndex((s) => s.floor.id === openFloorId(project))
     return rooms[open].length ? open : Math.max(0, rooms.findIndex((r) => r.length))
@@ -332,10 +345,11 @@ export function WalkMode() {
   const pill = 'rounded-full bg-[#1f1d1a]/80 px-4 py-2 text-center text-sm font-medium text-white'
   return (
     <div className="fixed inset-0 z-40 select-none bg-[#dfe6ea] text-[#1f1d1a]" data-testid="walk-mode">
-      <Canvas shadows frameloop="demand" dpr={phone ? [1, 1.75] : [1, 2]} camera={{ fov: 62, near: 0.04, far: 200, position: [walker.current.at[0], walker.current.shown + EYE, walker.current.at[1]] }} gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 0.95 }}>
-        <Daylight phone={phone} house={house} start={start} />
-        <Ground color="#a9b48f" stairs={ground.loose} holes={ground.floorHoles} />
-        <Interior walker={walker} house={house} blocks={blocks} phone={phone} onReady={() => setReady(true)} onRoom={arrive} />
+      <Canvas shadows frameloop="demand" dpr={phone ? [1, 1.75] : [1, 2]} camera={{ fov: 62, near: 0.04, far: 200, position: [walker.current.at[0], walker.current.shown + EYE, walker.current.at[1]] }} gl={{ antialias: true, ...(near?.look ?? DAYLIGHT_LOOK) }}>
+        {!near && <Daylight phone={phone} house={house} start={start} />}
+        {!near && <Ground color="#a9b48f" stairs={ground.loose} holes={ground.floorHoles} />}
+        {nearOn && nearReady && <NearPhotoLoader phone={phone} onLoad={setNear} onFail={() => setNearOn(false)} />}
+        <Interior walker={walker} house={house} blocks={blocks} phone={phone} near={near} onReady={() => setReady(true)} onRoom={arrive} />
         <Registrar />
       </Canvas>
       <div ref={surface} data-testid="walk-surface" aria-label="Drag to look around" className={`absolute inset-0 touch-none ${locked ? 'cursor-none' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
@@ -363,17 +377,24 @@ export function WalkMode() {
             ))}
           </div>
         )}
+        {nearReady && (
+          <button onClick={(e) => { setNearOn(!nearOn); setOptions(false); e.currentTarget.blur() }} aria-pressed={nearOn} data-testid="near-button"
+            className={`flex min-h-[48px] items-center gap-1.5 rounded-[13px] border-2 px-3.5 text-base font-semibold ${nearOn ? 'border-[#234c41] bg-[#234c41] text-white' : 'border-[#d6d1c7] bg-white'}`}><Sparkles size={18} /> Near-photo</button>
+        )}
       </div>
 
       {locked && <div className="pointer-events-none absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80 shadow" />}
 
-      <div className={`pointer-events-none absolute inset-x-3 z-10 flex flex-col items-center gap-2 ${phone ? 'top-[132px]' : 'bottom-6 px-40'}`}>
-        {!ready && !options && <div className={pill} data-testid="walk-light">Working out the light…</div>}
+      <div className={`pointer-events-none absolute inset-x-3 z-10 flex flex-col items-center gap-2 ${phone ? 'top-[132px]' : near ? 'bottom-9 px-40' : 'bottom-6 px-40'}`}>
+        {nearOn && !near && !options && <div className={pill} data-testid="near-loading">Opening the near-photo view…</div>}
+        {!ready && !nearOn && !options && <div className={pill} data-testid="walk-light">Working out the light…</div>}
         {options ? null : locked ? <div className={pill}>Press Esc to get your mouse back. Press P for a photo.</div>
           : !moved && <div className={pill} data-testid="walk-hint">{phone ? 'Push the circle to walk. Drag the picture to look around.' : 'Walk with W, A, S, D or the arrow keys. Drag to look around, or click to look with the mouse.'}</div>}
       </div>
 
-      <div className="absolute inset-x-4 bottom-4 z-10 flex items-end justify-between" style={{ marginBottom: 'env(safe-area-inset-bottom)', pointerEvents: 'none' }}>
+      {near && <div className="pointer-events-none absolute inset-x-0 bottom-1 z-20 flex justify-center px-3 text-center" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}><NearPhotoCredit /></div>}
+
+      <div className={`absolute inset-x-4 z-10 flex items-end justify-between ${near && phone ? 'bottom-9' : 'bottom-4'}`} style={{ marginBottom: 'env(safe-area-inset-bottom)', pointerEvents: 'none' }}>
         <div className="pointer-events-auto">{phone && <Stick onMove={(v) => { walker.current.stick = v; if (v[0] || v[1]) setMoved(true); walker.current.wake() }} />}</div>
         <button onClick={photo} data-testid="walk-photo" title="Make a lifelike photo of this view with AI (P)"
           className={`pointer-events-auto flex items-center gap-2 font-semibold shadow-[0_4px_16px_rgba(0,0,0,0.18)] ${phone ? 'min-h-[52px] rounded-2xl border-2 border-[#d6d1c7] bg-white px-4 text-base' : 'min-h-[56px] rounded-2xl bg-[#234c41] px-6 text-lg text-white hover:bg-[#1c3d34]'}`}>
