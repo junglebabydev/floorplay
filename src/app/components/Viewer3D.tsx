@@ -13,6 +13,7 @@ import { buildFurniture, placeFurniture } from '../../three/furniture'
 import { modelLoaded } from '../../three/modelstore'
 import { useStore } from '../store'
 import { pickedIds, pickPiece } from '../arrange'
+import { Mark } from './Mark'
 
 export const sceneRegistry: {
   home?: THREE.Object3D
@@ -254,6 +255,7 @@ export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: 
         <Registrar />
       </Canvas>
       {!allFloors && <LabelOverlay els={labelEls} />}
+      <Mark className="absolute bottom-3 right-3" />
       <div className="absolute right-3 top-3 z-10 flex flex-wrap justify-end gap-1.5">
         {floors && <ToolbarButton active={allFloors} onClick={() => toggle('allFloors')} icon={<Layers size={15} />} label="All floors" testId="toggle-all-floors" />}
         <ToolbarButton active={showFurniture} onClick={() => toggle('showFurniture')} icon={showFurniture ? <Eye size={15} /> : <EyeOff size={15} />} label={showFurniture ? 'Hide furniture' : 'Show furniture'} testId="toggle-furniture" />
