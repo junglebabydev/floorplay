@@ -506,7 +506,9 @@ export function PlanEditor() {
           })}
           {selItem && (() => {
             const r = (selItem.rotation * Math.PI) / 180
-            const off = selItem.d / 2 + 22 * lw
+            // A thin piece, such as a TV, has its edge handles pushed outwards, so its middle still picks it up.
+            const out = (side: number) => Math.max(0, (touch ? 20 : 12) * lw - side / 2)
+            const off = selItem.d / 2 + out(selItem.d) + 22 * lw
             const hx = selItem.x - Math.sin(r) * off, hy = selItem.y + Math.cos(r) * off
             return (
               <g>
@@ -515,7 +517,7 @@ export function PlanEditor() {
                 {/* Edges only where there is room for them, so a small piece can still be picked up in the middle. */}
                 {[...EDGES.filter(([x]) => (x ? selItem.d : selItem.w) * cam.s >= (touch ? 40 : 24)), ...CORNERS].map((h) => {
                   const corner = h[0] !== 0 && h[1] !== 0
-                  const [x, y] = handleAt(selItem, h, corner ? (touch ? 8 : 4) * lw : 0)
+                  const [x, y] = handleAt(selItem, h, corner ? (touch ? 8 : 4) * lw : out(h[0] ? selItem.w : selItem.d))
                   return (
                     <g key={h.join()} style={{ cursor: handleCursor(h, selItem.rotation) }} data-testid={`resize-${h.join()}`}
                       onPointerDown={(e) => { if (tool !== 'select' || e.button !== 0) return; e.stopPropagation(); setDrag({ kind: 'resize', item: selItem, handle: h, start: toPlan(e), gaps: clearances(withAllStairs(project), selItem), key: `size:${selItem.id}:${Date.now()}` }); svgRef.current!.setPointerCapture(e.pointerId) }}>

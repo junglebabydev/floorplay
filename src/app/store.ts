@@ -4,6 +4,7 @@ import { defaultAISettings, type AISettings } from '../ai/providers'
 import { emptyProject, type Project } from '../core/types'
 import { onFloor, openFloor, openFloorId } from '../core/floors'
 import { touch } from '../core/ops'
+import { settleTVs } from '../core/stack'
 import { loadLicense, saveLicense, type License, type ProFeature } from './pro'
 
 export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'room' | 'scale' | 'move'
@@ -136,13 +137,13 @@ export const useStore = create<State>((setState, getState) => ({
   lastEditKey: null,
   lastEditAt: 0,
 
-  setProject: (p) => setState({ project: p, toast: getState().toast?.undo ? null : getState().toast, selection: null, past: [], future: [], tool: 'select', addOpen: false, suggestOpen: false, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
+  setProject: (p) => setState({ project: p && settleTVs(p, p), toast: getState().toast?.undo ? null : getState().toast, selection: null, past: [], future: [], tool: 'select', addOpen: false, suggestOpen: false, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
   update: (fn, key) => {
     const s = getState()
     if (!s.project) return
     const now = Date.now()
     const merge = key != null && key === s.lastEditKey && now - s.lastEditAt < 1000
-    const next = touch(fn(s.project))
+    const next = touch(settleTVs(s.project, fn(s.project)))
     setState({
       project: next,
       past: merge ? s.past : [...s.past.slice(-60), s.project],

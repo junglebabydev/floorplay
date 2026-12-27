@@ -214,7 +214,7 @@ export function FurniturePanel() {
             <Field label="Accent"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={item.accent ?? item.color} onChange={(e) => setItem({ accent: e.target.value }, `iacc:${item.id}`)} /></Field></>}
             <Field label={`Rotation ${Math.round(item.rotation)}°`}><input type="range" min={0} max={359} step={1} value={item.rotation} onChange={(e) => setItem({ rotation: +e.target.value }, `irot:${item.id}`)} className="w-full accent-[#2f6f5e]" /></Field>
           </div>
-          <Field label="Raised off the floor (cm)" hint="For pieces that sit on something else, like a TV on a console.">
+          <Field label="Raised off the floor (cm)" hint="For pieces that hang on the wall or sit on something. A TV dragged onto a cabinet is raised for you.">
             <input type="number" className={inputCls} value={cmInput(item.elevation ?? 0)} onChange={(e) => setItem({ elevation: Math.max(0, +e.target.value) / 100 || undefined }, `ielev:${item.id}`)} />
           </Field>
           <p className="text-xs text-[#8a847a]">Drag it on the plan to move it, or drag its edges and corners to resize it. R rotates 90°, Shift+R 15°, arrow keys nudge.</p>
