@@ -9,7 +9,7 @@ export const STAIR_COLOR = '#c39a6b'
 const GOING = 0.25
 const MAX_RISER = 0.2
 /** Floor to floor is the ceiling height plus the slab. */
-const SLAB = 0.3
+export const SLAB = 0.3
 /** Turning back on itself more than this has no buildable corner. Draw a U as two corners instead. */
 const MAX_TURN = 135
 
@@ -34,7 +34,7 @@ export function validStairPath(path: Vec2[]): boolean {
 }
 
 /** The width that is drawn: the one asked for, or less when two turns are too close together for it. */
-export function stairWidth(s: Stair): number {
+export function stairWidth(s: Pick<Stair, 'path' | 'width'>): number {
   const cs = corners(s.path)
   let w = s.width
   for (let i = 0; i + 1 < s.path.length; i++) {
@@ -45,7 +45,10 @@ export function stairWidth(s: Stair): number {
 }
 
 /** Each step seen from above, in walking order. Every polygon is convex. */
-export function stairSteps(s: Stair): Vec2[][] {
+export const stairSteps = (s: Pick<Stair, 'path' | 'width'>): Vec2[][] => stepsOf(s, GOING)
+
+/** The same with steps about `going` deep. */
+export function stepsOf(s: Pick<Stair, 'path' | 'width'>, going: number): Vec2[][] {
   if (!validStairPath(s.path)) return []
   const h = stairWidth(s) / 2, cs = corners(s.path)
   const out: Vec2[][] = []
@@ -54,7 +57,7 @@ export function stairSteps(s: Stair): Vec2[][] {
     const d = normalize(sub(b, a)), side = scale(right(d), h)
     const from = (cs[i - 1]?.tan ?? 0) * h, run = L - (cs[i]?.tan ?? 0) * h - from
     if (run > 0.02) {
-      const n = Math.max(1, Math.round(run / GOING))
+      const n = Math.max(1, Math.round(run / going))
       const at = (k: number) => add(a, scale(d, from + (run * k) / n))
       for (let k = 0; k < n; k++) out.push([add(at(k), side), add(at(k + 1), side), sub(at(k + 1), side), sub(at(k), side)])
     }
@@ -72,7 +75,7 @@ export function stairSteps(s: Stair): Vec2[][] {
 }
 
 /** The outer edge, going up one side and back down the other. */
-export function stairOutline(s: Stair): Vec2[] {
+export function stairOutline(s: Pick<Stair, 'path' | 'width'>): Vec2[] {
   if (!validStairPath(s.path)) return []
   const h = stairWidth(s) / 2, cs = corners(s.path), last = s.path.length - 1
   const off = s.path.map((_, i): Vec2 => {

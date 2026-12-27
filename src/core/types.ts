@@ -106,6 +106,26 @@ export interface PlanImage {
   scaleGuess?: boolean
 }
 
+/** One floor of a home. All floors share the same plan coordinates, so a point sits right above the same point below. */
+export interface Floor {
+  id: string
+  /** Missing until someone types a name: see floorName. */
+  name?: string
+  /** 0 is the ground floor, 1 the floor above it, -1 the basement. No gaps. */
+  level: number
+  ceilingHeight: number
+  image?: PlanImage
+  walls: Wall[]
+  openings: Opening[]
+  stairs?: Stair[]
+  rooms: Room[]
+  furniture: FurnitureItem[]
+}
+
+/**
+ * A home. The plan in it (walls, rooms, furniture and so on) is the floor that is open. The other floors wait in
+ * `otherFloors`, so everything that works on one plan works on any floor. See floors.ts.
+ */
 export interface Project {
   version: 1
   id: string
@@ -120,6 +140,9 @@ export interface Project {
   stairs?: Stair[]
   rooms: Room[]
   furniture: FurnitureItem[]
+  /** Which floor is open. Missing on homes with one floor. */
+  floor?: Pick<Floor, 'id' | 'name' | 'level'>
+  otherFloors?: Floor[]
 }
 
 export const DEFAULT_WALL_THICKNESS = 0.15

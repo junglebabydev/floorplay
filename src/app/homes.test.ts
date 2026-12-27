@@ -48,6 +48,17 @@ describe('A link to a home', () => {
   })
 })
 
+describe('A link to a home with floors', () => {
+  it('carries every floor, without photos', async () => {
+    const p = home(), url = await shareUrl({ ...p, floor: { id: 'a', level: 0 }, otherFloors: [{ ...home(), id: 'b', level: 1 }] }, 'https://x.test/app/')
+    const back = await decodeProject(url.split('#p=')[1])
+    expect(back.otherFloors).toHaveLength(1)
+    expect(back.otherFloors![0].walls).toEqual(p.walls)
+    expect(back.otherFloors![0].furniture).toHaveLength(p.furniture.length)
+    expect(JSON.stringify(back)).not.toContain('base64')
+  })
+})
+
 describe('AI when signed in', () => {
   afterEach(() => { setHosted(null); setFetch((...a) => fetch(...a)); vi.unstubAllGlobals() })
   const ours = () => {

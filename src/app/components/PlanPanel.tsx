@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DoorOpen, MousePointer2, PenLine, Ruler, Shapes, Sparkles, SquareDashed, TrendingUp } from 'lucide-react'
 import { prepareImage } from '../../ai/image'
 import { tracePlan } from '../../ai/tasks'
@@ -11,7 +11,9 @@ import { isHinged, wallLength } from '../../core/geometry'
 import type { OpeningKind, Stair } from '../../core/types'
 import { doorColor, WALL_COLOR, WALL_SIDES, wallPaint, wallSideNames, type WallSide } from '../../core/paint'
 import { PlanDrop } from './PlanDrop'
-import { useStore, type Tool } from '../store'
+import { lineUp, openFloorId } from '../../core/floors'
+import { FloorSection, startFloor } from './Floors'
+import { laterOnThisFloor, useStore, type Tool } from '../store'
 import { Button, Callout, Field, inputCls, Section, Spinner } from './ui'
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; hint: string }[] = [
@@ -33,11 +35,15 @@ export function PlanPanel() {
   const [report, setReport] = useState<{ lines: string[]; warnings: string[] } | null>(null)
   const p = project!
   const img = p.image
+  const floor = openFloorId(p)
+  // What the AI said about one floor says nothing about another.
+  useEffect(() => { setReport(null); setHint('') }, [floor])
 
   const onPlan = async (file: File) => {
+    const edit = laterOnThisFloor()
     try {
       const im = await prepareImage(file, { maxSide: 2400, keepPng: true })
-      update((pr) => ({ ...pr, image: { dataUrl: im.dataUrl, width: im.width, height: im.height, scale: guessScale(im.width, im.height), scaleGuess: true, x: 0, y: 0, opacity: 0.6, visible: true } }))
+      edit((pr) => ({ ...pr, image: { dataUrl: im.dataUrl, width: im.width, height: im.height, scale: guessScale(im.width, im.height), scaleGuess: true, x: 0, y: 0, opacity: 0.6, visible: true } }))
       setReport(null)
       setTool('scale')
     } catch {
@@ -51,12 +57,18 @@ export function PlanPanel() {
     if (p.walls.length && !confirm('Replace the walls, doors and rooms already on this plan with the AI trace?')) return
     setBusy(true)
     setReport(null)
+    const edit = laterOnThisFloor()
+    const here = () => { const now = useStore.getState().project; return now?.id === p.id && openFloorId(now) === floor }
     try {
       const blob = await (await fetch(img.dataUrl)).blob()
       const send = await prepareImage(blob, { maxSide: 1568, keepPng: true })
       const t = await tracePlan(ai, send, hint)
       const n = normalizeTrace(t, img.width, img.height, { ceiling: p.ceilingHeight })
-      update((pr) => ({ ...pr, walls: n.walls, openings: n.openings, stairs: n.stairs, rooms: n.rooms, image: pr.image ? { ...pr.image, scale: n.scale, scaleGuess: n.scaleSource === 'guess', x: 0, y: 0 } : pr.image }))
+      edit((pr) => {
+        const read = { ...pr, walls: n.walls, openings: n.openings, stairs: n.stairs, rooms: n.rooms, image: pr.image ? { ...pr.image, scale: n.scale, scaleGuess: n.scaleSource === 'guess', x: 0, y: 0 } : pr.image }
+        return lineUp(read)?.project ?? read
+      })
+      if (!here()) { notify('The plan of the other floor is traced.'); return }
       setTool('select')
       select(null)
       setReport({
@@ -84,6 +96,7 @@ export function PlanPanel() {
 
   return (
     <div>
+      <FloorSection />
       <Section title="Floor plan">
         {!img ? (
           <PlanDrop onPlan={onPlan} testId="plan-upload">
@@ -182,6 +195,12 @@ export function PlanPanel() {
             <div className="flex-1"><Field label="Width (cm)"><input type="number" className={inputCls} value={Math.round(selStair.width * 100)} onChange={(e) => setStair({ width: Math.max(0.3, +e.target.value / 100) }, 'stair-w')} data-testid="stairs-width" /></Field></div>
             <Field label="Colour"><input type="color" className={colorCls} value={selStair.color ?? STAIR_COLOR} onChange={(e) => setStair({ color: e.target.value }, `scol:${selStair.id}`)} data-testid="stairs-color" /></Field>
           </div>
+          {!p.otherFloors?.length && (
+            <div className="mb-2.5" data-testid="stairs-add-floor">
+              <Button className="w-full" onClick={() => startFloor(selStair.direction === 'up' ? 'upstairs' : 'downstairs')}>Add the floor {selStair.direction === 'up' ? 'upstairs' : 'downstairs'}</Button>
+              <p className="mt-1 text-xs text-[#6b665e]">With both floors in, you can take these stairs in Walk inside.</p>
+            </div>
+          )}
           <p className="text-xs text-[#8a847a]">Drag the stairs to move them, or a round handle to move one end or corner. Press Delete to remove them.</p>
         </Section>
       )}

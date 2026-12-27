@@ -1,6 +1,7 @@
 // Offers furnished layouts for the empty rooms of the open home. Worked out on the device, no AI.
 import { useEffect, useMemo, useState } from 'react'
 import { Check, WandSparkles, X } from 'lucide-react'
+import { withAllStairs } from '../../core/floors'
 import { roomAreaText } from '../../core/geometry'
 import { scaleIsGuess } from '../../core/ops'
 import { WIDE_WALKWAY } from '../../core/roomspace'
@@ -14,7 +15,8 @@ const walkText = (m: number) => (m >= WIDE_WALKWAY ? 'Paths 1 m wide or more' : 
 export function SuggestLayouts() {
   const { project, update, select, notify, setTool } = useStore()
   // The home as it was when this opened: nothing changes behind the dialog.
-  const [home] = useState(project!)
+  // With the stairs of the floors above and below, so nothing is put where they come through.
+  const [home] = useState(() => withAllStairs(project!))
   const { empty, furnished } = useMemo(() => roomsToFurnish(home), [home])
   const [uses, setUses] = useState<Record<string, RoomUse | ''>>(() => Object.fromEntries(empty.map(({ room, use }) => [room.id, use ?? ''])))
   /** Layouts by room and use, so changing a use back and forth is instant. */

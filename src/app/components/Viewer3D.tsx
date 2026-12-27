@@ -3,15 +3,18 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/OrbitControls.js'
-import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Clapperboard, Footprints, X } from 'lucide-react'
+import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Clapperboard, Footprints, Layers, X } from 'lucide-react'
+import { storeyHeight, storeysOf, wholePlan, withAllStairs, type Storey } from '../../core/floors'
 import { labelPoint, roomAreaText } from '../../core/geometry'
-import type { Project } from '../../core/types'
+import type { Project, Stair, Vec2 } from '../../core/types'
 import { buildHome, disposeObject, groundGeometry } from '../../three/scene'
 import { buildFurniture, placeFurniture } from '../../three/furniture'
 import { useStore } from '../store'
 
 export const sceneRegistry: {
   home?: THREE.Object3D
+  /** The other floors, while the whole house is shown. */
+  rest?: THREE.Object3D
   furniture?: THREE.Object3D
   gl?: THREE.WebGLRenderer
   scene?: THREE.Scene
@@ -38,20 +41,65 @@ function centre(p: Project): [THREE.Vector3, number] {
   return [new THREE.Vector3((x0 + x1) / 2, 0, (y0 + y1) / 2), Math.max(x1 - x0, y1 - y0, 4)]
 }
 
+export interface House { storeys: Storey[]; /** The open floor, whose floor is at height 0 in the editor and View mode. */ open: Storey; /** Heights from there. */ bottom: number; top: number; roof: number }
+
+/** The whole house while it is shown, or null while only the open floor is. */
+export function useHouse(): House | null {
+  const project = useStore((s) => s.project)!
+  const all = useStore((s) => s.allFloors)
+  const { walls, openings, stairs, rooms, ceilingHeight, floor, otherFloors } = project
+  return useMemo(() => {
+    if (!all || !otherFloors?.length) return null
+    const storeys = storeysOf(project), open = storeys.find((s) => s.floor.id === floor!.id)!, last = storeys[storeys.length - 1]
+    const top = last.elevation - open.elevation
+    return { storeys, open, bottom: storeys[0].elevation - open.elevation, top, roof: top + storeyHeight(last.floor) }
+  }, [all, walls, openings, stairs, rooms, ceilingHeight, floor, otherFloors]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** The open floor. */
 export function Home() {
   const project = useStore((s) => s.project)!
-  const { walls, openings, stairs, rooms, ceilingHeight } = project
-  const home = useMemo(() => buildHome({ ...project, walls, openings, stairs, rooms, ceilingHeight }), [walls, openings, stairs, rooms, ceilingHeight]) // eslint-disable-line react-hooks/exhaustive-deps
+  const house = useHouse()
+  const { walls, openings, stairs, rooms, ceilingHeight, otherFloors } = project
+  const home = useMemo(() => (house ? buildHome(project, house.open) : buildHome(withAllStairs(project))), [house, walls, openings, stairs, rooms, ceilingHeight, otherFloors]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { sceneRegistry.home = home.root; return () => disposeObject(home.root) }, [home])
   return <primitive object={home.root} />
 }
 
-export function Ground({ color = '#e6e3dc' }: { color?: string }) {
-  const stairs = useStore((s) => s.project!.stairs)
-  const geo = useMemo(() => groundGeometry(stairs), [stairs])
+/** The floors above and below it, when the whole house is shown. */
+export function OtherFloors() {
+  const house = useHouse()
+  const show = useStore((s) => s.showFurniture)
+  const group = useMemo(() => {
+    const g = new THREE.Group()
+    for (const s of house?.storeys ?? []) {
+      if (s === house!.open) continue
+      const one = new THREE.Group()
+      one.position.y = s.elevation - house!.open.elevation
+      one.add(buildHome(s.floor, s).root)
+      if (show) for (const it of s.floor.furniture) { const f = buildFurniture(it); placeFurniture(f, it); one.add(f) }
+      g.add(one)
+    }
+    return g
+  }, [house, show])
+  useEffect(() => { sceneRegistry.rest = group; return () => { sceneRegistry.rest = undefined; disposeObject(group) } }, [group])
+  return <primitive object={group} />
+}
+
+/** The ground under the lowest floor on show. */
+export function HomeGround() {
+  const house = useHouse()
+  const project = useStore((s) => s.project)!
+  const { stairs, otherFloors } = project
+  const under = useMemo(() => (house ? house.storeys[0].loose : withAllStairs(project).stairs), [house, stairs, otherFloors]) // eslint-disable-line react-hooks/exhaustive-deps
+  return <Ground stairs={under} y={house?.bottom} />
+}
+
+export function Ground({ color = '#e6e3dc', stairs, holes, y = 0 }: { color?: string; stairs?: Stair[]; holes?: Vec2[][]; y?: number }) {
+  const geo = useMemo(() => groundGeometry(stairs, holes), [stairs, holes])
   useEffect(() => () => geo.dispose(), [geo])
   return (
-    <mesh geometry={geo} position={[0, -0.02, 0]} receiveShadow>
+    <mesh geometry={geo} position={[0, y - 0.02, 0]} receiveShadow>
       <meshStandardMaterial color={color} roughness={1} />
     </mesh>
   )
@@ -140,10 +188,12 @@ function LabelOverlay({ els }: { els: LabelRefs }) {
 
 function Clipping() {
   const cut = useStore((s) => s.cutWalls)
+  const top = useHouse()?.top ?? 0
   const { gl } = useThree()
   useEffect(() => {
-    gl.clippingPlanes = cut ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.25)] : []
-  }, [cut, gl])
+    // In the whole house only the top floor is cut, so you can look into it.
+    gl.clippingPlanes = cut ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), top + 1.25)] : []
+  }, [cut, top, gl])
   return null
 }
 
@@ -151,15 +201,18 @@ function CameraRig({ mode }: { mode: 'orbit' | 'top' }) {
   const project = useStore((s) => s.project)!
   const view = useStore((s) => s.view)
   const { camera, controls, size } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null; size: { width: number; height: number } }
-  const key = `${project.id}|${project.walls.length > 0}|${mode}|${view}|${project.image?.scale}`
+  const house = useHouse()
+  const key = `${project.id}|${project.walls.length > 0}|${mode}|${view}|${project.image?.scale}|${house?.bottom}|${house?.top}`
   useEffect(() => {
-    const [c, span] = centre(project)
+    const [c, wide] = centre(house ? { ...project, ...wholePlan(project) } : project)
+    const tall = house ? house.roof - house.bottom : 0, span = Math.max(wide, tall) + tall * 0.35
+    if (house) c.y = (house.bottom + house.roof) / 2
     // Fit the plan to the panel: use the narrower of the vertical and horizontal fields of view.
     const aspect = size.width / Math.max(size.height, 1)
     const vfov = (camera.fov * Math.PI) / 180
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect)
     const distance = (span * 0.62) / Math.tan(Math.min(vfov, hfov) / 2)
-    if (mode === 'top') camera.position.set(c.x, distance, c.z + 0.01)
+    if (mode === 'top') camera.position.set(c.x, c.y + distance, c.z + 0.01)
     else {
       const dir = new THREE.Vector3(-0.5, 0.85, 0.8).normalize()
       camera.position.copy(c).addScaledVector(dir, distance)
@@ -172,7 +225,9 @@ function CameraRig({ mode }: { mode: 'orbit' | 'top' }) {
 /** The web app passes the Walk, Render and Video actions; the in-chat view leaves them out (and their code). */
 export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: () => void; onRender?: () => void; onVideo?: () => void; onStopVideo?: () => void }) {
   const { showFurniture, cutWalls, showLabels, toggle, select, recording } = useStore()
-  const hasRooms = useStore((s) => s.project!.rooms.length > 0)
+  const hasRooms = useStore((s) => [s.project!, ...(s.project!.otherFloors ?? [])].some((f) => f.rooms.length > 0))
+  const floors = useStore((s) => Boolean(s.project!.otherFloors?.length))
+  const allFloors = useStore((s) => s.allFloors) && floors
   const [mode, setMode] = useState<'orbit' | 'top'>('orbit')
   const labelEls = useRef(new Map<string, HTMLDivElement>())
   return (
@@ -182,8 +237,9 @@ export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: 
         <directionalLight position={[-10, 18, 9]} intensity={2} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.02}>
           <orthographicCamera attach="shadow-camera" args={[-20, 20, 20, -20, 0.5, 80]} />
         </directionalLight>
-        <Ground />
+        <HomeGround />
         <Home />
+        <OtherFloors />
         <Furniture />
         <LabelProjector els={labelEls} />
         <Clipping />
@@ -191,8 +247,9 @@ export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: 
         <CameraRig mode={mode} />
         <Registrar />
       </Canvas>
-      <LabelOverlay els={labelEls} />
+      {!allFloors && <LabelOverlay els={labelEls} />}
       <div className="absolute right-3 top-3 z-10 flex flex-wrap justify-end gap-1.5">
+        {floors && <ToolbarButton active={allFloors} onClick={() => toggle('allFloors')} icon={<Layers size={15} />} label="All floors" testId="toggle-all-floors" />}
         <ToolbarButton active={showFurniture} onClick={() => toggle('showFurniture')} icon={showFurniture ? <Eye size={15} /> : <EyeOff size={15} />} label={showFurniture ? 'Hide furniture' : 'Show furniture'} testId="toggle-furniture" />
         <ToolbarButton active={cutWalls} onClick={() => toggle('cutWalls')} icon={<Scissors size={15} />} label="Cut walls" />
         <ToolbarButton active={showLabels} onClick={() => toggle('showLabels')} icon={<Tag size={15} />} label="Labels" />

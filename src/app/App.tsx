@@ -19,6 +19,7 @@ import { SuggestLayouts } from './components/SuggestLayouts'
 import { openSample, Start } from './components/Start'
 import { ProDialog } from './components/ProDialog'
 import { RenderDialog } from './components/RenderDialog'
+import { FloorBar } from './components/Floors'
 import { ViewMode } from './components/ViewMode'
 import { WalkMode } from './components/WalkMode'
 import { runAction, stopVideo } from './actions'
@@ -127,7 +128,7 @@ function Sidebar() {
 function NextStep() {
   const project = useStore((s) => s.project)!
   const [hiddenFor, setHiddenFor] = useState<string | null>(null)
-  if (!project.rooms.length || project.furniture.length || hiddenFor === project.id) return null
+  if (!project.rooms.length || [project, ...(project.otherFloors ?? [])].some((f) => f.furniture.length) || hiddenFor === project.id) return null
   return (
     <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#2f6f5e]/20 bg-[#eaf1ee] px-4 py-2.5 text-sm" data-testid="next-step">
       <Sofa size={17} className="flex-none text-[#2f6f5e]" />
@@ -177,9 +178,12 @@ export function App() {
           <NextStep />
           <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
             <div className="max-h-[45vh] min-h-0 overflow-hidden md:max-h-none"><Sidebar /></div>
-            <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <FloorBar />
+              <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
               {view !== '3d' && <div className="min-h-[280px] min-w-0 flex-1 border-black/8 lg:border-r"><PlanEditor /></div>}
               {view !== '2d' && <div className="min-h-[280px] min-w-0 flex-1"><Viewer3D onWalk={() => useStore.setState({ walkOpen: {} })} onRender={() => useStore.setState({ renderOpen: true })} onVideo={() => runAction('video')} onStopVideo={stopVideo} /></div>}
+              </div>
             </main>
           </div>
         </>

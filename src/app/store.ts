@@ -2,10 +2,11 @@ import { create } from 'zustand'
 import { del, get, set } from 'idb-keyval'
 import { defaultAISettings, type AISettings } from '../ai/providers'
 import { emptyProject, type Project } from '../core/types'
+import { onFloor, openFloor, openFloorId } from '../core/floors'
 import { touch } from '../core/ops'
 import { loadLicense, saveLicense, type License, type ProFeature } from './pro'
 
-export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'room' | 'scale'
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'room' | 'scale' | 'move'
 export type ViewMode = '2d' | '3d' | 'split'
 export type Panel = 'plan' | 'rooms' | 'furniture'
 export type Selection = { type: 'wall' | 'opening' | 'stair' | 'room' | 'furniture'; id: string } | null
@@ -28,6 +29,12 @@ interface State {
   cutWalls: boolean
   showLabels: boolean
   showImage: boolean
+  /** Every floor of the house in 3D, instead of the open one. */
+  allFloors: boolean
+  /** The floor below (or above) shown faintly on the plan. */
+  showOtherFloor: boolean
+  /** Goes up when the plan should be shown whole again. */
+  planMoved: number
   ai: AISettings
   settingsOpen: boolean
   /** Adding home photos and furniture to the open home. */
@@ -40,8 +47,8 @@ interface State {
   renderOpen: boolean
   /** View mode: the full-screen, senior-friendly viewer. */
   viewOpen: boolean
-  /** Walk mode: inside the home at eye level, starting in this room if given. */
-  walkOpen: { room?: string } | null
+  /** Walk mode: inside the home at eye level, starting in this room if given. `floor` is where the person is now. */
+  walkOpen: { room?: string; floor?: string } | null
   /** Walk mode: whether you pass through walls and furniture instead of being stopped by them. */
   throughWalls: boolean
   /** Walkthrough video being recorded: progress 0..1. */
@@ -55,13 +62,15 @@ interface State {
   setProject: (p: Project | null) => void
   /** Applies an edit. Edits with the same key within a second merge into one undo step (for drags). */
   update: (fn: (p: Project) => Project, key?: string) => void
+  /** Opens another floor of the home. Looking at a floor is not an edit. */
+  showFloor: (id: string) => void
   undo: () => void
   redo: () => void
   select: (s: Selection) => void
   setTool: (t: Tool) => void
   setView: (v: ViewMode) => void
   setPanel: (p: Panel) => void
-  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls') => void
+  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls' | 'allFloors' | 'showOtherFloor') => void
   setAI: (ai: AISettings) => void
   openSettings: (open: boolean) => void
   setLicense: (l: License | null) => void
@@ -101,6 +110,9 @@ export const useStore = create<State>((setState, getState) => ({
   cutWalls: true,
   showLabels: true,
   showImage: true,
+  allFloors: false,
+  showOtherFloor: true,
+  planMoved: 0,
   ai: loadAI(),
   settingsOpen: false,
   addOpen: false,
@@ -134,6 +146,11 @@ export const useStore = create<State>((setState, getState) => ({
       // Its Undo button would now take back this edit instead.
       toast: s.toast?.undo ? null : s.toast,
     })
+  },
+  showFloor: (id) => {
+    const p = getState().project
+    if (!p || id === openFloorId(p)) return
+    setState({ project: openFloor(p, id), selection: null, tool: 'select', lastEditKey: null })
   },
   undo: () => {
     const s = getState()
@@ -203,3 +220,9 @@ export function newProject(name?: string) {
 }
 
 export const project = () => useStore.getState().project
+
+/** An edit for the floor that is open now, to make later: the person may have opened another one while the AI was working. */
+export function laterOnThisFloor(): (edit: (p: Project) => Project) => void {
+  const s = useStore.getState(), home = s.project?.id, floor = s.project ? openFloorId(s.project) : ''
+  return (edit) => { if (useStore.getState().project?.id === home) useStore.getState().update((p) => onFloor(p, floor, edit)) }
+}
