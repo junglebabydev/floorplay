@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DoorOpen, MousePointer2, PenLine, Ruler, RulerDimensionLine, Shapes, Sparkles, SquareDashed, TrendingUp, Trash2 } from 'lucide-react'
+import { DoorOpen, MapPin, MousePointer2, PenLine, Ruler, RulerDimensionLine, Shapes, Sparkles, SquareDashed, TrendingUp, Trash2 } from 'lucide-react'
 import { prepareImage } from '../../ai/image'
 import { tracePlan } from '../../ai/tasks'
 import { isConfigured, PROVIDERS } from '../../ai/providers'
@@ -8,9 +8,11 @@ import { normalizeTrace } from '../../core/trace'
 import { guessScale } from '../../core/ops'
 import { STAIR_COLOR, stairSteps } from '../../core/stairs'
 import { isHinged } from '../../core/geometry'
-import type { OpeningKind, Stair, Wall } from '../../core/types'
+import type { MarkKind, OpeningKind, PlanMark, Stair, Wall } from '../../core/types'
 import { doorColor, WALL_COLOR, WALL_SIDES, wallPaint, wallSideNames, type WallSide } from '../../core/paint'
+import { MARK_KINDS, markKinds, markSymbol, NOTE_LENGTH } from '../../core/marks'
 import { measureLength, sizeText } from '../../core/measure'
+import { SizeInput } from './SizeFields'
 import { WallLength } from './WallLength'
 import { PlanDrop } from './PlanDrop'
 import { lineUp, openFloorId } from '../../core/floors'
@@ -29,6 +31,7 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode; hint: string }[] 
   { id: 'stairs', label: 'Stairs', icon: <TrendingUp size={15} />, hint: 'Click the middle of the first step on this floor. Click the middle of each corner where the stairs turn. Double-click the last step to finish.' },
   { id: 'room', label: 'Room', icon: <Shapes size={15} />, hint: 'Click each corner of the room. Click the first corner or press Enter to finish.' },
   { id: 'scale', label: 'Set scale', icon: <Ruler size={15} />, hint: 'Click both ends of a wall or dimension you know, then type its real length in metres or millimetres. No sizes printed? Most bedroom doors are about 0.9 m wide.' },
+  { id: 'mark', label: 'Markers', icon: <MapPin size={15} />, hint: 'Pick what to mark, then click on the plan. Sockets, switches and pipes go to the nearest wall. Hold Shift to put one anywhere.' },
   { id: 'measure', label: 'Measure', icon: <RulerDimensionLine size={15} />, hint: 'Click two points to measure between them. It holds on to walls, corners and furniture, and stays on the plan. Hold Shift for any angle. To remove one, select it and press Delete.' },
 ]
 
@@ -40,8 +43,15 @@ const TOUCH_HINTS: Partial<Record<Tool, string>> = {
   stairs: 'Tap the middle of the first step on this floor, then each corner where the stairs turn, then the last step. Press Done.',
   room: 'Tap each corner of the room, then press Done.',
   scale: 'Tap both ends of a wall or size you know, then type its real length in metres or millimetres. Most bedroom doors are about 0.9 m wide.',
+  mark: 'Pick what to mark, then tap the plan. Sockets, switches and pipes go to the nearest wall.',
   measure: 'Tap two points to measure between them. It holds on to walls, corners and furniture. To remove one, tap it and press Remove it.',
 }
+
+const MarkIcon = ({ kind }: { kind: MarkKind }) => (
+  <svg viewBox="-1.15 -1.15 2.3 2.3" width={16} height={16} aria-hidden fill="none" stroke="currentColor" strokeWidth={0.17} strokeLinecap="round">
+    {markSymbol(kind, [0, 0], 1).map((s, i) => <path key={i} d={`M${s.pts.map((q) => q.join(' ')).join('L')}${s.closed ? 'Z' : ''}`} />)}
+  </svg>
+)
 
 const colorCls = 'h-[34px] w-12 cursor-pointer rounded-lg border border-black/12'
 
@@ -109,6 +119,9 @@ export function PlanPanel() {
   const selOpening = selection?.type === 'opening' ? p.openings.find((o) => o.id === selection.id) : undefined
   const selStair = selection?.type === 'stair' ? p.stairs?.find((s) => s.id === selection.id) : undefined
   const selMeasure = selection?.type === 'measure' ? p.measures?.find((m) => m.id === selection.id) : undefined
+  const markKind = useStore((s) => s.markKind)
+  const selMark = selection?.type === 'mark' ? p.marks?.find((m) => m.id === selection.id) : undefined
+  const setMark = (patch: Partial<PlanMark>, key?: string) => update((pr) => ({ ...pr, marks: pr.marks?.map((m) => (m.id === selMark?.id ? { ...m, ...patch } : m)) }), key)
   const setStair = (patch: Partial<Stair>, key?: string) => update((pr) => ({ ...pr, stairs: pr.stairs?.map((s) => (s.id === selStair?.id ? { ...s, ...patch } : s)) }), key)
   const toolHint = onTouch() ? TOUCH_HINTS[tool] : TOOLS.find((t) => t.id === tool)?.hint
 
@@ -155,6 +168,14 @@ export function PlanPanel() {
             </button>
           ))}
         </div>
+        {tool === 'mark' && (
+          <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="What to mark">
+            {markKinds.map((k) => (
+              <button key={k} aria-pressed={markKind === k} onClick={() => useStore.setState({ markKind: k })} data-testid={`mark-${k}`}
+                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${markKind === k ? 'border-[#7a3b9a] bg-[#7a3b9a]/10 text-[#4d2363]' : 'border-black/10 bg-white hover:bg-black/5'}`}><MarkIcon kind={k} />{MARK_KINDS[k].label}</button>
+            ))}
+          </div>
+        )}
         {toolHint && <p className="mt-2 text-xs leading-snug text-[#6b665e]">{toolHint}</p>}
       </Section>
 
@@ -186,6 +207,23 @@ export function PlanPanel() {
           <p className="mb-2 text-sm">{sizeText(measureLength(selMeasure))}</p>
           <Button variant="danger" onClick={() => { update((pr) => ({ ...pr, measures: pr.measures?.filter((m) => m.id !== selMeasure.id) })); select(null) }} data-testid="delete-measure">Remove it</Button>
           <p className="mt-2 text-xs text-[#8a847a]">Drag a round handle to move one end.</p>
+        </Section>
+      )}
+
+      {selMark && (
+        <Section key={selMark.id} title={selMark.kind === 'note' ? 'Selected note' : 'Selected marker'} reveal={selMark.id} aside={<button title="Delete it" aria-label="Delete it" className="text-[#b42f2f]" onClick={deleteSelected} data-testid="delete-selected"><Trash2 size={15} /></button>}>
+          <Field label={selMark.kind === 'note' ? 'Your note' : 'Note (optional)'}>
+            <textarea autoFocus={selMark.kind === 'note' && !selMark.text} rows={selMark.kind === 'note' ? 3 : 2} maxLength={NOTE_LENGTH} className={inputCls} placeholder={MARK_KINDS[selMark.kind].hint} value={selMark.text ?? ''} onChange={(e) => setMark({ text: e.target.value || undefined }, `mtext:${selMark.id}`)} data-testid="mark-text" />
+          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Type">
+              <select className={inputCls} value={selMark.kind} onChange={(e) => { const kind = e.target.value as MarkKind; setMark({ kind, height: MARK_KINDS[kind].height }) }} data-testid="mark-kind">
+                {markKinds.map((k) => <option key={k} value={k}>{MARK_KINDS[k].label}</option>)}
+              </select>
+            </Field>
+            {MARK_KINDS[selMark.kind].height != null && <Field label="Height (cm)"><SizeInput value={selMark.height ?? 0} onChange={(height) => setMark({ height }, `mheight:${selMark.id}`)} data-testid="mark-height" /></Field>}
+          </div>
+          <p className="text-xs text-[#8a847a]">Drag it on the plan to move it.{!onTouch() && ' Press Delete to remove it.'}</p>
         </Section>
       )}
 

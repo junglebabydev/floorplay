@@ -4,6 +4,7 @@
 import { planDrawing, type Prim } from './drawing'
 import { drawnAsSymbol, fixtureSymbol, isHung } from './fixtures'
 import { footprint, labelPoint, pointInPolygon, roomArea, roomAreaText } from './geometry'
+import { MARK_COLOR } from './marks'
 import { stairSteps } from './stairs'
 import type { Project, Vec2 } from './types'
 
@@ -47,9 +48,9 @@ export function clearSpot(poly: Vec2[], w: number, h: number, pieces: Vec2[][]):
 
 export interface PlanSvg { svg: string; width: number; height: number }
 
-/** Draws the plan at 100 px per metre. Groups `#furniture` and `#room-labels` can be hidden by the viewer. */
+/** Draws the plan at 100 px per metre. Groups `#furniture`, `#room-labels` and `#marks` can be hidden by the viewer. */
 export function planSvg(p: Project): PlanSvg {
-  const d = planDrawing({ ...p, furniture: [] }, { furniture: false })
+  const d = planDrawing({ ...p, furniture: [] }, { furniture: false, marks: 'text' })
   const pad = 0.9
   const minX = d.min[0] - pad, minY = d.min[1] - pad
   const W = d.max[0] - d.min[0] + pad * 2, H = d.max[1] - d.min[1] + pad * 2 + 0.4
@@ -120,6 +121,16 @@ export function planSvg(p: Project): PlanSvg {
     out.push(`<text x="${n(x)}" y="${n(y + size * 0.65)}" font-size="${n(size * 0.75)}" fill="#6b665e" text-anchor="middle" dominant-baseline="central" ${halo}>${roomAreaText(r)} m²</text>`)
   }
   out.push('</g>')
+
+  if (p.marks?.length) {
+    out.push('<g id="marks">')
+    for (const q of d.prims) {
+      if (q.layer !== 'marks') continue
+      if (q.t === 'poly') out.push(`<${q.closed ? 'polygon' : 'polyline'} points="${pts(q.pts)}" fill="${q.closed ? '#ffffff' : 'none'}" stroke="${MARK_COLOR}" stroke-width="0.018" stroke-linecap="round"/>`)
+      else if (q.t === 'text') out.push(`<text x="${n(q.at[0])}" y="${n(q.at[1])}" font-size="${n(q.size)}" font-weight="600" fill="${MARK_COLOR}" text-anchor="middle" dominant-baseline="central" ${halo}>${escapeXml(q.text)}</text>`)
+    }
+    out.push('</g>')
+  }
 
   // Scale bar: 5 m, or less on a small plan.
   const bar = Math.max(1, Math.min(5, Math.floor((d.max[0] - d.min[0]) / 3)))

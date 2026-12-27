@@ -2,16 +2,17 @@ import { narrow } from './device'
 import { create } from 'zustand'
 import { del, get, set } from 'idb-keyval'
 import { defaultAISettings, type AISettings } from '../ai/providers'
+import type { MarkKind } from '../core/types'
 import { emptyProject, type Project } from '../core/types'
 import { onFloor, openFloor, openFloorId } from '../core/floors'
 import { touch } from '../core/ops'
 import { settleTVs } from '../core/stack'
 import { loadLicense, saveLicense, type License, type ProFeature } from './pro'
 
-export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'room' | 'scale' | 'measure' | 'move'
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'room' | 'scale' | 'measure' | 'mark' | 'move'
 export type ViewMode = '2d' | '3d' | 'split'
 export type Panel = 'plan' | 'rooms' | 'furniture'
-export type Selection = { type: 'wall' | 'opening' | 'stair' | 'room' | 'furniture' | 'measure'; id: string } | { type: 'pieces'; ids: string[] } | null
+export type Selection = { type: 'wall' | 'opening' | 'stair' | 'room' | 'furniture' | 'measure' | 'mark'; id: string } | { type: 'pieces'; ids: string[] } | null
 
 export interface ProjectMeta { id: string; name: string; updatedAt: string }
 
@@ -37,6 +38,10 @@ interface State {
   showOtherFloor: boolean
   /** Every size written on the plan. */
   showSizes: boolean
+  /** Notes and markers on the plan. */
+  showMarks: boolean
+  /** What the marker tool puts down. */
+  markKind: MarkKind
   /** Goes up when the plan should be shown whole again. */
   planMoved: number
   ai: AISettings
@@ -82,7 +87,7 @@ interface State {
   setTool: (t: Tool) => void
   setView: (v: ViewMode) => void
   setPanel: (p: Panel) => void
-  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls' | 'outsideWalls' | 'stepBack' | 'allFloors' | 'showOtherFloor' | 'showSizes') => void
+  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls' | 'outsideWalls' | 'stepBack' | 'allFloors' | 'showOtherFloor' | 'showSizes' | 'showMarks') => void
   setAI: (ai: AISettings) => void
   openSettings: (open: boolean) => void
   setLicense: (l: License | null) => void
@@ -126,6 +131,8 @@ export const useStore = create<State>((setState, getState) => ({
   allFloors: false,
   showOtherFloor: true,
   showSizes: false,
+  showMarks: true,
+  markKind: 'note',
   planMoved: 0,
   ai: loadAI(),
   settingsOpen: false,

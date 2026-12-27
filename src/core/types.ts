@@ -59,6 +59,11 @@ export interface Stair {
 /** A tape measure left on the plan, from one point to another. */
 export interface Measure { id: string; a: Vec2; b: Vec2 }
 
+export type MarkKind = 'note' | 'socket' | 'switch' | 'light' | 'network' | 'water' | 'drain'
+
+/** A note, or a marker for a socket, switch, light or pipe. See marks.ts. */
+export interface PlanMark { id: string; kind: MarkKind; at: Vec2; text?: string; /** Above the floor, in metres. */ height?: number }
+
 export type FloorFinish = 'marble' | 'parquet' | 'wood' | 'herringbone' | 'chevron' | 'tile' | 'large-tile' | 'hex-tile' | 'checker' | 'mosaic' | 'terrazzo'
   | 'carpet' | 'concrete' | 'deck' | 'brick' | 'stone' | 'grass' | 'plain'
 
@@ -153,6 +158,7 @@ export interface Floor {
   rooms: Room[]
   furniture: FurnitureItem[]
   measures?: Measure[]
+  marks?: PlanMark[]
 }
 
 /**
@@ -174,6 +180,7 @@ export interface Project {
   rooms: Room[]
   furniture: FurnitureItem[]
   measures?: Measure[]
+  marks?: PlanMark[]
   /** Which floor is open. Missing on homes with one floor. */
   floor?: Pick<Floor, 'id' | 'name' | 'level'>
   otherFloors?: Floor[]
