@@ -37,7 +37,10 @@ export function ItemSize({ item, side, ...rest }: { item: FurnitureItem; side: '
 
 /** Shown over the plan and the 3D view while a piece is selected. Phones have the same boxes right below, in the panel. */
 export function SizeBar() {
-  const item = useStore((s) => (s.selection?.type === 'furniture' && s.showFurniture ? s.project?.furniture.find((f) => f.id === s.selection!.id) : undefined))
+  const item = useStore((s) => {
+    const sel = s.selection
+    return sel?.type === 'furniture' && s.showFurniture ? s.project?.furniture.find((f) => f.id === sel.id) : undefined
+  })
   if (!item) return null
   return (
     <div key={item.id} className="absolute bottom-3 left-3 z-10 hidden items-center gap-3 rounded-xl border border-black/10 bg-white px-2.5 py-1.5 text-xs shadow-lg md:flex" role="group" aria-label={`Size of ${item.name}`} data-testid="size-bar">

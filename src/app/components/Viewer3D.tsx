@@ -12,6 +12,7 @@ import { buildHome, disposeObject, groundGeometry } from '../../three/scene'
 import { buildFurniture, placeFurniture } from '../../three/furniture'
 import { modelLoaded } from '../../three/modelstore'
 import { useStore } from '../store'
+import { pickedIds, pickPiece } from '../arrange'
 
 export const sceneRegistry: {
   home?: THREE.Object3D
@@ -115,7 +116,6 @@ export function Furniture() {
   const show = useStore((s) => s.showFurniture)
   const modelsReady = useStore((s) => s.modelsReady)
   const selection = useStore((s) => s.selection)
-  const select = useStore((s) => s.select)
   // Rebuild a piece only when its shape changes; moving it just updates the transform.
   const cache = useRef(new Map<string, { key: string; obj: THREE.Group }>())
   const group = useMemo(() => new THREE.Group(), [])
@@ -138,22 +138,21 @@ export function Furniture() {
   }, [items, group, modelsReady])
   useEffect(() => { group.visible = show }, [show, group])
   useEffect(() => { sceneRegistry.furniture = group }, [group])
-  const selId = selection?.type === 'furniture' ? selection.id : null
-  const sel = selId ? items.find((i) => i.id === selId) : undefined
+  const ids = pickedIds(selection), sel = items.filter((i) => ids.includes(i.id))
   return (
     <>
-      <primitive object={group} onClick={(e: { stopPropagation: () => void; object: THREE.Object3D }) => {
+      <primitive object={group} onClick={(e: { stopPropagation: () => void; object: THREE.Object3D; nativeEvent: MouseEvent }) => {
         e.stopPropagation()
         let o: THREE.Object3D | null = e.object
         while (o && !o.userData.itemId) o = o.parent
-        if (o) select({ type: 'furniture', id: o.userData.itemId })
+        if (o) pickPiece(o.userData.itemId, e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey)
       }} />
-      {sel && show && (
-        <mesh position={[sel.x, (sel.elevation ?? 0) + 0.004, sel.y]} rotation={[-Math.PI / 2, 0, (-sel.rotation * Math.PI) / 180]}>
-          <planeGeometry args={[sel.w + 0.12, sel.d + 0.12]} />
+      {show && sel.map((f) => (
+        <mesh key={f.id} position={[f.x, (f.elevation ?? 0) + 0.004, f.y]} rotation={[-Math.PI / 2, 0, (-f.rotation * Math.PI) / 180]}>
+          <planeGeometry args={[f.w + 0.12, f.d + 0.12]} />
           <meshBasicMaterial color="#2f6f5e" transparent opacity={0.35} depthWrite={false} />
         </mesh>
-      )}
+      ))}
     </>
   )
 }
