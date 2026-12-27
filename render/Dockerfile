@@ -1,5 +1,6 @@
 # The light job for near-photo homes. Build it from the main folder: docker build -f render/Dockerfile .
-FROM python:3.13-slim-bookworm
+# mirror.gcr.io is a copy of Docker Hub without its download limit. node and npm come from nodejs-wheel in requirements.txt.
+FROM mirror.gcr.io/library/python:3.13-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libgl1 libegl1 libsm6 libice6 libgomp1 \
   && rm -rf /var/lib/apt/lists/*
