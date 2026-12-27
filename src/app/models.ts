@@ -8,6 +8,7 @@ import { guessTurn } from '../core/modelfit'
 import { allPieces, editPiece } from '../core/pieces'
 import type { FurnitureItem, ModelRef, Project } from '../core/types'
 import { dropModels, keepModel, modelLoaded } from '../three/modelstore'
+import type { History } from './versions'
 import { useStore } from './store'
 
 const KEY = 'model:'
@@ -143,6 +144,8 @@ async function tidy() {
   if (!models.length) return
   const used = new Set(jobs.flatMap((j) => (j.ready ? [j.ready.id] : [])))
   for (const k of all.filter((x) => x.startsWith('project:'))) modelIds((await get<Project>(k))!).forEach((id) => used.add(id))
+  // An earlier version that is put back needs its models too.
+  for (const k of all.filter((x) => x.startsWith('versions:'))) for (const v of (await get<History>(k))!.list) modelIds(v.home).forEach((id) => used.add(id))
   const { project, past, future } = useStore.getState()
   for (const p of [project, ...past, ...future]) if (p) modelIds(p).forEach((id) => used.add(id))
   await Promise.all(models.filter((k) => !used.has(k.slice(KEY.length))).map((k) => del(k)))

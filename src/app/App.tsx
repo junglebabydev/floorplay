@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Box, Clapperboard, Eye, ChevronDown, Columns2, Crown, Download, FileText, FolderOpen, Home, Image as ImageIcon, KeyRound, LayoutTemplate, Map as MapIcon, Plus, Redo2, Ruler, Save, Sofa, Undo2, WandSparkles } from 'lucide-react'
+import { Box, Clapperboard, Eye, ChevronDown, Columns2, Crown, Download, FileText, FolderOpen, HelpCircle, History, Home, Image as ImageIcon, KeyRound, LayoutTemplate, Map as MapIcon, Plus, Redo2, Ruler, Save, Sofa, Undo2, WandSparkles } from 'lucide-react'
 import { isConfigured, PROVIDERS } from '../ai/providers'
 import { emptyProject, uid } from '../core/types'
 import { readProjectFile, saveProjectFile } from './files'
@@ -23,6 +23,9 @@ import { FloorBar } from './components/Floors'
 import { SizeBar } from './components/SizeFields'
 import { ViewMode } from './components/ViewMode'
 import { WalkMode } from './components/WalkMode'
+import { Versions } from './components/Versions'
+import { Guide, startGuide, useFirstGuide } from './components/Guide'
+import { startVersions, useVersions } from './versions'
 import { runAction, stopVideo } from './actions'
 import { PRO, isPro } from './pro'
 
@@ -55,6 +58,7 @@ function TopBar() {
             <MenuItem icon={<Plus size={15} />} onClick={() => { setProject(emptyProject()); setMenu(false) }}>New project</MenuItem>
             <MenuItem icon={<FolderOpen size={15} />} onClick={() => { fileRef.current?.click(); setMenu(false) }}>Open project file…</MenuItem>
             <MenuItem icon={<Save size={15} />} onClick={() => { saveProjectFile(p); setMenu(false) }}>Save project file</MenuItem>
+            <MenuItem icon={<History size={15} />} onClick={() => { setMenu(false); useVersions.setState({ open: true }) }} testId="menu-versions">Earlier versions…</MenuItem>
             <MenuItem icon={<Sofa size={15} />} onClick={() => { setMenu(false); useStore.setState({ addOpen: true }) }} testId="menu-add">Add furniture and photos…</MenuItem>
             <MenuItem icon={<WandSparkles size={15} />} onClick={() => { setMenu(false); useStore.setState({ suggestOpen: true }) }} testId="menu-suggest">Suggest a layout…</MenuItem>
             <div className="mt-1 border-t border-black/8 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a847a]">Export</div>
@@ -65,6 +69,7 @@ function TopBar() {
             <MenuItem icon={<Download size={15} />} onClick={() => { setMenu(false); runAction('model') }}>3D model (.glb)</MenuItem>
             <div className="mt-1 border-t border-black/8" />
             <MenuItem icon={<Home size={15} />} onClick={() => { openSample(); setMenu(false) }}>Open the sample home</MenuItem>
+            <MenuItem icon={<HelpCircle size={15} />} onClick={() => { setMenu(false); startGuide() }} testId="menu-guide">Show the short guide</MenuItem>
             {recent.filter((r) => r.id !== p.id).length > 0 && <div className="mt-1 border-t border-black/8 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a847a]">Recent</div>}
             {recent.filter((r) => r.id !== p.id).slice(0, 6).map((r) => <MenuItem key={r.id} onClick={() => { openRecent(r.id); setMenu(false) }}>{r.name}</MenuItem>)}
           </div>
@@ -154,6 +159,9 @@ function Toast() {
 
 export function App() {
   const { project, view, settingsOpen, addOpen, suggestOpen, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
+  const versionsOpen = useVersions((s) => s.open)
+  useFirstGuide()
+  useEffect(() => startVersions(), [])
   useEffect(() => {
     loadRecent()
     startCloud().catch(() => useStore.getState().notify('Sign-in is not available right now.', 'error'))
@@ -194,6 +202,8 @@ export function App() {
       {suggestOpen && project && <SuggestLayouts />}
       {settingsOpen && <SettingsDialog />}
       {renderOpen && project && <RenderDialog />}
+      {versionsOpen && project && <Versions />}
+      {project && !viewOpen && !walkOpen && <Guide />}
       <ProDialog />
       <Toast />
     </div>

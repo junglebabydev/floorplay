@@ -8,6 +8,7 @@ import { allPieces } from '../core/pieces'
 import { getModel, keepFile } from './models'
 import { packHome, unpackHome, type Picture } from './homes'
 import { useStore, type ProjectMeta } from './store'
+import { forgetVersions } from './versions'
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const KEY = import.meta.env.VITE_SUPABASE_KEY as string | undefined
@@ -109,6 +110,7 @@ export async function deleteHome(id: string) {
     } catch { notify('This home could not be deleted from your account. Try again.', 'error'); return }
   }
   await s.deleteRecent(id)
+  await forgetVersions(id)
 }
 
 const modelPath = (owner: string, home: string, id: string) => `${owner}/${home}__model-${id}`
