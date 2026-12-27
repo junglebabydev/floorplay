@@ -2,7 +2,9 @@
 // Run `pnpm mcp` in one terminal and `pnpm mcp:host` in another, then open the printed URL.
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { FURNITURE_KINDS } from '../../src/core/catalog'
 import { sampleProject } from '../../src/core/sample'
+import type { FurnitureKind } from '../../src/core/types'
 
 declare global { interface Window { __host: { openedLinks: string[]; contexts: string[]; ready: boolean; summary?: string } } }
 window.__host = { openedLinks: [], contexts: [], ready: false }
@@ -18,6 +20,10 @@ function sampleArgs() {
   const x0 = Math.min(...xs) - 0.5, y0 = Math.min(...ys) - 0.5, W = Math.max(...xs) - x0 + 0.5, H = Math.max(...ys) - y0 + 0.5
   const nx = (x: number) => ((x - x0) / W) * 1000, ny = (y: number) => ((y - y0) / H) * 1000
   const byId = new Map(p.walls.map((w) => [w.id, w]))
+  const fitting = (kind: FurnitureKind, room: string) => {
+    const k = FURNITURE_KINDS[kind]
+    return { kind, name: k.label, width_cm: k.w * 100, depth_cm: k.d * 100, height_cm: k.h * 100, color: k.color, accent: k.accent ?? k.color, room }
+  }
   return {
     name: 'Maplewoods 3-bed (sample)', image_width: Math.round(W * 50), image_height: Math.round(H * 50),
     walls: p.walls.map((w) => ({ x1: nx(w.a[0]), y1: ny(w.a[1]), x2: nx(w.b[0]), y2: ny(w.b[1]), exterior: w.thickness >= 0.2 })),
@@ -28,10 +34,10 @@ function sampleArgs() {
     }),
     rooms: p.rooms.map((r) => ({ name: r.name, polygon: r.polygon.map(([x, y]) => [nx(x), ny(y)]), area_m2: r.labelledArea ?? null, floor: r.floor })),
     finishes: p.rooms.map((r) => ({ room: r.name, floor: r.floor, floor_color: r.floorColor, wall_color: '#f1efea' })),
-    furniture: p.furniture.filter((f) => !f.elevation).map((f) => ({
+    furniture: [...(['kitchen-sink', 'kitchen-counter', 'hob', 'fridge'] as const).map((k) => fitting(k, 'Kitchen')), ...(['bathtub', 'toilet', 'basin'] as const).map((k) => fitting(k, 'Master Bath')), ...(['shower', 'toilet', 'basin'] as const).map((k) => fitting(k, 'Bath 2')), ...p.furniture.filter((f) => !f.elevation).map((f) => ({
       kind: f.kind, name: f.name, width_cm: Math.round(f.w * 100), depth_cm: Math.round(f.d * 100), height_cm: Math.round(f.h * 100), color: f.color, accent: f.accent ?? f.color,
       room: p.rooms.find((r) => { let inside = false; const poly = r.polygon; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if (yi > f.y !== yj > f.y && f.x < ((xj - xi) * (f.y - yi)) / (yj - yi) + xi) inside = !inside } return inside })?.name ?? '',
-    })),
+    }))],
   }
 }
 
@@ -58,7 +64,8 @@ bridge.onrequestdisplaymode = async ({ mode }) => { document.body.classList.togg
 bridge.onsizechange = async () => ({})
 const initialized = new Promise<void>((resolve) => { bridge.oninitialized = () => resolve() })
 await bridge.connect(new PostMessageTransport(iframe.contentWindow!, iframe.contentWindow!))
-iframe.srcdoc = html
+// Chat apps lock the view down like this, so anything it tries to load from elsewhere fails here too.
+iframe.srcdoc = html.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'">`)
 await initialized
 bridge.sendToolInput({ arguments: args })
 const result = await resultPromise
