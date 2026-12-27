@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Camera, Trash2 } from 'lucide-react'
+import { Camera, Copy, Sofa, Trash2 } from 'lucide-react'
 import { prepareImage } from '../../ai/image'
 import { readRoomFinish } from '../../ai/tasks'
 import { aiReady } from '../../ai/hosted'
@@ -7,6 +7,7 @@ import { FLOOR_FINISHES, FLOOR_FINISH_LIST } from '../../core/catalog'
 import { polygonArea, roomAreaText } from '../../core/geometry'
 import { WALL_COLOR } from '../../core/paint'
 import type { FloorFinish } from '../../core/types'
+import { duplicateRoom, pickInRoom } from '../arrange'
 import { laterOnThisFloor, useStore } from '../store'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
 
@@ -54,6 +55,11 @@ export function RoomsPanel() {
 
       {room && (
         <Section title="Selected room" aside={<button title="Delete room" className="text-[#b42f2f]" onClick={() => { update((pr) => ({ ...pr, rooms: pr.rooms.filter((r) => r.id !== room.id) })); select(null) }}><Trash2 size={15} /></button>}>
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            <Button onClick={() => duplicateRoom(room.id)} data-testid="copy-room"><Copy size={15} /> Copy room</Button>
+            <Button onClick={() => pickInRoom(room.id)} data-testid="pick-in-room"><Sofa size={15} /> Pick furniture</Button>
+            <p className="col-span-2 text-xs text-[#8a847a]">A copy has the same walls, doors, windows and furniture. To move the room, drag the round handle in its middle on the plan. A wall shared with another room stays.</p>
+          </div>
           <Field label="Name"><input className={inputCls} value={room.name} onChange={(e) => update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, name: e.target.value } : r)) }), `rname:${room.id}`)} /></Field>
           <p className="-mt-1 mb-2.5 text-xs text-[#8a847a]">
             {polygonArea(room.polygon).toFixed(1)} m² measured to wall centres{room.labelledArea ? ` · ${room.labelledArea} m² on the plan` : ''}
