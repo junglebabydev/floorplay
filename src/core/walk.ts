@@ -250,7 +250,7 @@ export function walkRooms(p: Pick<Project, 'rooms'>): Room[] {
 }
 
 /** Open to the sky or the air, so it gets no ceiling. */
-export const isOutdoor = (r: Pick<Room, 'name' | 'floor'>): boolean => r.floor === 'deck' || /balcony|terrace|patio|porch|garden|yard|courtyard|deck/i.test(r.name)
+export const isOutdoor = (r: Pick<Room, 'name' | 'floor'>): boolean => r.floor === 'deck' || r.floor === 'grass' || /balcony|terrace|patio|porch|garden|yard|courtyard|deck/i.test(r.name)
 
 /** Height of the ceiling: where the walls end, so no strip of sky shows above them. */
 export function ceilingY(p: Pick<Project, 'walls' | 'ceilingHeight'>): number {

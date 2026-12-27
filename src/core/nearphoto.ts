@@ -1,7 +1,7 @@
 // Near-photo walking: the light in a home is worked out once and saved. This says which parts of a
 // home that light depends on, so the app can tell when a saved one is out of date.
 import { floorsOf } from './floors'
-import type { Project } from './types'
+import type { Project, SurfacePicture } from './types'
 import { isOutdoor } from './walk'
 
 /** Goes up when the way of working changes so much that saved homes should be made again. */
@@ -9,16 +9,19 @@ const VERSION = 1
 
 const mm = (v: number | undefined) => Math.round((v ?? 0) * 1000)
 
+/** Only where there is a picture, so homes without one keep their code. */
+const pics = (...list: (SurfacePicture | undefined)[]) => (list.some(Boolean) ? [list.map((p) => (p ? [p.dataUrl, mm(p.width), mm(p.ratio)] : 0))] : [])
+
 /** Everything that changes how the home looks inside. Names, ids and the plan picture do not. */
 function looks(p: Project): unknown[] {
   return [VERSION, ...floorsOf(p).map((f) => {
     const wallAt = new Map(f.walls.map((w, i) => [w.id, i]))
     return [
       f.level, mm(f.ceilingHeight),
-      f.walls.map((w) => [w.a.map(mm), w.b.map(mm), mm(w.thickness), mm(w.height), w.leftColor ?? 0, w.rightColor ?? 0]),
+      f.walls.map((w) => [w.a.map(mm), w.b.map(mm), mm(w.thickness), mm(w.height), w.leftColor ?? 0, w.rightColor ?? 0, ...pics(w.leftPicture, w.rightPicture)]),
       f.openings.map((o) => [wallAt.get(o.wallId) ?? -1, o.kind, mm(o.t), mm(o.width), mm(o.height), mm(o.sill), o.flip ? 1 : 0, o.color ?? 0]),
       (f.stairs ?? []).map((s) => [s.path.map((q) => q.map(mm)), mm(s.width), s.direction, s.color ?? 0]),
-      f.rooms.map((r) => [r.polygon.map((q) => q.map(mm)), r.floor, r.floorColor, r.wallColor ?? 0, isOutdoor(r) ? 1 : 0]),
+      f.rooms.map((r) => [r.polygon.map((q) => q.map(mm)), r.floor, r.floorColor, r.wallColor ?? 0, isOutdoor(r) ? 1 : 0, ...pics(r.floorPicture, r.wallPicture)]),
       f.furniture.map((i) => [i.kind, mm(i.w), mm(i.d), mm(i.h), mm(i.x), mm(i.y), Math.round(i.rotation * 10), mm(i.elevation), i.color, i.accent ?? 0, i.model ? [i.model.id, i.model.turn] : 0]),
     ]
   })]

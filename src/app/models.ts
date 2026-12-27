@@ -7,8 +7,9 @@ import type { ImageInput } from '../ai/client'
 import { fromLibrary, libraryFile } from '../core/library'
 import { guessTurn } from '../core/modelfit'
 import { allPieces, editPiece } from '../core/pieces'
-import type { FurnitureItem, ModelRef, Project } from '../core/types'
+import type { Floor, FurnitureItem, ModelRef, Project } from '../core/types'
 import { dropModels, keepModel, modelLoaded } from '../three/modelstore'
+import { dropPictures, loadPicture, pictureLoaded } from '../three/textures'
 import type { History } from './versions'
 import { useStore } from './store'
 
@@ -51,6 +52,17 @@ async function openModels(p: Project) {
       useStore.setState((s) => ({ modelsReady: s.modelsReady + 1 }))
     } catch (e) { console.error('[models]', (e as Error).message) } finally { loading.delete(id) }
   }))
+}
+
+const surfacePictures = (p: Project) => [p, ...(p.otherFloors ?? [])].flatMap((f: Pick<Floor, 'rooms' | 'walls'>) => [...f.rooms.flatMap((r) => [r.floorPicture, r.wallPicture]), ...f.walls.flatMap((w) => [w.leftPicture, w.rightPicture])])
+  .flatMap((x) => (x ? [x.dataUrl] : []))
+
+/** Opens the person's own pictures on floors and walls. Until then their average colour shows. */
+async function openPictures(p: Project) {
+  const wanted = [...new Set(surfacePictures(p))].filter((s) => !pictureLoaded(s))
+  if (!wanted.length) return
+  await Promise.all(wanted.map((s) => loadPicture(s).catch((e) => console.error('[pictures]', (e as Error).message))))
+  useStore.setState((s) => ({ modelsReady: s.modelsReady + 1 }))
 }
 
 // ---------- Adding ----------
@@ -161,7 +173,8 @@ async function tidy() {
 export function startModels() {
   useStore.subscribe((s, prev) => {
     if (!s.project || s.project === prev.project) return
-    if (s.project.id !== prev.project?.id) { dropModels(new Set(modelIds(s.project))); deliver() }
+    if (s.project.id !== prev.project?.id) { dropModels(new Set(modelIds(s.project))); dropPictures(new Set(surfacePictures(s.project))); deliver() }
+    void openPictures(s.project)
     void openModels(s.project)
   })
   void (async () => {

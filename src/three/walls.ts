@@ -1,9 +1,10 @@
 // Painted walls: one mesh per solid piece of wall, with its own colour on each side.
 import * as THREE from 'three'
 import { dist, dot, projectOnSegment, scale, wallDir, wallLength, wallNormal, type WallPiece } from '../core/geometry'
-import { colorBeyond, facingRooms, WALL_COLOR, WALL_SIDES, wallPaint, type WallSide } from '../core/paint'
-import type { Room, Vec2, Wall } from '../core/types'
+import { colorBeyond, facingRooms, pictureStart, WALL_COLOR, WALL_SIDES, wallPaint, type WallSide } from '../core/paint'
+import type { Room, SurfacePicture, Vec2, Wall } from '../core/types'
 import { mat } from './furniture'
+import { pictureTexture } from './textures'
 
 type P3 = [number, number, number]
 
@@ -74,6 +75,19 @@ export function skirtingBoxes(w: Wall, pieces: WallPiece[], walls: Wall[], rooms
   return out
 }
 
+const pictureMats = new WeakMap<THREE.Texture, THREE.MeshStandardMaterial>()
+/** The material for a person's own picture, or the plain colour until the picture is open. */
+function paper(picture: SurfacePicture, color: string): THREE.Material {
+  const map = pictureTexture(picture)
+  if (!map) return mat(color, 0.9)
+  let m = pictureMats.get(map)
+  if (!m) {
+    pictureMats.set(map, (m = new THREE.MeshStandardMaterial({ map, roughness: 0.85 })))
+    m.userData.color = color // for the light job, which gets no pictures
+  }
+  return m
+}
+
 /** Turns the solid pieces of a wall (see wallPieces) into meshes. */
 export function wallMeshes(w: Wall, pieces: WallPiece[], walls: Wall[], rooms: Room[]): THREE.Mesh[] {
   const L = wallLength(w), d = wallDir(w), n = wallNormal(w), h = w.thickness / 2
@@ -91,19 +105,20 @@ export function wallMeshes(w: Wall, pieces: WallPiece[], walls: Wall[], rooms: R
     // Parts above and below an opening reach a hair into the wall beside them, so no light line shows at the seam.
     const seam = bottom > 0 || top < w.height - 0.001 ? 0.002 : 0
     const from = (side: WallSide) => (first ? -ends.a[side] : pc.from - seam), to = (side: WallSide) => (last ? L + ends.b[side] : pc.to + seam)
-    const faces = new Map<string, { pos: number[]; nor: number[] }>()
-    const quad = (color: string, normal: P3, a: P3, b: P3, c: P3, e: P3) => {
-      let f = faces.get(color)
-      if (!f) faces.set(color, (f = { pos: [], nor: [] }))
+    const faces = new Map<string | SurfacePicture, { pos: number[]; nor: number[]; uv: number[]; material: THREE.Material }>()
+    const quad = (color: string, normal: P3, a: P3, b: P3, c: P3, e: P3, picture?: SurfacePicture, start = 0) => {
+      let f = faces.get(picture ?? color)
+      if (!f) faces.set(picture ?? color, (f = { pos: [], nor: [], uv: [], material: picture ? paper(picture, color) : mat(color, 0.9) }))
       const u = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(new THREE.Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2]))
       const order = u.dot(new THREE.Vector3(...normal)) > 0 ? [a, b, c, a, c, e] : [a, c, b, a, e, c]
-      for (const v of order) { f.pos.push(...v); f.nor.push(...normal) }
+      // In metres: along the wall to the right as you face it, and up from the floor.
+      for (const v of order) { f.pos.push(...v); f.nor.push(...normal); f.uv.push(...(normal[1] ? [v[0], v[2]] : [v[0] * normal[2] - v[2] * normal[0] - start, v[1]])) }
     }
     for (const { side, off, paint } of sides) {
       const normal: P3 = [n[0] * Math.sign(off), 0, n[1] * Math.sign(off)]
       paint.forEach((q, i) => {
         const s0 = i === 0 ? from(side) : Math.max(from(side), q.from), s1 = i === paint.length - 1 ? to(side) : Math.min(to(side), q.to)
-        if (s1 - s0 > 1e-4) quad(q.color, normal, at(s0, off, bottom), at(s1, off, bottom), at(s1, off, top), at(s0, off, top))
+        if (s1 - s0 > 1e-4) quad(q.color, normal, at(s0, off, bottom), at(s1, off, bottom), at(s1, off, top), at(s0, off, top), q.picture, q.picture && pictureStart(w, [normal[2], -normal[0]], q.room))
       })
     }
     const mid = trim((pc.from + pc.to) / 2)
@@ -126,9 +141,10 @@ export function wallMeshes(w: Wall, pieces: WallPiece[], walls: Wall[], rooms: R
     const all = [...faces.values()]
     geo.setAttribute('position', new THREE.Float32BufferAttribute(all.flatMap((f) => f.pos), 3))
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(all.flatMap((f) => f.nor), 3))
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(all.flatMap((f) => f.uv), 2))
     let start = 0
     all.forEach((f, i) => { const count = f.pos.length / 3; geo.addGroup(start, count, i); start += count })
-    const mesh = new THREE.Mesh(geo, [...faces.keys()].map((c) => mat(c, 0.9)))
+    const mesh = new THREE.Mesh(geo, all.map((f) => f.material))
     mesh.castShadow = true
     mesh.receiveShadow = true
     mesh.userData.wallId = w.id

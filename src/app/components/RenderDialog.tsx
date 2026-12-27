@@ -22,7 +22,8 @@ interface Problem { text: string; ownKey: boolean }
 
 const FLOOR_WORDS: Partial<Record<FloorFinish, string>> = {
   marble: 'polished beige marble', parquet: 'warm wooden parquet', wood: 'natural wooden boards', tile: 'large ceramic tiles',
-  carpet: 'soft carpet', concrete: 'polished concrete', deck: 'wooden decking',
+  carpet: 'soft carpet', concrete: 'polished concrete', deck: 'wooden decking', herringbone: 'herringbone wood', chevron: 'chevron wood', 'large-tile': 'large-format stone tiles',
+  'hex-tile': 'hexagonal ceramic tiles', checker: 'checkerboard tiles', mosaic: 'small mosaic tiles', terrazzo: 'terrazzo', brick: 'brick paving', stone: 'stone paving', grass: 'grass',
 }
 
 const toInput = (dataUrl: string): ImageInput => {
@@ -56,6 +57,7 @@ function floorUnderCamera(p: Project): string | undefined {
   const t = sceneRegistry.controls?.target ?? sceneRegistry.camera?.position
   const at = sceneRegistry.standing ?? (t && [t.x, t.z])
   const room = at ? p.rooms.find((r) => pointInPolygon(at, r.polygon)) : undefined
+  if (room?.floorPicture) return undefined // the picture of the 3D view shows it
   const finish = room?.floor ?? p.rooms.find((r) => r.name.toLowerCase().includes('living'))?.floor
   return finish ? FLOOR_WORDS[finish] : undefined
 }

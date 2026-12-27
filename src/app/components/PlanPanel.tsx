@@ -8,7 +8,7 @@ import { normalizeTrace } from '../../core/trace'
 import { guessScale } from '../../core/ops'
 import { STAIR_COLOR, stairSteps } from '../../core/stairs'
 import { isHinged } from '../../core/geometry'
-import type { OpeningKind, Stair } from '../../core/types'
+import type { OpeningKind, Stair, Wall } from '../../core/types'
 import { doorColor, WALL_COLOR, WALL_SIDES, wallPaint, wallSideNames, type WallSide } from '../../core/paint'
 import { measureLength, sizeText } from '../../core/measure'
 import { WallLength } from './WallLength'
@@ -16,6 +16,7 @@ import { PlanDrop } from './PlanDrop'
 import { lineUp, openFloorId } from '../../core/floors'
 import { FloorSection, startFloor } from './Floors'
 import { laterOnThisFloor, useStore, type Tool } from '../store'
+import { PicturePick } from './SurfacePicture'
 import { Button, Callout, Field, inputCls, Section, Spinner } from './ui'
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; hint: string }[] = [
@@ -91,7 +92,7 @@ export function PlanPanel() {
 
   const selWall = selection?.type === 'wall' ? p.walls.find((w) => w.id === selection.id) : undefined
   const sideNames = selWall && wallSideNames(selWall, p.rooms)
-  const setWallColor = (patch: Partial<Record<`${WallSide}Color`, string>>, key?: string) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall?.id ? { ...w, ...patch } : w)) }), key)
+  const setWallColor = (patch: Partial<Pick<Wall, `${WallSide}Color` | `${WallSide}Picture`>>, key?: string) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall?.id ? { ...w, ...patch } : w)) }), key)
   const selOpening = selection?.type === 'opening' ? p.openings.find((o) => o.id === selection.id) : undefined
   const selStair = selection?.type === 'stair' ? p.stairs?.find((s) => s.id === selection.id) : undefined
   const selMeasure = selection?.type === 'measure' ? p.measures?.find((m) => m.id === selection.id) : undefined
@@ -152,15 +153,17 @@ export function PlanPanel() {
             <Field label="Thickness (cm)"><input type="number" className={inputCls} value={Math.round(selWall.thickness * 100)} onChange={(e) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall.id ? { ...w, thickness: Math.max(0.03, +e.target.value / 100) } : w)) }), 'wall-th')} /></Field>
             <Field label="Height (cm)"><input type="number" className={inputCls} value={Math.round(selWall.height * 100)} onChange={(e) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall.id ? { ...w, height: Math.max(0.3, +e.target.value / 100) } : w)) }), 'wall-h')} /></Field>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className={`grid gap-2 ${selWall.leftPicture || selWall.rightPicture ? '' : 'grid-cols-2'}`}>
             {WALL_SIDES.map((side) => (
-              <Field key={side} label={`Colour: ${sideNames![side]}`}>
-                <input type="color" className={colorCls} value={wallPaint(selWall, side, p.rooms)[0]?.color ?? WALL_COLOR} onChange={(e) => setWallColor({ [`${side}Color`]: e.target.value }, `wcol:${selWall.id}:${side}`)} data-testid={`wall-color-${side}`} />
+              <div key={side}><Field label={`Colour: ${sideNames![side]}`}>
+                <input type="color" className={colorCls} value={wallPaint(selWall, side, p.rooms)[0]?.color ?? WALL_COLOR} onChange={(e) => setWallColor({ [`${side}Color`]: e.target.value, [`${side}Picture`]: undefined }, `wcol:${selWall.id}:${side}`)} data-testid={`wall-color-${side}`} />
               </Field>
+              <PicturePick key={`${selWall.id}${side}`} testId={`wall-picture-${side}`} what="Your picture" width={0.53} picture={selWall[`${side}Picture`]}
+                onChange={(picture, color) => setWallColor({ [`${side}Picture`]: picture, ...(color ? { [`${side}Color`]: color } : !picture && { [`${side}Color`]: undefined }) }, color || !picture ? undefined : `wpic:${selWall.id}:${side}`)} /></div>
             ))}
           </div>
-          {(selWall.leftColor || selWall.rightColor) && <Button className="mb-2.5" onClick={() => setWallColor({ leftColor: undefined, rightColor: undefined })} data-testid="wall-color-reset">Use the room colours</Button>}
-          <p className="mb-2 text-xs text-[#8a847a]">To paint a whole room at once, click the room and pick its wall colour.</p>
+          {(selWall.leftColor || selWall.rightColor) && <Button className="mb-2.5" onClick={() => setWallColor({ leftColor: undefined, rightColor: undefined, leftPicture: undefined, rightPicture: undefined })} data-testid="wall-color-reset">Use the room's walls</Button>}
+          <p className="mb-2 text-xs text-[#8a847a]">To paint a whole room at once, click the room and pick its wall colour or picture.</p>
           <p className="text-xs text-[#8a847a]">Drag the round handles to move its ends. Press Delete to remove it.</p>
         </Section>
       )}

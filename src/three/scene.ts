@@ -5,10 +5,10 @@ import { foldingPanels, isHinged, lerp, openingSpan, wallDir, wallLength, wallPi
 import { houseWalls, type Flight, type Storey } from '../core/floors'
 import { doorColor, FRAME_COLOR } from '../core/paint'
 import { SLAB, STAIR_COLOR, stairOutline, stairRiser, stairSteps, subtractConvex } from '../core/stairs'
-import type { Opening, Project, Room, Stair, Vec2, Wall } from '../core/types'
+import type { FloorFinish, Opening, Project, Room, Stair, Vec2, Wall } from '../core/types'
 import { slidingPanes } from '../core/walk'
 import { mat, tint } from './furniture'
-import { floorTexture } from './textures'
+import { floorTexture, pictureTexture } from './textures'
 import { wallMeshes } from './walls'
 
 const RISER = '#ece7dd'
@@ -96,15 +96,19 @@ function flightGroup(f: Flight): THREE.Group {
   return g
 }
 
+const FLOOR_ROUGHNESS: Partial<Record<FloorFinish, number>> = { marble: 0.25, terrazzo: 0.35, 'large-tile': 0.4, checker: 0.35, carpet: 1, grass: 1, brick: 0.95, stone: 0.9 }
+
 function floorMesh(room: Room, holes: Vec2[][]): THREE.Mesh {
   const geo = cutHoles(new THREE.ShapeGeometry(planShape(room.polygon)), flipped(holes))
   geo.rotateX(-Math.PI / 2)
-  const tex = floorTexture(room.floor, room.floorColor)
-  const m = new THREE.MeshStandardMaterial({ color: tex ? '#ffffff' : room.floorColor, map: tex ?? undefined, roughness: room.floor === 'marble' ? 0.25 : room.floor === 'carpet' ? 1 : 0.7 })
+  const own = room.floorPicture && pictureTexture(room.floorPicture), tex = room.floorPicture ? own : floorTexture(room.floor, room.floorColor)
+  const m = new THREE.MeshStandardMaterial({ color: tex ? '#ffffff' : room.floorColor, map: tex ?? undefined, roughness: own ? 0.6 : FLOOR_ROUGHNESS[room.floor] ?? 0.7 })
   const mesh = new THREE.Mesh(geo, m)
   mesh.position.y = 0.002
   mesh.receiveShadow = true
   mesh.userData.roomId = room.id
+  // A photo is not a height map, so walk mode leaves it flat.
+  mesh.userData.flat = Boolean(own)
   return mesh
 }
 

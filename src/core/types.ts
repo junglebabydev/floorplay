@@ -4,6 +4,15 @@
 
 export type Vec2 = [number, number]
 
+/** A person's own picture of a floor, tile or wallpaper. It repeats over the whole surface. */
+export interface SurfacePicture {
+  dataUrl: string
+  /** Metres that one picture covers from left to right. */
+  width: number
+  /** Its height divided by its width. */
+  ratio: number
+}
+
 export interface Wall {
   id: string
   a: Vec2
@@ -13,6 +22,9 @@ export interface Wall {
   /** Colour picked for one side (left and right as you walk from a to b). Without one, the side takes the wall colour of the room it faces. */
   leftColor?: string
   rightColor?: string
+  /** The person's own picture on one side. The colour of that side is then its average. */
+  leftPicture?: SurfacePicture
+  rightPicture?: SurfacePicture
 }
 
 export type OpeningKind = 'door' | 'double-door' | 'sliding-door' | 'folding-door' | 'window' | 'opening'
@@ -47,7 +59,8 @@ export interface Stair {
 /** A tape measure left on the plan, from one point to another. */
 export interface Measure { id: string; a: Vec2; b: Vec2 }
 
-export type FloorFinish = 'marble' | 'parquet' | 'wood' | 'tile' | 'carpet' | 'concrete' | 'deck' | 'plain'
+export type FloorFinish = 'marble' | 'parquet' | 'wood' | 'herringbone' | 'chevron' | 'tile' | 'large-tile' | 'hex-tile' | 'checker' | 'mosaic' | 'terrazzo'
+  | 'carpet' | 'concrete' | 'deck' | 'brick' | 'stone' | 'grass' | 'plain'
 
 export interface Room {
   id: string
@@ -55,8 +68,12 @@ export interface Room {
   polygon: Vec2[]
   floor: FloorFinish
   floorColor: string
+  /** The person's own picture instead of the finish. `floorColor` is then its average, for the plan and where the picture is missing. */
+  floorPicture?: SurfacePicture
   /** Colour of the walls as seen from inside this room. */
   wallColor?: string
+  /** The person's own picture on those walls. `wallColor` is then its average. */
+  wallPicture?: SurfacePicture
   /** Area printed on the source plan, if any. Used to check the scale. */
   labelledArea?: number
 }

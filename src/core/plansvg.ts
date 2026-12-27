@@ -9,7 +9,8 @@ import type { Project, Vec2 } from './types'
 
 const FLOOR: Record<string, string> = {
   marble: '#f1ebe1', parquet: '#ead3b4', wood: '#ead3b4', tile: '#e6e6e2', carpet: '#e4dfe8',
-  concrete: '#e3e2de', deck: '#d9c6b0', plain: '#f2f0ea',
+  concrete: '#e3e2de', deck: '#d9c6b0', herringbone: '#ead3b4', chevron: '#ead3b4',
+  'large-tile': '#e6e6e2', 'hex-tile': '#e6e6e2', checker: '#e6e6e2', mosaic: '#dde8e8', terrazzo: '#ece9e2', brick: '#e6cdc2', stone: '#dedad2', grass: '#d5e2c4', plain: '#f2f0ea',
 }
 const ACCENT = '#2f5d50'
 const NO_LABEL = new Set(['dining-chair', 'nightstand', 'ottoman', 'high-chair', 'plant', 'floor-lamp'])
