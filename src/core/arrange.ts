@@ -34,7 +34,7 @@ function findRoom(rooms: Room[], name: string | undefined, kind: FurnitureKind):
     bed: /master|bed/, nightstand: /master|bed/, wardrobe: /master|bed/, crib: /nursery|kid|bed/, desk: /study|office|bed/, 'office-chair': /study|office|bed/,
     'dining-table': /dining/, 'dining-chair': /dining/, 'high-chair': /dining/, sideboard: /dining|living/,
     toilet: /bath|toilet|\bwc\b|powder/, basin: /bath|toilet|\bwc\b|powder/, shower: /bath|shower/, bathtub: /bath/,
-    'kitchen-counter': /kitchen/, 'kitchen-sink': /kitchen/, hob: /kitchen/, 'wall-cabinet': /kitchen/, 'kitchen-island': /kitchen/, fridge: /kitchen/, dishwasher: /kitchen/,
+    'kitchen-counter': /kitchen/, 'kitchen-sink': /kitchen/, hob: /kitchen/, 'wall-cabinet': /kitchen/, 'cooker-hood': /kitchen/, 'kitchen-island': /kitchen/, fridge: /kitchen/, dishwasher: /kitchen/,
     'washing-machine': /laundry|utility|yard|kitchen/, dryer: /laundry|utility|yard|kitchen/,
   }
   const re = guess[kind]

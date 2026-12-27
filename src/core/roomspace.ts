@@ -163,12 +163,17 @@ export class RoomSpace {
       for (const side of [1, -1]) {
         const inward = scale(wallNormal(w), side), along: Vec2 = [inward[1], -inward[0]]
         const start = add(dot(along, wallDir(w)) > 0 ? w.a : w.b, scale(inward, w.thickness / 2)), n = Math.round(L / CELL)
+        const clear = (s: number) => {
+          const q = add(add(start, scale(along, s)), scale(inward, 0.04))
+          return s >= 0 && s <= L + 1e-6 && pointInPolygon(q, poly) && !others.some((o) => pointInPolygon(q, o))
+        }
+        // Closes in on where the face really ends, so runs of kitchen counter meet in the corner.
+        const end = (free: number, taken: number) => { for (let k = 0; k < 7; k++) { const m = (free + taken) / 2; if (clear(m)) free = m; else taken = m } return free }
         let from = -1
         for (let i = 0; i <= n + 1; i++) {
-          const q = add(add(start, scale(along, i * CELL)), scale(inward, 0.04))
-          const free = i <= n && i * CELL <= L + 1e-6 && pointInPolygon(q, poly) && !others.some((o) => pointInPolygon(q, o))
-          if (free && from < 0) from = i * CELL
-          if (!free && from >= 0) { const s = dot(start, along); runs.push({ inward, along, off: dot(start, inward), s0: s + from, s1: s + (i - 1) * CELL }); from = -1 }
+          const free = i <= n && clear(i * CELL)
+          if (free && from < 0) from = end(i * CELL, (i - 1) * CELL)
+          if (!free && from >= 0) { const s = dot(start, along); runs.push({ inward, along, off: dot(start, inward), s0: s + from, s1: s + end((i - 1) * CELL, i * CELL) }); from = -1 }
         }
       }
     }

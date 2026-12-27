@@ -2,15 +2,16 @@
 // windows stay clear, and there is a path to every door and every piece. See roomspace.ts for the checks.
 import { rotFacing } from './arrange'
 import { FURNITURE_KINDS } from './catalog'
-import { isFixture } from './fixtures'
+import { isFixture, KITCHEN_KINDS } from './fixtures'
 import { add, dist, dot, labelPoint, pointInPolygon, polygonArea, rotate, scale, sub } from './geometry'
+import { suggestKitchens, type Kitchen } from './kitchen'
 import { RoomSpace, zone, type Home, type Piece, type WallFace } from './roomspace'
 import { uid, type FurnitureItem, type FurnitureKind, type Project, type Room, type Vec2 } from './types'
 
-export type RoomUse = 'living-dining' | 'living' | 'dining' | 'bedroom' | 'kids' | 'baby' | 'study'
+export type RoomUse = 'living-dining' | 'living' | 'dining' | 'bedroom' | 'kids' | 'baby' | 'study' | 'kitchen'
 
 export const ROOM_USES: Record<RoomUse, string> = {
-  'living-dining': 'Living and dining room', living: 'Living room', dining: 'Dining room', bedroom: 'Bedroom', kids: "Child's bedroom", baby: "Baby's room", study: 'Study',
+  'living-dining': 'Living and dining room', living: 'Living room', dining: 'Dining room', bedroom: 'Bedroom', kids: "Child's bedroom", baby: "Baby's room", study: 'Study', kitchen: 'Kitchen',
 }
 
 export interface Layout {
@@ -22,15 +23,16 @@ export interface Layout {
   notes: string[]
 }
 
-/** What a room is for, going by its name. Null for rooms that are not furnished here, such as kitchens, bathrooms and balconies. */
+/** What a room is for, going by its name. Null for rooms that are not furnished here, such as bathrooms and balconies. */
 export function guessUse(room: Room, rooms: Room[] = [room]): RoomUse | null {
   const n = room.name.toLowerCase()
   if (/living|lounge|family|sitting/.test(n)) {
     const dines = /dining|dinner/.test(n) || (polygonArea(room.polygon) >= 20 && !rooms.some((r) => r !== room && /dining/i.test(r.name)))
     return dines ? 'living-dining' : 'living'
   }
+  if (/kitchen/.test(n)) return 'kitchen'
   if (/dining/.test(n)) return 'dining'
-  if (/bath|\bw\.?c\b|toilet|powder|shower|en-?suite|washroom|restroom|kitchen|pantry|store|storage|shelter|utility|laundry|yard|balcon|terrace|patio|deck|corridor|hall|foyer|entry|entrance|lobby|landing|garage|closet|walk-?in|wardrobe|dressing|ledge|lift|stair/.test(n)) return null
+  if (/bath|\bw\.?c\b|toilet|powder|shower|en-?suite|washroom|restroom|pantry|store|storage|shelter|utility|laundry|yard|balcon|terrace|patio|deck|corridor|hall|foyer|entry|entrance|lobby|landing|garage|closet|walk-?in|wardrobe|dressing|ledge|lift|stair/.test(n)) return null
   if (/nursery|baby/.test(n)) return 'baby'
   if (/kid|child|\bson\b|daughter/.test(n)) return 'kids'
   if (/study|office|den\b|work/.test(n)) return 'study'
@@ -40,10 +42,11 @@ export function guessUse(room: Room, rooms: Room[] = [room]): RoomUse | null {
 
 export interface RoomToFurnish { room: Room; use: RoomUse | null }
 
-/** Rooms with no furniture yet, and the ones left alone because they have some. Built-in kitchen and bathroom pieces and rugs do not count. */
+/** Rooms with no furniture yet, and the ones left alone because they have some. Rugs do not count, nor do built-in pieces, except kitchen ones in a kitchen. */
 export function roomsToFurnish(p: Pick<Project, 'rooms' | 'furniture'>): { empty: RoomToFurnish[]; furnished: Room[] } {
   const rooms = p.rooms.filter((r) => r.polygon.length >= 3)
-  const has = (r: Room) => p.furniture.some((f) => f.kind !== 'rug' && !isFixture(f.kind) && pointInPolygon([f.x, f.y], r.polygon))
+  const built = (r: Room, f: FurnitureItem) => isFixture(f.kind) && !(guessUse(r, rooms) === 'kitchen' && (KITCHEN_KINDS as readonly FurnitureKind[]).includes(f.kind))
+  const has = (r: Room) => p.furniture.some((f) => f.kind !== 'rug' && !built(r, f) && pointInPolygon([f.x, f.y], r.polygon))
   return { empty: rooms.filter((r) => !has(r)).map((room) => ({ room, use: guessUse(room, rooms) })), furnished: rooms.filter(has) }
 }
 
@@ -246,7 +249,7 @@ const want = (tiers: Tier[], worth = 1): Step => ({ tiers, must: 'want', worth }
 const extra = (tiers: Tier[], worth = 0.3): Step => ({ tiers, worth })
 const lounge = [extra(coffeeTable, 0.5), extra(rug, 0.2)]
 
-const RECIPES: Record<RoomUse, Recipe[]> = {
+const RECIPES: Record<Exclude<RoomUse, 'kitchen'>, Recipe[]> = {
   'living-dining': [
     { title: 'Table for the family', steps: [need(LIVING), ...lounge, want([SIX, FOUR, wallDining]), extra(armchairs([[1], [-1]])), extra(sideboard), extra(plant, 0.1)] },
     { title: 'Room for guests', steps: [need(BIG_LIVING), ...lounge, need(armchairs([[1, -1], [1], [-1]])), need([EIGHT, SIX, FOUR]), extra(sideTable, 0.1), extra(plant, 0.1)] },
@@ -336,9 +339,29 @@ function toLayout(space: RoomSpace, use: RoomUse, title: string, r: Result): Lay
 
 const contents = (l: Layout) => l.items.map((i) => `${i.kind}${i.w}`).sort().join()
 
-/** Up to three different layouts for a room, best first. None when nothing fits with room to walk. */
-export function suggestLayouts(home: Home, room: Room, use: RoomUse): Layout[] {
+function kitchenLayouts(space: RoomSpace, pipe?: Vec2): Layout[] {
+  const toKitchen = (k: Kitchen, title: string = k.shape): Layout => {
+    // A kitchen that people also eat in gets a table when there is still space.
+    const eats = /dining|eat/i.test(space.room.name) || space.area >= 14
+    const table = eats ? [FOUR, wallDining].flatMap((t) => pick({ space, placed: k.pieces }, t, 1))[0] : undefined
+    const pieces = [...k.pieces, ...(table?.pieces ?? [])]
+    return { title, items: pieces.map((p) => p.item), walkway: space.walkway(pieces), notes: [] }
+  }
+  const kitchens = suggestKitchens(space, pipe).slice(0, 3), out = kitchens.map((k) => toKitchen(k))
+  if (out.length && out.length < 3 && !pipe) {
+    const other = suggestKitchens(space, undefined, [kitchens[0].sink.x, kitchens[0].sink.y])[0]
+    if (other) out.push(toKitchen(other, `${other.shape}, sink elsewhere`))
+  }
+  return out
+}
+
+/**
+ * Up to three different layouts for a room, best first. None when nothing fits with room to walk.
+ * `pipe` is where the water comes out of the wall in a kitchen; the sink stays within reach of it.
+ */
+export function suggestLayouts(home: Home, room: Room, use: RoomUse, pipe?: Vec2): Layout[] {
   const space = new RoomSpace(home, room)
+  if (use === 'kitchen') return kitchenLayouts(space, pipe)
   const kitchenRoom = room.name.match(/kitchen/i) ? undefined : home.rooms.find((r) => r !== room && r.polygon.length >= 3 && /kitchen/i.test(r.name))
   const kitchen = kitchenRoom && labelPoint(kitchenRoom.polygon)
   const out: Layout[] = [], found: { recipe: Recipe; result: Result }[] = []
@@ -361,9 +384,18 @@ export function suggestLayouts(home: Home, room: Room, use: RoomUse): Layout[] {
 
 /** What is in a layout, in words: "Double bed, 2 nightstands and wardrobe". */
 export function layoutText(items: FurnitureItem[]): string {
+  if (items.some((i) => i.kind === 'kitchen-counter')) return kitchenText(items)
   const counts = new Map<string, number>()
   for (const i of [...items].sort((a, b) => b.w * b.d - a.w * a.d)) if (i.kind !== 'rug') counts.set(i.name, (counts.get(i.name) ?? 0) + 1)
   if (items.some((i) => i.kind === 'rug')) counts.set('Rug', 1)
   const parts = [...counts].map(([name, n], i) => { const t = i && name !== 'TV' && name !== 'TV console' ? name.toLowerCase() : name; return n > 1 ? `${n} ${name.toLowerCase()}s` : t })
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? ''
+}
+
+/** A kitchen in words. Its counters are one worktop to people, however many parts it is made of. */
+function kitchenText(items: FurnitureItem[]): string {
+  const has = (k: FurnitureKind) => items.some((i) => i.kind === k)
+  const top = items.filter((i) => i.kind === 'kitchen-counter').reduce((n, i) => n + i.w, 0), seats = items.filter((i) => i.kind === 'dining-chair').length
+  const parts = [`${top.toFixed(1)} m of worktop`, 'sink', 'hob and oven', 'fridge', ...(has('dishwasher') ? ['dishwasher'] : []), ...(has('wall-cabinet') ? ['wall cabinets'] : []), ...(has('cooker-hood') ? ['cooker hood'] : []), ...(has('kitchen-island') ? ['island'] : []), ...(seats ? [`table for ${seats}`] : [])]
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
 }

@@ -63,7 +63,7 @@ export type FurnitureKind =
   | 'sideboard' | 'dining-table' | 'dining-chair' | 'high-chair' | 'bed' | 'nightstand'
   | 'wardrobe' | 'dresser' | 'desk' | 'office-chair' | 'bookcase' | 'crib' | 'rug'
   | 'floor-lamp' | 'plant' | 'cabinet' | 'toilet' | 'basin' | 'shower' | 'bathtub'
-  | 'kitchen-counter' | 'kitchen-sink' | 'hob' | 'wall-cabinet' | 'kitchen-island' | 'fridge' | 'dishwasher'
+  | 'kitchen-counter' | 'kitchen-sink' | 'hob' | 'wall-cabinet' | 'cooker-hood' | 'kitchen-island' | 'fridge' | 'dishwasher'
   | 'washing-machine' | 'dryer' | 'other'
 
 /** A real 3D model of a piece, in place of the simple shape. The model itself is kept apart, under its id. */

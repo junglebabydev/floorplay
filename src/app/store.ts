@@ -4,6 +4,7 @@ import { defaultAISettings, type AISettings } from '../ai/providers'
 import { emptyProject, type Project } from '../core/types'
 import { onFloor, openFloor, openFloorId } from '../core/floors'
 import { touch } from '../core/ops'
+import { settleTVs } from '../core/stack'
 import { loadLicense, saveLicense, type License, type ProFeature } from './pro'
 
 export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'room' | 'scale' | 'move'
@@ -40,7 +41,7 @@ interface State {
   /** Adding home photos and furniture to the open home. */
   addOpen: boolean
   /** Choosing suggested furniture for the empty rooms of the open home. */
-  suggestOpen: boolean
+  suggestOpen: boolean | 'kitchen'
   license: License | null
   /** Open Pro dialog, with the feature that sent the person there (if any). */
   proOpen: { feature?: ProFeature } | null
@@ -136,13 +137,13 @@ export const useStore = create<State>((setState, getState) => ({
   lastEditKey: null,
   lastEditAt: 0,
 
-  setProject: (p) => setState({ project: p, toast: getState().toast?.undo ? null : getState().toast, selection: null, past: [], future: [], tool: 'select', addOpen: false, suggestOpen: false, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
+  setProject: (p) => setState({ project: p && settleTVs(p, p), toast: getState().toast?.undo ? null : getState().toast, selection: null, past: [], future: [], tool: 'select', addOpen: false, suggestOpen: false, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
   update: (fn, key) => {
     const s = getState()
     if (!s.project) return
     const now = Date.now()
     const merge = key != null && key === s.lastEditKey && now - s.lastEditAt < 1000
-    const next = touch(fn(s.project))
+    const next = touch(settleTVs(s.project, fn(s.project)))
     setState({
       project: next,
       past: merge ? s.past : [...s.past.slice(-60), s.project],
@@ -168,7 +169,8 @@ export const useStore = create<State>((setState, getState) => ({
     if (!s.project || !s.future.length) return
     setState({ project: s.future[0], future: s.future.slice(1), past: [...s.past, s.project], selection: null, lastEditKey: null, toast: s.toast?.undo ? null : s.toast })
   },
-  select: (selection) => setState({ selection }),
+  // A picked piece shows its settings, wherever it was picked.
+  select: (selection) => setState(selection?.type === 'furniture' ? { selection, panel: 'furniture' } : { selection }),
   setTool: (tool) => setState({ tool, selection: tool === 'select' ? getState().selection : null }),
   setView: (view) => setState({ view }),
   setPanel: (panel) => setState({ panel }),

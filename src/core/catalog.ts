@@ -36,6 +36,7 @@ export const FURNITURE_KINDS: Record<FurnitureKind, KindInfo> = {
   'kitchen-sink': { label: 'Kitchen sink', w: 0.8, d: 0.6, h: 0.9, color: '#f2f1ec', accent: '#5b5a57' },
   'hob': { label: 'Hob and oven', w: 0.6, d: 0.6, h: 0.9, color: '#f2f1ec', accent: '#5b5a57' },
   'wall-cabinet': { label: 'Wall cabinet', w: 0.8, d: 0.35, h: 0.7, color: '#f2f1ec', accent: '#9ea2a6', elevation: 1.45 },
+  'cooker-hood': { label: 'Cooker hood', w: 0.6, d: 0.45, h: 0.65, color: '#c9ccce', accent: '#17181b', elevation: 1.5 },
   'kitchen-island': { label: 'Kitchen island', w: 1.8, d: 0.9, h: 0.9, color: '#f2f1ec', accent: '#5b5a57' },
   'fridge': { label: 'Fridge', w: 0.7, d: 0.7, h: 1.8, color: '#c9ccce', accent: '#6f7376' },
   'dishwasher': { label: 'Dishwasher', w: 0.6, d: 0.6, h: 0.9, color: '#c9ccce', accent: '#5b5a57' },
