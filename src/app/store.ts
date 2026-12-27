@@ -38,6 +38,8 @@ interface State {
   showOtherFloor: boolean
   /** Every size written on the plan. */
   showSizes: boolean
+  /** The real sun in 3D, for a day (2026-06-21) and a time in minutes after midnight. Null is the plain light. */
+  sun: { day: string; minutes: number } | null
   /** Notes and markers on the plan. */
   showMarks: boolean
   /** What the marker tool puts down. */
@@ -131,6 +133,7 @@ export const useStore = create<State>((setState, getState) => ({
   allFloors: false,
   showOtherFloor: true,
   showSizes: false,
+  sun: null,
   showMarks: true,
   markKind: 'note',
   planMoved: 0,

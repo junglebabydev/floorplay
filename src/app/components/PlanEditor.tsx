@@ -15,7 +15,7 @@ import { insideLength, planSizes, sizeText, snapTape, textTurn } from '../../cor
 import { drawnAsSymbol, fixtureSymbol, isFixture, isHung } from '../../core/fixtures'
 import { DEFAULT_WALL_THICKNESS, uid, type FurnitureItem, type Opening, type Project, type Stair, type Vec2, type Wall } from '../../core/types'
 import { onTouch } from '../device'
-import { copyPicked, deleteSelected, duplicatePicked, groupPicked, nudgePicked, paste, pickAll, pickedIds, pickPiece, turnPicked, ungroupPicked } from '../arrange'
+import { editKeys, pickedIds, pickPiece } from '../arrange'
 import { useStore } from '../store'
 import { PiecesActions } from './PiecesActions'
 import { WallLength } from './WallLength'
@@ -509,7 +509,6 @@ export function PlanEditor() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input,textarea,select')) return
       const st = useStore.getState()
-      if ((e.key === 'z' || e.key === 'Z') && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.shiftKey ? st.redo() : st.undo(); return }
       if (e.key === 'Escape') { if (tape) { setTape(null); return } setSeveral(false); setTyped(''); setDraft([]); setScaleLine(null); setScaleInput(''); if (st.tool !== 'select') setTool('select'); else select(null); return }
       if (st.tool === 'wall' && draft.length && /^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setTyped((t) => t + e.key); return }
       if (e.key === 'Enter') { if (st.tool === 'wall' && typed) drawTyped(); else finishDraft(); return }
@@ -519,29 +518,7 @@ export function PlanEditor() {
         st.update((p) => shiftFloor(p, { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }[e.key] as Vec2), 'floor-nudge')
         return
       }
-      const arrange = (done: void | boolean) => { if (done !== false) e.preventDefault() }
-      if (e.metaKey || e.ctrlKey) {
-        const key = e.key.toLowerCase()
-        if (key === 'c' && !getSelection()?.toString()) arrange(copyPicked())
-        else if (key === 'v') arrange(paste([(size.w / 2 - cam.ox) / cam.s, (size.h / 2 - cam.oy) / cam.s]))
-        else if (key === 'd') arrange(duplicatePicked())
-        else if (key === 'a') arrange(pickAll())
-        else if (key === 'g') arrange(e.shiftKey ? ungroupPicked() : groupPicked())
-        return
-      }
-      const sel = st.selection
-      if (!sel || !st.project) return
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault()
-        deleteSelected()
-      }
-      if (sel.type !== 'furniture' && sel.type !== 'pieces') return
-      if (e.key === 'r' || e.key === 'R') turnPicked(e.shiftKey ? 15 : 90)
-      if (e.key.startsWith('Arrow')) {
-        e.preventDefault()
-        const k = e.shiftKey ? 0.1 : 0.01
-        nudgePicked({ ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }[e.key] as Vec2)
-      }
+      editKeys(e, [(size.w / 2 - cam.ox) / cam.s, (size.h / 2 - cam.oy) / cam.s])
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

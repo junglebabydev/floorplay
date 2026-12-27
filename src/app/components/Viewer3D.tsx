@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/OrbitControls.js'
-import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Clapperboard, Footprints, Layers, X } from 'lucide-react'
+import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Sun, Clapperboard, Footprints, Layers, X } from 'lucide-react'
 import { storeyHeight, storeysOf, wholePlan, withAllStairs, type Storey } from '../../core/floors'
 import { labelPoint, polygonArea, roomAreaText } from '../../core/geometry'
+import { moveItems, snapMove } from '../../core/move'
 import { joinsOf } from '../../core/runs'
 import type { Project, Stair, Vec2 } from '../../core/types'
 import { buildStillHome, disposeObject, groundGeometry } from '../../three/scene'
 import { buildFurniture, placeFurniture } from '../../three/furniture'
 import { modelLoaded } from '../../three/modelstore'
 import { useStore } from '../store'
-import { pickedIds, pickPiece } from '../arrange'
+import { editKeys, pickedIds, pickPiece } from '../arrange'
 import { Mark } from './Mark'
+import { Lights, SunPanel, today } from './Sun'
 
 export const sceneRegistry: {
   home?: THREE.Object3D
@@ -113,11 +115,55 @@ export function Ground({ color = '#e6e3dc', stairs, holes, y = 0 }: { color?: st
   )
 }
 
-export function Furniture() {
+/** A picked piece in 3D follows the mouse or finger over its floor, and meets walls and other pieces as on the plan. Picking comes first, so turning the view never moves furniture. */
+function useDrag3D(on: boolean) {
+  const { gl, camera, controls } = useThree() as unknown as { gl: THREE.WebGLRenderer; camera: THREE.Camera; controls: OrbitControlsImpl | null }
+  const moved = useRef(false), stop = useRef<(() => void) | null>(null)
+  useEffect(() => () => stop.current?.(), [])
+  const start = (e: ThreeEvent<PointerEvent>, id: string) => {
+    moved.current = false
+    const { project: was, selection, tool } = useStore.getState()
+    const ids = pickedIds(selection)
+    if (!on || !was || e.nativeEvent.button !== 0 || !ids.includes(id) || tool !== 'select') return
+    e.stopPropagation()
+    stop.current?.()
+    // The piece held comes first: the others keep their place next to it.
+    const items = was.furniture.filter((f) => ids.includes(f.id)).sort((a, b) => Number(b.id === id) - Number(a.id === id))
+    const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), -e.point.y), from = e.point.clone(), ray = new THREE.Raycaster(), at = new THREE.Vector3()
+    const key = `move3d:${id}:${Date.now()}`, finger = e.nativeEvent.pointerId, x0 = e.nativeEvent.clientX, y0 = e.nativeEvent.clientY
+    if (controls) controls.enabled = false
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== finger || (!moved.current && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5)) return
+      const r = gl.domElement.getBoundingClientRect()
+      ray.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, 1 - ((ev.clientY - r.top) / r.height) * 2), camera)
+      // Near the horizon a small step of the hand would be a huge one on the floor.
+      if (!ray.ray.intersectPlane(floor, at) || at.distanceTo(from) > 60) return
+      moved.current = true
+      const by: Vec2 = [Math.round((at.x - from.x) * 100) / 100, Math.round((at.z - from.z) * 100) / 100]
+      const to = ev.shiftKey ? by : snapMove(was, items, by, 0.1).by
+      useStore.getState().update((p) => moveItems(p, items, to), key)
+    }
+    const end = (ev?: Event) => {
+      if (ev && (ev as PointerEvent).pointerId !== finger) return
+      removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end)
+      if (controls) controls.enabled = true
+      stop.current = null
+    }
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end)
+    stop.current = end
+  }
+  return { start, moved }
+}
+
+const pieceAt = (o: THREE.Object3D | null): string | undefined => { while (o && !o.userData.itemId) o = o.parent; return o?.userData.itemId }
+
+export function Furniture({ movable = false }: { movable?: boolean }) {
   const items = useStore((s) => s.project!.furniture)
   const show = useStore((s) => s.showFurniture)
   const modelsReady = useStore((s) => s.modelsReady)
   const selection = useStore((s) => s.selection)
+  const drag = useDrag3D(movable)
+  const gl = useThree((s) => s.gl)
   // Rebuild a piece only when its shape changes; moving it just updates the transform.
   const cache = useRef(new Map<string, { key: string; obj: THREE.Group }>())
   const group = useMemo(() => new THREE.Group(), [])
@@ -143,12 +189,18 @@ export function Furniture() {
   const ids = pickedIds(selection), sel = items.filter((i) => ids.includes(i.id))
   return (
     <>
-      <primitive object={group} onClick={(e: { stopPropagation: () => void; object: THREE.Object3D; nativeEvent: MouseEvent }) => {
-        e.stopPropagation()
-        let o: THREE.Object3D | null = e.object
-        while (o && !o.userData.itemId) o = o.parent
-        if (o) pickPiece(o.userData.itemId, e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey)
-      }} />
+      <primitive object={group}
+        onPointerDown={(e: ThreeEvent<PointerEvent>) => { const id = pieceAt(e.object); if (id) drag.start(e, id) }}
+        onPointerMove={(e: ThreeEvent<PointerEvent>) => { if (movable) gl.domElement.style.cursor = ids.includes(pieceAt(e.object) ?? '') ? 'move' : 'pointer' }}
+        onPointerOut={() => { gl.domElement.style.cursor = '' }}
+        onClick={(e: ThreeEvent<MouseEvent>) => {
+          e.stopPropagation()
+          // The end of a drag, or of turning the view, is not a click.
+          if (e.delta > 6) { drag.moved.current = false; return }
+          if (drag.moved.current) { drag.moved.current = false; return }
+          const id = pieceAt(e.object)
+          if (id) pickPiece(id, e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey)
+        }} />
       {show && sel.map((f) => (
         <mesh key={f.id} position={[f.x, (f.elevation ?? 0) + 0.004, f.y]} rotation={[-Math.PI / 2, 0, (-f.rotation * Math.PI) / 180]}>
           <planeGeometry args={[f.w + 0.12, f.d + 0.12]} />
@@ -247,38 +299,50 @@ function CameraRig({ mode }: { mode: 'orbit' | 'top' }) {
 
 /** The web app passes the Walk, Render and Video actions; the in-chat view leaves them out (and their code). */
 export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: () => void; onRender?: () => void; onVideo?: () => void; onStopVideo?: () => void }) {
-  const { showFurniture, cutWalls, showLabels, toggle, select, recording } = useStore()
+  const { showFurniture, cutWalls, showLabels, toggle, select, recording, sun } = useStore()
   const hasRooms = useStore((s) => [s.project!, ...(s.project!.otherFloors ?? [])].some((f) => f.rooms.length > 0))
   const floors = useStore((s) => Boolean(s.project!.otherFloors?.length))
   const allFloors = useStore((s) => s.allFloors) && floors
   const [mode, setMode] = useState<'orbit' | 'top'>('orbit')
   const labelEls = useRef(new Map<string, HTMLDivElement>())
+  // The plan listens to these keys itself. Without it on screen they still have to work.
+  const alone = useStore((s) => s.view === '3d')
+  useEffect(() => {
+    if (!alone) return
+    const onKey = (e: KeyboardEvent) => {
+      const st = useStore.getState()
+      if (!st.project || (e.target as HTMLElement).closest('input, textarea, select, [role="dialog"]') || st.viewOpen || st.walkOpen || st.renderOpen || st.settingsOpen || st.addOpen || st.suggestOpen) return
+      if (e.key === 'Escape') select(null)
+      else editKeys(e, centre(st.project)[0].toArray().filter((_, i) => i !== 1) as Vec2)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [alone, select])
   return (
     <div className="relative h-full w-full bg-gradient-to-b from-[#eef0ef] to-[#e4e1da]" data-testid="viewer-3d">
       <Canvas shadows frameloop="demand" camera={{ fov: 45, near: 0.05, far: 400, position: [-8, 12, 14] }} gl={{ preserveDrawingBuffer: true, antialias: true }} onPointerMissed={() => select(null)}>
-        <hemisphereLight args={['#ffffff', '#b9a58f', 1.1]} />
-        <directionalLight position={[-10, 18, 9]} intensity={2} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.02}>
-          <orthographicCamera attach="shadow-camera" args={[-20, 20, 20, -20, 0.5, 80]} />
-        </directionalLight>
+        <Lights />
         <HomeGround />
         <Home />
         <OtherFloors />
-        <Furniture />
+        <Furniture movable />
         <LabelProjector els={labelEls} />
         <Clipping />
-        <StillShadows also={`${cutWalls} ${showLabels} ${mode}`} />
+        <StillShadows also={`${cutWalls} ${showLabels} ${mode} ${sun?.day} ${sun?.minutes}`} />
         <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI * 0.495} />
         <CameraRig mode={mode} />
         <Registrar />
       </Canvas>
+      <SunPanel />
       {!allFloors && <LabelOverlay els={labelEls} />}
       <Mark className="absolute bottom-3 right-3" />
-      <div className="absolute right-3 top-3 z-10 flex flex-wrap justify-end gap-1.5">
+      <div className={`absolute right-3 top-3 z-10 flex-wrap justify-end gap-1.5 ${sun ? 'hidden md:flex' : 'flex'}`}>
         {floors && <ToolbarButton active={allFloors} onClick={() => toggle('allFloors')} icon={<Layers size={15} />} label="All floors" testId="toggle-all-floors" />}
         <ToolbarButton active={showFurniture} onClick={() => toggle('showFurniture')} icon={showFurniture ? <Eye size={15} /> : <EyeOff size={15} />} label={showFurniture ? 'Hide furniture' : 'Show furniture'} testId="toggle-furniture" />
         <ToolbarButton active={cutWalls} onClick={() => toggle('cutWalls')} icon={<Scissors size={15} />} label="Cut walls" />
         <ToolbarButton active={showLabels} onClick={() => toggle('showLabels')} icon={<Tag size={15} />} label="Labels" />
         <ToolbarButton active={mode === 'top'} onClick={() => setMode(mode === 'top' ? 'orbit' : 'top')} icon={mode === 'top' ? <Rotate3d size={15} /> : <Square size={15} />} label={mode === 'top' ? '3D view' : 'Top view'} />
+        {hasRooms && <ToolbarButton active={Boolean(sun)} onClick={() => useStore.setState({ sun: sun ? null : { day: today(), minutes: 15 * 60 } })} icon={<Sun size={15} />} label="Sunlight" testId="toggle-sun" />}
         {onWalk && hasRooms && recording == null && <ToolbarButton active={false} onClick={onWalk} icon={<Footprints size={15} />} label="Walk inside" testId="open-walk" />}
         {onRender && <ToolbarButton active={false} onClick={() => { select(null); onRender() }} icon={<Sparkles size={15} />} label="Render" testId="open-render" />}
         {onVideo && <ToolbarButton active={false} onClick={onVideo} icon={<Clapperboard size={15} />} label="Video" testId="record-video" />}

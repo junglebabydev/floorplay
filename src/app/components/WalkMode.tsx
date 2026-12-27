@@ -18,6 +18,7 @@ import { skyTexture } from '../../three/textures'
 import { onTouch } from '../device'
 import { nearPhotoOn, useNearPhoto } from '../nearphoto'
 import { useStore } from '../store'
+import { useSun } from './Sun'
 import { Mark } from './Mark'
 import { NearPhotoCredit, NearPhotoLoader, NearPhotoPanel } from './NearPhotoPanel'
 import { Ground, Registrar, sceneRegistry } from './Viewer3D'
@@ -46,7 +47,9 @@ function Daylight({ phone, house, start }: { phone: boolean; house: Storey[]; st
   const last = house[house.length - 1], roof = last.elevation + storeyHeight(last.floor), bottom = house[0].elevation
   // Room for a house that is taller than it is wide.
   const span = house.length > 1 ? Math.max(wide, roof - bottom) + (roof - bottom) * 0.4 : wide
-  const sun = useMemo(() => sunDirection(house[start].floor), [house, start])
+  // The sun picked in the 3D view, while it is up. Otherwise it stands where it lights the rooms best.
+  const real = useSun(), plain = useMemo(() => sunDirection(house[start].floor), [house, start])
+  const shines = real && real.height > 1, sun = shines ? real.dir : plain
   const light = useRef<THREE.DirectionalLight>(null)
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl)
@@ -67,7 +70,7 @@ function Daylight({ phone, house, start }: { phone: boolean; house: Storey[]; st
   return (
     <>
       <hemisphereLight args={['#ffffff', '#e9e2d8', 1.75]} />
-      <directionalLight ref={light} color="#fff1dc" position={[cx + sun[0] * span * 1.6, sun[1] * span * 1.6, cy + sun[2] * span * 1.6]} intensity={2.3} castShadow shadow-mapSize={[size, size]} shadow-bias={-0.00004} shadow-normalBias={0.02}>
+      <directionalLight ref={light} color={shines ? real.color : '#fff1dc'} position={[cx + sun[0] * span * 1.6, sun[1] * span * 1.6, cy + sun[2] * span * 1.6]} intensity={shines ? 2.6 * real.strength : real ? 0 : 2.3} castShadow shadow-mapSize={[size, size]} shadow-bias={-0.00004} shadow-normalBias={0.02}>
         <orthographicCamera attach="shadow-camera" args={[-reach, reach, reach, -reach, 0.5, span * 3.4]} />
       </directionalLight>
     </>
