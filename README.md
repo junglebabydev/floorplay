@@ -32,14 +32,14 @@ You can also draw a plan entirely by hand with no AI at all.
 
 - **View mode.** A calm, full-screen way to show the finished home to anyone, including older or non-technical family. One panel of big buttons: 3D model or Floor plan, a button per main room (furnished rooms first), Furniture, Room names and Low walls switches that say On or Off, and + / − / Reset instead of gestures. The floor plan is a drawn plan with the furniture, or the original uploaded plan. Open it with the View button; it opens by itself after processing on phones, and `?view=1` links straight to it. **Share** makes a picture, PDF, video tour, 3D model or CAD file, then opens the phone's own share menu, or saves the file where there is none. **Link** copies an address that opens a copy of the home on any device. The home is inside the address itself, so nothing is uploaded; the plan picture, furniture photos and real furniture models are left out.
 - **Walk inside.** Stand in the home at eye level and walk through it. On a computer: W, A, S, D or the arrow keys, Shift to go faster, and drag or click to look around. On phones: a thumb circle to walk and a drag to look. In a small room the view steps back behind you, through the wall if it must, so a bathroom shows as a room and not as one wall. The **Walls** button has three switches: hide the outside walls and keep the inner ones, walk through walls (on at first; when off, walls, stairs and furniture stop you, but a door always lets you through and furniture never shuts you in), and the step back in small rooms. Doors open as you come near, and stairs take you to the next floor when the home has one. Rooms have ceilings, lights and soft daylight worked out on the device, so walking is free. The **Photo** button turns the view you are standing in into a lifelike picture with the same AI as the renders below: straight away on a computer, after a second tap on phones.
-- **Near-photo walking (sample home only for now).** The **Near-photo** button in walk mode shows the sample home with real light, detailed furniture and reflections, while you walk at normal speed. See "Near-photo walking" below.
+- **Near-photo walking (sample home only for now).** The **Near-photo** button in walk mode shows the home with real light, detailed furniture and reflections, while you walk at normal speed. The light is worked out once per home on a server and then kept in the browser. After a change to the home it says that the view is out of date. See "Near-photo walking" below to switch it on.
 - **Lifelike renders.** The Render button in the 3D view turns the current view into a photo-like image with an image model (Gemini or OpenRouter). It keeps the layout and camera, and uses your furniture photos so the render shows your real pieces. About 4 to 7 US cents per render on your key.
 - **Walkthrough video.** A fly-around of the home, then an eye-level look around each main room, recorded in the browser (MP4 where the browser supports it, otherwise WebM).
 - **Plan for movers (PDF).** The plan with every piece numbered, room names and areas, a scale bar, and a list of what goes where with sizes.
 - **CAD drawing (DXF).** Walls, doors with swings, windows, rooms and furniture on separate layers, in millimetres. Opens in AutoCAD, SketchUp, LibreCAD and most CAD tools.
 - **Image (PNG)** of the 3D view, and the **3D model (GLB)**.
 
-**Pro (coming soon)** removes the "Made with Floorimate" mark from images, renders, videos and PDFs. Until checkout is live, every feature is free with the mark. The payment provider is not chosen yet; `src/app/pro.ts` has the switch (`PRO.checkoutLive`) and a `setLicenseVerifier` hook for the licence check.
+**Pro (coming soon)** removes the "Made with Floorimate" mark from the screen and from images, renders, videos and PDFs. Until checkout is live, every feature is free with the mark. The payment provider is not chosen yet; `src/app/pro.ts` has the switch (`PRO.checkoutLive`) and a `setLicenseVerifier` hook for the licence check.
 
 ## Use it inside ChatGPT or Claude
 
@@ -95,11 +95,38 @@ With a Supabase project connected, the app gets a **Sign in** button (Google), s
 
 ### Near-photo walking
 
-`render/nearphoto.py` works out the light in a home once, with Blender, and swaps each piece of furniture for a detailed one of the same kind, size and color. The result is one file, and the browser only has to show it. So far only the sample home has one (`public/nearphoto/sample.bin`), and it needs no server.
+`render/nearphoto.py` works out the light in a home once, with Blender, and swaps each piece of furniture for a detailed one of the same kind, size and color. The result is one file, and the browser only has to show it.
 
-It is on for everyone through `VITE_NEAR_PHOTO=sample` in `.env.production`. Empty the value to turn it off, or put it in `.env.local` to try it on your computer. The button shows for the sample home until someone changes something in it.
+There are two steps, and the first needs no server:
 
-To make the file again after a change to the sample home or to `nearphoto.py` (about 40 minutes on 4 processor threads):
+- `VITE_NEAR_PHOTO=sample` in `.env.production` (set now) shows the button for the sample home only, until someone changes something in it. Its light comes with the app (`public/nearphoto/sample.bin`).
+- `VITE_NEAR_PHOTO=on` lets signed-in people have their own home made. This needs a light server. We use [Google Cloud Run](https://cloud.google.com/run), which only runs, and only costs money, while there is a home to work on.
+
+To set up the light server:
+
+1. In the [Google Cloud console](https://console.cloud.google.com), pick or make a project and link billing to it.
+2. Set a hard limit. In [Budgets & alerts](https://console.cloud.google.com/billing/budgets), create a budget, choose **Spend cap enforcement**, then this project, the service **Cloud Run**, and an amount for the month. Google then pauses Cloud Run in this project when the amount is reached. An ordinary budget only sends emails. Google counts use before the free monthly use is taken off, and [says the stop can come a little late](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps).
+3. Open [Cloud Shell](https://shell.cloud.google.com) and run these. The first time takes a while, because it fetches Blender and the furniture.
+   ```
+   git clone https://github.com/junglebabydev/floorplay && cd floorplay
+   bash render/setup.sh YOUR_PROJECT_ID
+   gcloud iam service-accounts keys create ~/light-key.json --iam-account light-starter@YOUR_PROJECT_ID.iam.gserviceaccount.com
+   cat ~/light-key.json
+   ```
+   The key can only start this one job. Still, keep it secret, and delete the file once it is in Supabase (`rm ~/light-key.json`).
+4. In Supabase, under Edge Functions, Secrets, add `LIGHT_JOB` (the script prints it) and `LIGHT_KEY` (everything the last command printed).
+5. `supabase db push --remote`, `pnpm build:server` and `supabase functions deploy ai delete-account --use-api`.
+6. Set its own limits in the SQL editor. Each home is booked at $0.45, the most one can cost, so the bill for the job stays under this budget:
+   ```sql
+   -- plan, counted 'ever' or by 'month', homes
+   insert into light_limits values ('free', 'ever', 1), ('pro', 'month', 20);
+   insert into light_budget (monthly_usd) values (10);
+   ```
+7. Put `VITE_NEAR_PHOTO=on` in `.env.local` to try it, then in `.env.production` to show it to everyone. This also adds the light server to the privacy page. To stop it at once, run `update light_budget set monthly_usd = 0;`.
+
+To move the job to another host, run the same container there (`render/Dockerfile`). It only needs two addresses, `HOME_URL` and `RESULT_URL`. Then write its `start` in place of `server/cloudrun.ts`.
+
+To make the sample home's file again after a change to that home or to `nearphoto.py` (about 40 minutes on 4 processor threads):
 
 ```
 pip install -r render/requirements.txt && npm install --global @gltf-transform/cli@4.5.1

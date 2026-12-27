@@ -10,6 +10,8 @@ export type HostedRequest =
   | { job: 'room'; image: ImageInput; room: string }
   | { job: 'model'; photo: ImageInput }
   | { job: 'model-check'; id: string }
+  | { job: 'light'; home: string }
+  | { job: 'light-check' | 'light-done'; id: string }
   | { job: 'render'; view: ImageInput; refs: { image: ImageInput; name: string }[]; floor?: string }
 
 export interface HostedConnection { url: string; headers: () => Promise<Record<string, string>> }
@@ -52,3 +54,11 @@ export async function checkModelJob(id: string): Promise<{ status: 'working' | '
   if (res.ok && res.headers.get('content-type')?.includes('gltf')) return { status: 'done', file: await res.arrayBuffer() }
   return resultOf(res)
 }
+
+// ---------- Near-photo homes ----------
+
+/** Sends a home (gzip in base64) to have its light worked out. Returns the job to ask about. */
+export const startLightJob = async (home: string) => (await callHosted<{ job: string }>({ job: 'light', home })).job
+export const checkLightJob = (id: string) => callHosted<{ status: 'working' | 'failed' | 'gone' } | { status: 'done'; url: string }>({ job: 'light-check', id })
+/** Tells our server that the file is saved here, so its copy can go. */
+export const clearLightJob = (id: string) => callHosted<true>({ job: 'light-done', id })

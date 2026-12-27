@@ -17,6 +17,7 @@ import { copyPicked, deletePicked, duplicatePicked, groupPicked, nudgePicked, pa
 import { useStore } from '../store'
 import { PiecesActions } from './PiecesActions'
 import { WallLength } from './WallLength'
+import { Mark } from './Mark'
 
 type Cam = { s: number; ox: number; oy: number }
 type Drag =
@@ -731,6 +732,7 @@ export function PlanEditor() {
           )}
         </g>
       </svg>
+      {project.walls.length > 0 && <Mark className="absolute right-3 top-3" />}
 
       {tool === 'scale' && scaleLine && scaleLen > 0 && (
         <div className="absolute left-1/2 top-4 z-10 flex w-max -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl border border-black/10 bg-white px-3 py-2 text-sm shadow-lg">
