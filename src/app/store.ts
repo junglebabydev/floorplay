@@ -40,6 +40,8 @@ interface State {
   viewOpen: boolean
   /** Walk mode: inside the home at eye level, starting in this room if given. */
   walkOpen: { room?: string } | null
+  /** Walk mode: whether you pass through walls and furniture instead of being stopped by them. */
+  throughWalls: boolean
   /** Walkthrough video being recorded: progress 0..1. */
   recording: number | null
   toast: { text: string; tone: 'info' | 'error' } | null
@@ -57,7 +59,7 @@ interface State {
   setTool: (t: Tool) => void
   setView: (v: ViewMode) => void
   setPanel: (p: Panel) => void
-  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage') => void
+  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls') => void
   setAI: (ai: AISettings) => void
   openSettings: (open: boolean) => void
   setLicense: (l: License | null) => void
@@ -105,6 +107,7 @@ export const useStore = create<State>((setState, getState) => ({
   renderOpen: false,
   viewOpen: false,
   walkOpen: null,
+  throughWalls: true,
   recording: null,
   toast: null,
   past: [],

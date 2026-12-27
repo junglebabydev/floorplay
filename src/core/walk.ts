@@ -1,6 +1,6 @@
 // Walk mode: where a person can stand and how they slide along things, seen from above.
-import { add, dist, footprint, lerp, openingSpan, pointInPolygon, polygonArea, polygonCentroid, projectOnSegment, scale, sub, wallFootprint, wallPieces } from './geometry'
-import { stairSteps } from './stairs'
+import { add, convexOverlap, dist, footprint, lerp, openingSpan, pointInPolygon, polygonArea, polygonCentroid, projectOnSegment, scale, sub, wallFootprint, wallNormal, wallPieces } from './geometry'
+import { stairSteps, subtractConvex } from './stairs'
 import type { Opening, Project, Room, Vec2, Wall } from './types'
 
 /** Eye height above the floor. */
@@ -20,11 +20,28 @@ export function slidingPanes(w: Wall, o: Opening): { panes: [number, number][]; 
   return { panes: Array.from({ length: n }, (_, i): [number, number] => [s0 + pw * i, s0 + pw * (i + 1)]), moving: Math.floor(n / 2), shift: -pw * 0.92 }
 }
 
-/** Things you cannot walk through, as convex shapes. Furniture is separate because walls must win a squeeze. */
-export interface Blocks { walls: Vec2[][]; furniture: Vec2[][]; /** Middles of the windows and glass doors, which make a good first view. */ glass: Vec2[] }
+/** Things that stop you when walls are solid, as convex shapes. Furniture is separate because walls must win a squeeze. */
+export interface Blocks {
+  walls: Vec2[][]
+  furniture: Vec2[][]
+  /** Furniture you can pass through, because otherwise it would shut you in or keep you from a door. */
+  loose: Vec2[][]
+  /** Middles of the windows and glass doors, which make a good first view. */
+  glass: Vec2[]
+}
+
+/** How far on each side of a door it is kept clear: of furniture, and of stray bits of wall. */
+const DOOR_ROOM = 0.8, DOOR_WALL = 0.3
+
+/** The strip of floor through a doorway, never narrower than a person. */
+function doorway(w: Wall, o: Opening, deep: number): Vec2[] {
+  const [s0, s1] = openingSpan(w, o), mid = (s0 + s1) / 2, half = Math.max((s1 - s0) / 2, BODY + 0.08)
+  return wallFootprint({ ...w, thickness: w.thickness + deep * 2 }, mid - half, mid + half)
+}
 
 export function walkBlocks(p: Home, withFurniture = true): Blocks {
-  const walls: Vec2[][] = [], glass: Vec2[] = []
+  let walls: Vec2[][] = []
+  const glass: Vec2[] = [], doors: { w: Wall; o: Opening }[] = []
   for (const w of p.walls) {
     if (dist(w.a, w.b) < 0.01) continue
     const own = p.openings.filter((o) => o.wallId === w.id)
@@ -32,16 +49,71 @@ export function walkBlocks(p: Home, withFurniture = true): Blocks {
     for (const o of own) {
       if (o.kind === 'window' || o.kind === 'sliding-door') { const [s0, s1] = openingSpan(w, o); glass.push(lerp(w.a, w.b, (s0 + s1) / 2 / dist(w.a, w.b))) }
       if (o.kind === 'window') walls.push(wallFootprint(w, ...openingSpan(w, o)))
-      if (o.kind !== 'sliding-door') continue
-      const { panes, moving } = slidingPanes(w, o)
-      panes.forEach((q, i) => { if (i !== moving) walls.push(wallFootprint(w, ...q)) })
+      else doors.push({ w, o })
     }
   }
   for (const s of p.stairs ?? []) walls.push(...stairSteps(s))
-  const furniture = withFurniture
+  // A door always lets you through, whatever a plan has drawn across it.
+  for (const { w, o } of doors) { const gap = doorway(w, o, DOOR_WALL); walls = walls.flatMap((q) => (convexOverlap(q, gap, 0) ? subtractConvex(q, gap) : [q])) }
+
+  let furniture: Vec2[][] = withFurniture
     ? p.furniture.filter((f) => f.kind !== 'rug' && f.kind !== 'shower' && !f.elevation && f.h > 0.1).map(footprint)
     : []
-  return { walls, furniture, glass }
+  const loose: Vec2[][] = []
+  const loosen = (which: (q: Vec2[]) => boolean) => { loose.push(...furniture.filter(which)); furniture = furniture.filter((q) => !which(q)) }
+  const clear = doors.map(({ w, o }) => doorway(w, o, DOOR_ROOM))
+  loosen((q) => clear.some((c) => convexOverlap(q, c, 0)))
+  for (const r of p.rooms) {
+    if (r.polygon.length < 3) continue
+    const inRoom = (q: Vec2[]) => pointInPolygon(polygonCentroid(q), r.polygon)
+    if (furniture.some(inRoom) && !allConnected(r, doors, walls, furniture)) loosen(inRoom)
+  }
+  return { walls, furniture, loose, glass }
+}
+
+/** Whether you can walk between all the doors of a room, and everywhere else you could be standing in it. */
+function allConnected(room: Room, doors: { w: Wall; o: Opening }[], walls: Vec2[][], furniture: Vec2[][]): boolean {
+  const { x0, x1, y0, y1 } = extent(room.polygon), step = 0.1
+  const near = (q: Vec2[]) => { const e = extent(q); return e.x1 > x0 - BODY && e.x0 < x1 + BODY && e.y1 > y0 - BODY && e.y0 < y1 + BODY }
+  const shapes = [...walls, ...furniture].filter(near)
+  const nx = Math.ceil((x1 - x0) / step), ny = Math.ceil((y1 - y0) / step)
+  const at = (i: number, j: number): Vec2 => [x0 + (i + 0.5) * step, y0 + (j + 0.5) * step]
+  // 0 is blocked or outside, 1 is free, 2 is reached.
+  const cells = new Uint8Array(nx * ny)
+  for (const [i, j] of cellsOf(nx, ny)) if (pointInPolygon(at(i, j), room.polygon)) cells[j * nx + i] = 1
+  for (const q of shapes) {
+    const e = extent(q), i0 = Math.max(0, Math.floor((e.x0 - BODY - x0) / step) - 1), i1 = Math.min(nx - 1, Math.ceil((e.x1 + BODY - x0) / step)), j0 = Math.max(0, Math.floor((e.y0 - BODY - y0) / step) - 1), j1 = Math.min(ny - 1, Math.ceil((e.y1 + BODY - y0) / step))
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (cells[j * nx + i] && overlap(at(i, j), q, BODY)) cells[j * nx + i] = 0
+  }
+  // The free floor nearest to each door, just inside the room.
+  const starts = doors.flatMap(({ w, o }) => {
+    const [s0, s1] = openingSpan(w, o), c = lerp(w.a, w.b, (s0 + s1) / 2 / dist(w.a, w.b)), n = wallNormal(w), off = w.thickness / 2 + BODY + 0.1
+    return [off, -off].map((k): Vec2 => add(c, scale(n, k))).filter((q) => pointInPolygon(q, room.polygon))
+  }).map((q) => {
+    let best = -1, d = 0.5
+    for (const [i, j] of cellsOf(nx, ny)) if (cells[j * nx + i]) { const e = dist(at(i, j), q); if (e < d) { d = e; best = j * nx + i } }
+    return best
+  })
+  if (!starts.length) return true
+  if (starts.includes(-1)) return false
+  const free = cells.reduce((s, c) => s + c, 0)
+  const todo = [starts[0]]
+  cells[starts[0]] = 2
+  let reached = 0
+  while (todo.length) {
+    const c = todo.pop()!, i = c % nx
+    reached++
+    for (const m of [i > 0 ? c - 1 : -1, i < nx - 1 ? c + 1 : -1, c - nx, c + nx]) if (cells[m] === 1) { cells[m] = 2; todo.push(m) }
+  }
+  // Crumbs of floor behind a sofa do not count, but a corner big enough to arrive in does.
+  return starts.every((c) => cells[c] === 2) && (free - reached) * step * step < 0.15
+}
+
+function* cellsOf(nx: number, ny: number): Generator<[number, number]> { for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) yield [i, j] }
+
+const extent = (poly: Vec2[]) => {
+  const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1])
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }
 }
 
 /** How far a body at p reaches into a shape, and the way out. */
@@ -81,16 +153,22 @@ export function walkStep(from: Vec2, move: Vec2, blocks: Blocks, r = BODY): Vec2
   return p
 }
 
+/** Moves freely through everything, but not so far from the home that you lose sight of it. */
+export function walkFree(from: Vec2, move: Vec2, home: { centre: Vec2; span: number }): Vec2 {
+  const far = home.span / 2 + 5
+  const keep = (v: number, c: number) => Math.min(c + far, Math.max(c - far, v))
+  return [keep(from[0] + move[0], home.centre[0]), keep(from[1] + move[1], home.centre[1])]
+}
+
 export interface Spot { at: Vec2; /** Radians on the plan: 0 looks along +x, a quarter turn along +y. */ facing: number }
 
 /** Where to stand when arriving in a room: clear of things, with a long view and a window in it if there is one. */
 export function roomSpot(room: Room, blocks: Blocks): Spot {
-  const xs = room.polygon.map((q) => q[0]), ys = room.polygon.map((q) => q[1])
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+  const { x0, x1, y0, y1 } = extent(room.polygon)
   const step = Math.max(0.15, Math.max(x1 - x0, y1 - y0) / 40)
   const spots: Vec2[] = []
   for (let x = x0 + step / 2; x < x1; x += step) for (let y = y0 + step / 2; y < y1; y += step) if (pointInPolygon([x, y], room.polygon)) spots.push([x, y])
-  const all = [...blocks.walls, ...blocks.furniture]
+  const all = [...blocks.walls, ...blocks.furniture, ...blocks.loose]
   const free = (r: number) => spots.filter((s) => !all.some((q) => overlap(s, q, r)))
   const open = [0.5, 0.35, BODY].map(free).find((s) => s.length) ?? []
   // How far you can see from a spot, before a wall.
