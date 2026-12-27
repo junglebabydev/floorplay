@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Box, Clapperboard, Eye, ChevronDown, Columns2, Crown, Download, FileText, FolderOpen, Home, Image as ImageIcon, KeyRound, LayoutTemplate, Map as MapIcon, Plus, Redo2, Ruler, Save, Sofa, Undo2 } from 'lucide-react'
+import { Box, Clapperboard, Eye, ChevronDown, Columns2, Crown, Download, FileText, FolderOpen, Home, Image as ImageIcon, KeyRound, LayoutTemplate, Map as MapIcon, Plus, Redo2, Ruler, Save, Sofa, Undo2, WandSparkles } from 'lucide-react'
 import { isConfigured, PROVIDERS } from '../ai/providers'
 import { emptyProject, uid } from '../core/types'
 import { readProjectFile, saveProjectFile } from './files'
@@ -15,6 +15,7 @@ import { Account } from './components/Account'
 import { startCloud } from './cloud'
 import { Button } from './components/ui'
 import { AddDetails } from './components/AddDetails'
+import { SuggestLayouts } from './components/SuggestLayouts'
 import { openSample, Start } from './components/Start'
 import { ProDialog } from './components/ProDialog'
 import { RenderDialog } from './components/RenderDialog'
@@ -52,6 +53,7 @@ function TopBar() {
             <MenuItem icon={<FolderOpen size={15} />} onClick={() => { fileRef.current?.click(); setMenu(false) }}>Open project file…</MenuItem>
             <MenuItem icon={<Save size={15} />} onClick={() => { saveProjectFile(p); setMenu(false) }}>Save project file</MenuItem>
             <MenuItem icon={<Sofa size={15} />} onClick={() => { setMenu(false); useStore.setState({ addOpen: true }) }} testId="menu-add">Add furniture and photos…</MenuItem>
+            <MenuItem icon={<WandSparkles size={15} />} onClick={() => { setMenu(false); useStore.setState({ suggestOpen: true }) }} testId="menu-suggest">Suggest a layout…</MenuItem>
             <div className="mt-1 border-t border-black/8 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a847a]">Export</div>
             <MenuItem icon={<ImageIcon size={15} />} onClick={() => { setMenu(false); runAction('image') }} testId="export-image">Image of the 3D view (.png)</MenuItem>
             <MenuItem icon={<FileText size={15} />} onClick={() => { setMenu(false); runAction('pdf') }} pro={!isPro(license)} testId="export-pdf">Plan for movers (.pdf)</MenuItem>
@@ -128,8 +130,9 @@ function NextStep() {
   return (
     <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#2f6f5e]/20 bg-[#eaf1ee] px-4 py-2.5 text-sm" data-testid="next-step">
       <Sofa size={17} className="flex-none text-[#2f6f5e]" />
-      <span className="min-w-[180px] flex-1"><b className="font-semibold">Next: add your furniture.</b> Take a photo of each piece and see if it fits.</span>
+      <span className="min-w-[180px] flex-1"><b className="font-semibold">Next: add your furniture.</b> Take a photo of each piece and see if it fits, or start from a layout that does.</span>
       <Button variant="primary" onClick={() => useStore.setState({ addOpen: true })} data-testid="next-add">Add furniture and photos</Button>
+      <Button onClick={() => useStore.setState({ suggestOpen: true })} data-testid="next-suggest"><WandSparkles size={15} /> Suggest a layout</Button>
       <Button variant="ghost" onClick={() => setHiddenFor(project.id)}>Not now</Button>
     </div>
   )
@@ -141,12 +144,13 @@ function Toast() {
   return (
     <div className={`fixed bottom-5 left-1/2 z-[60] max-w-[90vw] -translate-x-1/2 rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-xl ${toast.tone === 'error' ? 'bg-[#b42f2f]' : 'bg-[#1f1d1a]'}`} role="status" data-testid="toast">
       {toast.text}
+      {toast.undo && <button className="ml-3 font-semibold underline underline-offset-2" onClick={() => { useStore.getState().undo(); useStore.setState({ toast: null }) }} data-testid="toast-undo">Undo</button>}
     </div>
   )
 }
 
 export function App() {
-  const { project, view, settingsOpen, addOpen, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
+  const { project, view, settingsOpen, addOpen, suggestOpen, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
   useEffect(() => {
     loadRecent()
     startCloud().catch(() => useStore.getState().notify('Sign-in is not available right now.', 'error'))
@@ -180,6 +184,7 @@ export function App() {
         </>
       ) : <Start />}
       {addOpen && project && <AddDetails />}
+      {suggestOpen && project && <SuggestLayouts />}
       {settingsOpen && <SettingsDialog />}
       {renderOpen && project && <RenderDialog />}
       <ProDialog />
