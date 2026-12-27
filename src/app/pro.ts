@@ -1,4 +1,4 @@
-// Floorimate Pro: exports without the watermark, and the extras (renders, walkthrough video,
+// Floorimate Pro: no watermark on screen or in exports, and the extras (renders, walkthrough video,
 // PDF and CAD) once checkout is live. Until then everything works for everyone, watermarked.
 // The payment provider is not chosen yet: plug its licence check in with setLicenseVerifier.
 
@@ -12,7 +12,7 @@ export const PRO = {
 export type ProFeature = 'render' | 'video' | 'pdf' | 'dxf'
 
 export const PRO_FEATURES: { id: ProFeature | 'nomark'; title: string; body: string }[] = [
-  { id: 'nomark', title: 'No watermark', body: 'Clean images, PDFs, videos and renders.' },
+  { id: 'nomark', title: 'No watermark', body: 'Clean images, PDFs, videos and renders, on screen and saved.' },
   { id: 'render', title: 'Lifelike renders', body: 'Turn any 3D view into a photo-like image, with your real furniture.' },
   { id: 'video', title: 'Walkthrough video', body: 'A fly-around and room-by-room tour to share with family or movers.' },
   { id: 'pdf', title: 'PDF plan for movers', body: 'The plan with every piece numbered, and a list of what goes where.' },

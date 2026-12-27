@@ -39,7 +39,7 @@ You can also draw a plan entirely by hand with no AI at all.
 - **CAD drawing (DXF).** Walls, doors with swings, windows, rooms and furniture on separate layers, in millimetres. Opens in AutoCAD, SketchUp, LibreCAD and most CAD tools.
 - **Image (PNG)** of the 3D view, and the **3D model (GLB)**.
 
-**Pro (coming soon)** removes the "Made with Floorimate" mark from images, renders, videos and PDFs. Until checkout is live, every feature is free with the mark. The payment provider is not chosen yet; `src/app/pro.ts` has the switch (`PRO.checkoutLive`) and a `setLicenseVerifier` hook for the licence check.
+**Pro (coming soon)** removes the "Made with Floorimate" mark from the screen and from images, renders, videos and PDFs. Until checkout is live, every feature is free with the mark. The payment provider is not chosen yet; `src/app/pro.ts` has the switch (`PRO.checkoutLive`) and a `setLicenseVerifier` hook for the licence check.
 
 ## Use it inside ChatGPT or Claude
 
