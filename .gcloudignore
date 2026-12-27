@@ -1,0 +1,6 @@
+*
+!render/
+!render/**
+!public/
+!public/nearphoto/
+!public/nearphoto/outside.jpg

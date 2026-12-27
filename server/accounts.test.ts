@@ -26,7 +26,7 @@ beforeAll(async () => {
 }, 60_000)
 
 beforeEach(async () => {
-  await db.exec(`delete from public.usage; delete from public.model_jobs; delete from public.model_limits; delete from public.model_budget; delete from public.ai_limits; delete from public.ai_budget; delete from storage.objects; delete from auth.users; insert into auth.users values ('${A}'), ('${B}')`)
+  await db.exec(`delete from public.usage; delete from public.model_jobs; delete from public.model_limits; delete from public.model_budget; delete from public.light_jobs; delete from public.light_limits; delete from public.light_budget; delete from public.ai_limits; delete from public.ai_budget; delete from storage.objects; delete from auth.users; insert into auth.users values ('${A}'), ('${B}')`)
 })
 
 /** Runs SQL the way the web app would: as this person, or as nobody. */
@@ -150,5 +150,39 @@ describe('Furniture model limits', () => {
     await db.exec(`insert into public.model_limits values ('free', 'ever', 1); insert into public.model_budget (monthly_usd) values (9)`)
     await book()
     expect((await reserve()).id).toBeTypeOf('number')
+  })
+})
+
+describe('Near-photo limits', () => {
+  const book = async (who = A) => (await db.query<{ r: { id?: number; refused?: string } }>('select public.reserve_light($1, 0.15) as r', [who])).rows[0].r
+
+  it('is off until its own limits are set, then stops at the allowance and at the budget', async () => {
+    expect(await book()).toEqual({ refused: 'off' })
+    await db.exec(`insert into public.light_limits values ('free', 'month', 2); insert into public.light_budget (monthly_usd) values (0.4)`)
+    expect((await book()).id).toBeTypeOf('number')
+    expect((await book()).id).toBeTypeOf('number')
+    expect(await book()).toEqual({ refused: 'allowance' })
+    expect(await book(B)).toEqual({ refused: 'budget' })
+  })
+
+  it('never books more than the budget, however many people ask at once', async () => {
+    await db.exec(`insert into public.light_limits values ('free', 'ever', 100); insert into public.light_budget (monthly_usd) values (1)`)
+    const got = await Promise.all(Array.from({ length: 20 }, (_, i) => book(i % 2 ? A : B)))
+    expect(got.filter((r) => r.id)).toHaveLength(6) // 6 x $0.15 is under $1, and 7 is over
+    expect(got.filter((r) => r.refused === 'budget')).toHaveLength(14)
+    await db.exec('update public.light_budget set monthly_usd = 0')
+    expect(await book()).toEqual({ refused: 'budget' })
+  })
+
+  it('keeps the cost of failed homes but not the allowance, up to three a month', async () => {
+    await db.exec(`insert into public.light_limits values ('free', 'ever', 1); insert into public.light_budget (monthly_usd) values (10)`)
+    for (let i = 0; i < 3; i++) await db.query('update public.light_jobs set failed = true where id = $1', [(await book()).id])
+    expect(await book()).toEqual({ refused: 'allowance' })
+    expect((await db.query<{ s: string }>('select sum(cost_usd) as s from public.light_jobs')).rows[0].s).toBe('0.4500')
+  })
+
+  it('cannot be reached from the app', async () => {
+    await expect(as(A, `select public.reserve_light('${A}', 0)`)).rejects.toThrow(/permission denied/)
+    await expect(as(A, 'select * from public.light_jobs')).rejects.toThrow(/permission denied/)
   })
 })

@@ -6,11 +6,12 @@ import type { HostedRequest } from '../src/ai/hosted'
 import type { AISettings } from '../src/ai/providers'
 import { renderLifelike } from '../src/ai/render'
 import { identifyFurniture, readFinishes, readRoomFinish, tracePlan } from '../src/ai/tasks'
+import { checkLight, clearLight, readHome, startLight, type LightDeps } from './light'
 import { handleCheck, handleStart, type ModelDeps } from './model'
 import { bearer, fail, preflight, reply } from './reply'
 
 export type Refusal = 'off' | 'allowance' | 'budget'
-export interface AIDeps extends ModelDeps {
+export interface AIDeps extends ModelDeps, LightDeps {
   /** The id of the person this token belongs to, or null. */
   userOf: (token: string) => Promise<string | null>
   reserve: (user: string, job: 'home' | 'photo' | 'render', model: string, cost: number) => Promise<{ id: number } | { refused: Refusal; limit?: number }>
@@ -75,15 +76,20 @@ export async function handleAI(req: Request, deps: AIDeps): Promise<Response> {
   const user = token ? await deps.userOf(token) : null
   if (!user) return fail(401, 'Sign in again to carry on.', 'auth')
 
-  let job: Prepared | { photo: ImageInput } | { check: unknown }
+  let job: Prepared | { photo: ImageInput } | { check: unknown } | { home: Uint8Array<ArrayBuffer> } | { light: unknown } | { lit: unknown }
   try {
     if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY) throw new BadRequest()
     const raw = await req.text()
     if (raw.length > MAX_BODY) throw new BadRequest()
     const body = JSON.parse(raw)
-    job = body.job === 'model' ? { photo: image(body.photo) } : body.job === 'model-check' ? { check: body.id } : prepare(body)
+    const home = body.job === 'light' ? readHome(body.home) : null
+    if (body.job === 'light' && !home) throw new BadRequest()
+    job = home ? { home } : body.job === 'light-check' ? { light: body.id } : body.job === 'light-done' ? { lit: body.id } : body.job === 'model' ? { photo: image(body.photo) } : body.job === 'model-check' ? { check: body.id } : prepare(body)
   } catch { return fail(400, 'This request could not be read. Try a smaller picture.') }
 
+  if ('home' in job) return startLight(user, job.home, deps, req.signal)
+  if ('light' in job) return checkLight(user, job.light, deps)
+  if ('lit' in job) return clearLight(user, job.lit, deps)
   if ('photo' in job) return handleStart(user, job.photo, deps, req.signal)
   if ('check' in job) return handleCheck(user, job.check, deps, req.signal)
   if (!deps.ai) return fail(503, REFUSED.off)

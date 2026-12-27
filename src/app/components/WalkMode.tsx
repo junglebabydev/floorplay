@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { Camera, Footprints, SlidersHorizontal, Sparkles, X } from 'lucide-react'
+import { Camera, Footprints, SlidersHorizontal, X } from 'lucide-react'
 import { homeBounds } from '../../core/cameras'
 import { floorName, footing, openFloorId, storeyHeight, storeysOf, wholePlan, type Storey } from '../../core/floors'
 import { pointInPolygon } from '../../core/geometry'
@@ -16,9 +16,9 @@ import { buildInterior, type Interior as InteriorFloor } from '../../three/inter
 import type { NearPhoto } from '../../three/nearphoto'
 import { skyTexture } from '../../three/textures'
 import { onTouch } from '../device'
-import { hasNearPhoto } from '../nearphoto'
+import { nearPhotoOn, useNearPhoto } from '../nearphoto'
 import { useStore } from '../store'
-import { NearPhotoCredit, NearPhotoLoader } from './NearPhotoPanel'
+import { NearPhotoCredit, NearPhotoLoader, NearPhotoPanel } from './NearPhotoPanel'
 import { Ground, Registrar, sceneRegistry } from './Viewer3D'
 
 const WALK = 1.7, RUN = 3.2, TURN = 1.9
@@ -225,7 +225,8 @@ export function WalkMode() {
   }), [house])
   const [nearOn, setNearOn] = useState(false)
   const [near, setNear] = useState<NearPhoto | null>(null)
-  const nearReady = useMemo(() => hasNearPhoto(project), [project])
+  const [nearOpen, setNearOpen] = useState(false)
+  const saved = useNearPhoto((s) => (s.home === project.id ? s.saved : null))
   // The saved light always has the furniture in it.
   const furnished = showFurniture || nearOn
   const blocks = useMemo(() => house.map((_, i) => storeyBlocks(house, i, furnished)), [house, furnished])
@@ -348,7 +349,7 @@ export function WalkMode() {
       <Canvas shadows frameloop="demand" dpr={phone ? [1, 1.75] : [1, 2]} camera={{ fov: 62, near: 0.04, far: 200, position: [walker.current.at[0], walker.current.shown + EYE, walker.current.at[1]] }} gl={{ antialias: true, ...(near?.look ?? DAYLIGHT_LOOK) }}>
         {!near && <Daylight phone={phone} house={house} start={start} />}
         {!near && <Ground color="#a9b48f" stairs={ground.loose} holes={ground.floorHoles} />}
-        {nearOn && nearReady && <NearPhotoLoader phone={phone} onLoad={setNear} onFail={() => setNearOn(false)} />}
+        {nearOn && saved && <NearPhotoLoader key={saved} phone={phone} saved={saved} onLoad={setNear} onFail={() => setNearOn(false)} />}
         <Interior walker={walker} house={house} blocks={blocks} phone={phone} near={near} onReady={() => setReady(true)} onRoom={arrive} />
         <Registrar />
       </Canvas>
@@ -366,7 +367,7 @@ export function WalkMode() {
             })}
           </select>
         )}
-        <button onClick={() => setOptions(!options)} aria-expanded={options} aria-label="View options" data-testid="walk-options" className="flex min-h-[48px] items-center gap-1.5 rounded-[13px] border-2 border-[#d6d1c7] bg-white px-3.5 text-base font-semibold"><SlidersHorizontal size={18} /> Walls</button>
+        <button onClick={() => { setOptions(!options); setNearOpen(false) }} aria-expanded={options} aria-label="View options" data-testid="walk-options" className="flex min-h-[48px] items-center gap-1.5 rounded-[13px] border-2 border-[#d6d1c7] bg-white px-3.5 text-base font-semibold"><SlidersHorizontal size={18} /> Walls</button>
         {options && (
           <div className="w-full rounded-[13px] border-2 border-[#d6d1c7] bg-white p-1 sm:absolute sm:right-0 sm:top-[56px] sm:w-[340px]" data-testid="walk-menu">
             {switches.map(([key, on, label, hint, id]) => (
@@ -377,18 +378,15 @@ export function WalkMode() {
             ))}
           </div>
         )}
-        {nearReady && (
-          <button onClick={(e) => { setNearOn(!nearOn); setOptions(false); e.currentTarget.blur() }} aria-pressed={nearOn} data-testid="near-button"
-            className={`flex min-h-[48px] items-center gap-1.5 rounded-[13px] border-2 px-3.5 text-base font-semibold ${nearOn ? 'border-[#234c41] bg-[#234c41] text-white' : 'border-[#d6d1c7] bg-white'}`}><Sparkles size={18} /> Near-photo</button>
-        )}
+        {nearPhotoOn && <NearPhotoPanel on={nearOn} setOn={setNearOn} open={nearOpen} setOpen={(v) => { setNearOpen(v); setOptions(false) }} />}
       </div>
 
       {locked && <div className="pointer-events-none absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80 shadow" />}
 
       <div className={`pointer-events-none absolute inset-x-3 z-10 flex flex-col items-center gap-2 ${phone ? 'top-[132px]' : near ? 'bottom-9 px-40' : 'bottom-6 px-40'}`}>
-        {nearOn && !near && !options && <div className={pill} data-testid="near-loading">Opening the near-photo view…</div>}
-        {!ready && !nearOn && !options && <div className={pill} data-testid="walk-light">Working out the light…</div>}
-        {options ? null : locked ? <div className={pill}>Press Esc to get your mouse back. Press P for a photo.</div>
+        {nearOn && !near && !options && !nearOpen && <div className={pill} data-testid="near-loading">Opening the near-photo view…</div>}
+        {!ready && !nearOn && !options && !nearOpen && <div className={pill} data-testid="walk-light">Working out the light…</div>}
+        {options || nearOpen ? null : locked ? <div className={pill}>Press Esc to get your mouse back. Press P for a photo.</div>
           : !moved && <div className={pill} data-testid="walk-hint">{phone ? 'Push the circle to walk. Drag the picture to look around.' : 'Walk with W, A, S, D or the arrow keys. Drag to look around, or click to look with the mouse.'}</div>}
       </div>
 
