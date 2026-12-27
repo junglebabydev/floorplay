@@ -66,6 +66,15 @@ export type FurnitureKind =
   | 'kitchen-counter' | 'kitchen-sink' | 'hob' | 'wall-cabinet' | 'kitchen-island' | 'fridge' | 'dishwasher'
   | 'washing-machine' | 'dryer' | 'other'
 
+/** A real 3D model of a piece, in place of the simple shape. The model itself is kept apart, under its id. */
+export interface ModelRef {
+  id: string
+  /** Degrees to turn it, clockwise from above, so its front faces the front of the piece. */
+  turn: 0 | 90 | 180 | 270
+  /** Its own width, depth and height before turning. Only the proportions matter. */
+  size: [w: number, d: number, h: number]
+}
+
 export interface FurnitureItem {
   id: string
   kind: FurnitureKind
@@ -86,6 +95,7 @@ export interface FurnitureItem {
   notes?: string
   /** Small JPEG data URL of the source photo. */
   photo?: string
+  model?: ModelRef
   /** Where the size came from. */
   sizeSource?: 'catalog' | 'estimate' | 'manual'
 }

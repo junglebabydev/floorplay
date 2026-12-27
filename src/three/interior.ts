@@ -171,6 +171,10 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
       let mine = pieceMats.get(m)
       if (!mine) { mine = m.clone(); mine.vertexColors = true; pieceMats.set(m, mine); own.push(mine) }
       mesh.material = mine
+      if (mesh.geometry.userData.shared) { mesh.geometry = mesh.geometry.clone(); mesh.geometry.userData = {} }
+      // Some models keep their colours on the points. The light is mixed into them.
+      const painted = m.vertexColors ? mesh.geometry.getAttribute('color') : undefined
+      if (painted) mesh.userData.painted = painted
       mesh.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(mesh.geometry.getAttribute('position').count * 3).fill(0.8), 3))
     })
     root.add(g)
@@ -212,10 +216,12 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
         const mesh = o as THREE.Mesh
         if (!mesh.isMesh) return
         const pos = mesh.geometry.getAttribute('position'), colors = new Float32Array(pos.count * 3)
+        const painted = mesh.userData.painted as THREE.BufferAttribute | undefined
         for (let i = 0; i < pos.count; i++) {
           base.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
           const k = THREE.MathUtils.smoothstep(base.y - storey.elevation, 0, 0.45)
-          colors.fill(v * (low + (1 - low) * k), i * 3, i * 3 + 3)
+          const light = v * (low + (1 - low) * k)
+          for (let c = 0; c < 3; c++) colors[i * 3 + c] = light * (painted ? painted.getComponent(i, c) : 1)
         }
         done.push({ attr: mesh.geometry.getAttribute('color') as THREE.BufferAttribute, colors })
       })

@@ -9,6 +9,7 @@ import { labelPoint, roomAreaText } from '../../core/geometry'
 import type { Project, Stair, Vec2 } from '../../core/types'
 import { buildHome, disposeObject, groundGeometry } from '../../three/scene'
 import { buildFurniture, placeFurniture } from '../../three/furniture'
+import { modelLoaded } from '../../three/modelstore'
 import { useStore } from '../store'
 
 export const sceneRegistry: {
@@ -70,6 +71,7 @@ export function Home() {
 export function OtherFloors() {
   const house = useHouse()
   const show = useStore((s) => s.showFurniture)
+  const modelsReady = useStore((s) => s.modelsReady)
   const group = useMemo(() => {
     const g = new THREE.Group()
     for (const s of house?.storeys ?? []) {
@@ -81,7 +83,7 @@ export function OtherFloors() {
       g.add(one)
     }
     return g
-  }, [house, show])
+  }, [house, show, modelsReady]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { sceneRegistry.rest = group; return () => { sceneRegistry.rest = undefined; disposeObject(group) } }, [group])
   return <primitive object={group} />
 }
@@ -108,6 +110,7 @@ export function Ground({ color = '#e6e3dc', stairs, holes, y = 0 }: { color?: st
 export function Furniture() {
   const items = useStore((s) => s.project!.furniture)
   const show = useStore((s) => s.showFurniture)
+  const modelsReady = useStore((s) => s.modelsReady)
   const selection = useStore((s) => s.selection)
   const select = useStore((s) => s.select)
   // Rebuild a piece only when its shape changes; moving it just updates the transform.
@@ -117,7 +120,7 @@ export function Furniture() {
     const seen = new Set<string>()
     for (const it of items) {
       seen.add(it.id)
-      const key = `${it.kind}|${it.w}|${it.d}|${it.h}|${it.color}|${it.accent}|${it.elevation ?? 0}`
+      const key = `${it.kind}|${it.w}|${it.d}|${it.h}|${it.color}|${it.accent}|${it.elevation ?? 0}|${it.model && modelLoaded(it.model.id) ? `${it.model.id} ${it.model.turn}` : ''}`
       let entry = cache.current.get(it.id)
       if (!entry || entry.key !== key) {
         if (entry) { group.remove(entry.obj); disposeObject(entry.obj) }
@@ -128,7 +131,7 @@ export function Furniture() {
       placeFurniture(entry.obj, it)
     }
     for (const [id, entry] of cache.current) if (!seen.has(id)) { group.remove(entry.obj); disposeObject(entry.obj); cache.current.delete(id) }
-  }, [items, group])
+  }, [items, group, modelsReady])
   useEffect(() => { group.visible = show }, [show, group])
   useEffect(() => { sceneRegistry.furniture = group }, [group])
   const selId = selection?.type === 'furniture' ? selection.id : null

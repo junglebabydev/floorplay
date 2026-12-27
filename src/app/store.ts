@@ -54,6 +54,10 @@ interface State {
   /** Walkthrough video being recorded: progress 0..1. */
   recording: number | null
   toast: { text: string; tone: 'info' | 'error'; /** Offers to take back the edit this is about. */ undo?: boolean } | null
+  /** Goes up when a real furniture model is ready to draw (models.ts), so the 3D views draw it. */
+  modelsReady: number
+  /** Pieces whose 3D model is being made from a photo. */
+  making: string[]
   past: Project[]
   future: Project[]
   lastEditKey: string | null
@@ -125,6 +129,8 @@ export const useStore = create<State>((setState, getState) => ({
   throughWalls: true,
   recording: null,
   toast: null,
+  modelsReady: 0,
+  making: [],
   past: [],
   future: [],
   lastEditKey: null,

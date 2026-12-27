@@ -35,6 +35,19 @@ export function connect(): AIDeps & AccountDeps {
       must(error)
       return data
     },
+    modelKey: Deno.env.get('OPENROUTER_API_KEY') || null,
+    reserveModel: async (p_owner, p_cost) => {
+      const { data, error } = await db.rpc('reserve_model', { p_owner, p_cost })
+      must(error)
+      return data
+    },
+    releaseModel: async (id) => must((await db.from('model_jobs').delete().eq('id', id)).error),
+    linkModel: async (id, ref) => must((await db.from('model_jobs').update({ ref }).eq('id', id)).error),
+    modelOf: async (owner, ref) => {
+      const { data, error } = await db.from('model_jobs').select('id').eq('owner', owner).eq('ref', ref).maybeSingle()
+      must(error)
+      return data?.id ?? null
+    },
     release: async (id) => must((await db.from('usage').delete().eq('id', id)).error),
     listFiles: async (user) => {
       const { data, error } = await bucket.list(user, { limit: 100 })

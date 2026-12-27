@@ -12,7 +12,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgo=', JPG = 'data:image/jpeg;base64,
 function home(): Project {
   const p = sampleProject()
   p.image = { dataUrl: PNG, width: 10, height: 10, scale: 1, x: 0, y: 0, opacity: 1, visible: true }
-  p.furniture = p.furniture.map((f, i) => (i < 2 ? { ...f, photo: JPG } : f))
+  p.furniture = p.furniture.map((f, i) => (i < 2 ? { ...f, photo: JPG, model: { id: 'aa', turn: 0, size: [1, 1, 1] } } : f))
   return p
 }
 
@@ -45,6 +45,7 @@ describe('A link to a home', () => {
     expect(back.furniture).toHaveLength(p.furniture.length)
     expect(back.walls).toEqual(p.walls)
     expect(back.image).toBeUndefined()
+    expect(back.furniture.every((f) => !f.photo && !f.model)).toBe(true)
   })
 })
 

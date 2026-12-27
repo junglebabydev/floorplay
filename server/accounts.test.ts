@@ -26,7 +26,7 @@ beforeAll(async () => {
 }, 60_000)
 
 beforeEach(async () => {
-  await db.exec(`delete from public.usage; delete from public.ai_limits; delete from public.ai_budget; delete from storage.objects; delete from auth.users; insert into auth.users values ('${A}'), ('${B}')`)
+  await db.exec(`delete from public.usage; delete from public.model_jobs; delete from public.model_limits; delete from public.model_budget; delete from public.ai_limits; delete from public.ai_budget; delete from storage.objects; delete from auth.users; insert into auth.users values ('${A}'), ('${B}')`)
 })
 
 /** Runs SQL the way the web app would: as this person, or as nobody. */
@@ -127,5 +127,28 @@ describe('AI limits', () => {
     expect(await reserve('home', 0.06, B)).toEqual({ refused: 'budget' })
     await db.exec(`update public.usage set created_at = now() - interval '40 days'`)
     expect((await reserve('home', 0.06, B)).id).toBeGreaterThan(0)
+  })
+})
+
+describe('Furniture model limits', () => {
+  const book = async (who = A) => (await db.query<{ r: { id?: number; refused?: string } }>('select public.reserve_model($1, 1.4) as r', [who])).rows[0].r
+
+  it('is off until its own limits are set, then stops at the allowance and at the budget', async () => {
+    await limits()
+    expect(await book()).toEqual({ refused: 'off' })
+    await db.exec(`insert into public.model_limits values ('free', 'ever', 2); insert into public.model_budget (monthly_usd) values (4)`)
+    expect((await book()).id).toBeTypeOf('number')
+    expect((await book()).id).toBeTypeOf('number')
+    expect(await book()).toEqual({ refused: 'allowance' })
+    expect(await book(B)).toEqual({ refused: 'budget' })
+  })
+
+  it('cannot be reached from the app, and does not use up the other AI', async () => {
+    await expect(as(A, `select public.reserve_model('${A}', 0)`)).rejects.toThrow(/permission denied/)
+    await expect(as(A, 'select * from public.model_jobs')).rejects.toThrow(/permission denied/)
+    await limits(0.06)
+    await db.exec(`insert into public.model_limits values ('free', 'ever', 1); insert into public.model_budget (monthly_usd) values (9)`)
+    await book()
+    expect((await reserve()).id).toBeTypeOf('number')
   })
 })

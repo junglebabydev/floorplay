@@ -70,13 +70,14 @@ function Daylight({ phone, house, start }: { phone: boolean; house: Storey[]; st
 function Interior({ walker, house, blocks, phone, onReady, onRoom }: { walker: React.MutableRefObject<Walker>; house: Storey[]; blocks: Blocks[]; phone: boolean; onReady: () => void; onRoom: (storey: number, id: string | null) => void }) {
   const project = useStore((s) => s.project)!
   const showFurniture = useStore((s) => s.showFurniture)
+  const modelsReady = useStore((s) => s.modelsReady)
   const { gl, invalidate } = useThree()
   const inside = useMemo(() => {
     const floors: InteriorFloor[] = house.map((s) => buildInterior(s, { cell: phone ? 0.3 : 0.25, furniture: showFurniture }))
     const root = new THREE.Group()
     root.add(...floors.map((f) => f.root))
     return { root, floors }
-  }, [house, showFurniture, phone])
+  }, [house, showFurniture, phone, modelsReady]) // eslint-disable-line react-hooks/exhaustive-deps
   const throughWalls = useStore((s) => s.throughWalls)
   const bounds = useMemo(() => homeBounds(wholePlan(project)), [project])
   const room = useRef<string | null>(null)
