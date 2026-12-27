@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { FurnitureItem, FurnitureKind } from '../core/types'
 import { FURNITURE_KINDS } from '../core/catalog'
 import type { Joins } from '../core/runs'
+import { flatten } from './merge'
 import { modelObject } from './modelstore'
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>()
@@ -430,6 +431,7 @@ export function buildFurniture(item: FurnitureItem, joins?: Joins): THREE.Group 
   if (real) kit.g.add(real)
   else gen(kit, item.w, item.d, item.h, item.color || def.color, item.accent || def.accent || def.color, item, joins)
   kit.g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = item.kind !== 'rug' && !((o as THREE.Mesh).material as THREE.Material).transparent; o.receiveShadow = true } })
+  if (!real) flatten(kit.g)
   kit.g.userData.itemId = item.id
   return kit.g
 }

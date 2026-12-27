@@ -71,6 +71,7 @@ describe('furniture models', () => {
   })
 
   it('fall back to the simple shape while the model is missing', () => {
-    expect(buildFurniture(sofa).children.length).toBeGreaterThan(5)
+    const box = new THREE.Box3().setFromObject(buildFurniture(sofa)).getSize(new THREE.Vector3())
+    expect(box.x).toBeCloseTo(sofa.w, 1)
   })
 })

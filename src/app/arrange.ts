@@ -61,6 +61,22 @@ export function deletePicked() {
   state().select(null)
 }
 
+/** Removes whatever is picked. A wall takes its doors and windows along. */
+export function deleteSelected() {
+  const { selection: sel, update, select } = state()
+  if (!sel) return
+  if (sel.type === 'furniture' || sel.type === 'pieces') { deletePicked(); return }
+  update((p) => ({
+    ...p,
+    walls: sel.type === 'wall' ? p.walls.filter((w) => w.id !== sel.id) : p.walls,
+    openings: p.openings.filter((o) => o.id !== sel.id && !(sel.type === 'wall' && o.wallId === sel.id)),
+    stairs: p.stairs?.filter((s) => s.id !== sel.id),
+    rooms: p.rooms.filter((r) => r.id !== sel.id),
+    ...(p.measures ? { measures: p.measures.filter((m) => m.id !== sel.id) } : {}),
+  }))
+  select(null)
+}
+
 export function groupPicked() {
   const { project, selection, update } = state(), ids = pickedIds(selection)
   if (project && ids.length > 1 && !isGroup(project.furniture, ids)) update((p) => setGroup(p, ids, uid('group')))

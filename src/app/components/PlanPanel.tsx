@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DoorOpen, MousePointer2, PenLine, Ruler, RulerDimensionLine, Shapes, Sparkles, SquareDashed, TrendingUp } from 'lucide-react'
+import { DoorOpen, MousePointer2, PenLine, Ruler, RulerDimensionLine, Shapes, Sparkles, SquareDashed, TrendingUp, Trash2 } from 'lucide-react'
 import { prepareImage } from '../../ai/image'
 import { tracePlan } from '../../ai/tasks'
 import { isConfigured, PROVIDERS } from '../../ai/providers'
@@ -16,6 +16,8 @@ import { PlanDrop } from './PlanDrop'
 import { lineUp, openFloorId } from '../../core/floors'
 import { FloorSection, startFloor } from './Floors'
 import { laterOnThisFloor, useStore, type Tool } from '../store'
+import { deleteSelected } from '../arrange'
+import { onTouch } from '../device'
 import { PicturePick } from './SurfacePicture'
 import { Button, Callout, Field, inputCls, Section, Spinner } from './ui'
 
@@ -29,6 +31,17 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode; hint: string }[] 
   { id: 'scale', label: 'Set scale', icon: <Ruler size={15} />, hint: 'Click both ends of a wall or dimension you know, then type its real length in metres or millimetres. No sizes printed? Most bedroom doors are about 0.9 m wide.' },
   { id: 'measure', label: 'Measure', icon: <RulerDimensionLine size={15} />, hint: 'Click two points to measure between them. It holds on to walls, corners and furniture, and stays on the plan. Hold Shift for any angle. To remove one, select it and press Delete.' },
 ]
+
+const TOUCH_HINTS: Partial<Record<Tool, string>> = {
+  select: 'Tap something to pick it, then drag to move it. Drag anywhere else to move the plan. Two fingers zoom.',
+  wall: 'Touch where the wall starts and lift your finger, then do the same at each corner. While you hold, slide to get it exactly right. For an exact wall, type its length and press an arrow.',
+  door: 'Tap a wall to add a door there. Then pick its type below.',
+  window: 'Tap a wall to add a window there.',
+  stairs: 'Tap the middle of the first step on this floor, then each corner where the stairs turn, then the last step. Press Done.',
+  room: 'Tap each corner of the room, then press Done.',
+  scale: 'Tap both ends of a wall or size you know, then type its real length in metres or millimetres. Most bedroom doors are about 0.9 m wide.',
+  measure: 'Tap two points to measure between them. It holds on to walls, corners and furniture. To remove one, tap it and press Remove it.',
+}
 
 const colorCls = 'h-[34px] w-12 cursor-pointer rounded-lg border border-black/12'
 
@@ -97,7 +110,7 @@ export function PlanPanel() {
   const selStair = selection?.type === 'stair' ? p.stairs?.find((s) => s.id === selection.id) : undefined
   const selMeasure = selection?.type === 'measure' ? p.measures?.find((m) => m.id === selection.id) : undefined
   const setStair = (patch: Partial<Stair>, key?: string) => update((pr) => ({ ...pr, stairs: pr.stairs?.map((s) => (s.id === selStair?.id ? { ...s, ...patch } : s)) }), key)
-  const toolHint = TOOLS.find((t) => t.id === tool)?.hint
+  const toolHint = onTouch() ? TOUCH_HINTS[tool] : TOOLS.find((t) => t.id === tool)?.hint
 
   return (
     <div>
@@ -146,7 +159,7 @@ export function PlanPanel() {
       </Section>
 
       {selWall && (
-        <Section title="Selected wall">
+        <Section title="Selected wall" reveal={selWall.id} aside={<button title="Delete wall" aria-label="Delete wall" className="text-[#b42f2f]" onClick={deleteSelected} data-testid="delete-selected"><Trash2 size={15} /></button>}>
           <WallLength key={selWall.id} wall={selWall} />
           <p className="mb-2.5 mt-1 text-xs text-[#8a847a]">From wall face to wall face, as a tape measure shows it. Press Enter. The walls and rooms joined to it follow.</p>
           <div className="grid grid-cols-2 gap-2">
@@ -164,12 +177,12 @@ export function PlanPanel() {
           </div>
           {(selWall.leftColor || selWall.rightColor) && <Button className="mb-2.5" onClick={() => setWallColor({ leftColor: undefined, rightColor: undefined, leftPicture: undefined, rightPicture: undefined })} data-testid="wall-color-reset">Use the room's walls</Button>}
           <p className="mb-2 text-xs text-[#8a847a]">To paint a whole room at once, click the room and pick its wall colour or picture.</p>
-          <p className="text-xs text-[#8a847a]">Drag the round handles to move its ends. Press Delete to remove it.</p>
+          <p className="text-xs text-[#8a847a]">Drag the round handles to move its ends.{!onTouch() && ' Press Delete to remove it.'}</p>
         </Section>
       )}
 
       {selMeasure && (
-        <Section title="Selected measurement">
+        <Section title="Selected measurement" reveal={selMeasure.id}>
           <p className="mb-2 text-sm">{sizeText(measureLength(selMeasure))}</p>
           <Button variant="danger" onClick={() => { update((pr) => ({ ...pr, measures: pr.measures?.filter((m) => m.id !== selMeasure.id) })); select(null) }} data-testid="delete-measure">Remove it</Button>
           <p className="mt-2 text-xs text-[#8a847a]">Drag a round handle to move one end.</p>
@@ -177,7 +190,7 @@ export function PlanPanel() {
       )}
 
       {selOpening && (
-        <Section title="Selected opening">
+        <Section title="Selected opening" reveal={selOpening.id} aside={<button title="Delete it" aria-label="Delete it" className="text-[#b42f2f]" onClick={deleteSelected} data-testid="delete-selected"><Trash2 size={15} /></button>}>
           <Field label="Type">
             <select className={inputCls} data-testid="opening-kind" value={selOpening.kind} onChange={(e) => update((pr) => ({ ...pr, openings: pr.openings.map((o) => (o.id === selOpening.id ? { ...o, kind: e.target.value as OpeningKind, sill: e.target.value === 'window' ? (o.sill || 0.9) : 0 } : o)) }))}>
               <option value="door">Door</option><option value="double-door">Double door</option><option value="sliding-door">Sliding door</option><option value="folding-door">Folding door</option><option value="window">Window</option><option value="opening">Open doorway</option>
@@ -202,7 +215,7 @@ export function PlanPanel() {
       )}
 
       {selStair && (
-        <Section title="Selected stairs">
+        <Section title="Selected stairs" reveal={selStair.id} aside={<button title="Delete stairs" aria-label="Delete stairs" className="text-[#b42f2f]" onClick={deleteSelected} data-testid="delete-selected"><Trash2 size={15} /></button>}>
           <p className="mb-2 text-sm">{stairSteps(selStair).length} steps. From this floor they go:</p>
           <div className="mb-2 grid grid-cols-2 gap-2">
             {(['up', 'down'] as const).map((d) => <Button key={d} variant={selStair.direction === d ? 'primary' : 'secondary'} aria-pressed={selStair.direction === d} onClick={() => setStair({ direction: d })} data-testid={`stairs-${d}`}>{d === 'up' ? 'Up' : 'Down'}</Button>)}
@@ -217,7 +230,7 @@ export function PlanPanel() {
               <p className="mt-1 text-xs text-[#6b665e]">With both floors in, you can take these stairs in Walk inside.</p>
             </div>
           )}
-          <p className="text-xs text-[#8a847a]">Drag the stairs to move them, or a round handle to move one end or corner. Press Delete to remove them.</p>
+          <p className="text-xs text-[#8a847a]">Drag the stairs to move them, or a round handle to move one end or corner.{!onTouch() && ' Press Delete to remove them.'}</p>
         </Section>
       )}
 

@@ -231,23 +231,53 @@ export type Clash =
 
 /** Furniture that overlaps other furniture, pokes through a wall, stands on stairs, or blocks a door swing. Rugs sit under things and are ignored. */
 export function findClashes(p: Pick<Project, 'walls' | 'openings' | 'stairs' | 'furniture'>): Clash[] {
+  // The plan and the panel ask for the same home, on every step of a drag.
+  const same = lastClashes && lastClashes.walls === p.walls && lastClashes.openings === p.openings && lastClashes.furniture === p.furniture && (lastClashes.stairs ?? []).length === (p.stairs ?? []).length && (p.stairs ?? []).every((s, i) => s === lastClashes!.stairs![i])
+  if (!same) lastClashes = { walls: p.walls, openings: p.openings, stairs: p.stairs, furniture: p.furniture, out: clashesIn(p) }
+  return lastClashes!.out
+}
+let lastClashes: (Pick<Project, 'walls' | 'openings' | 'stairs' | 'furniture'> & { out: Clash[] }) | undefined
+
+/** The solid parts of the walls and the spaces that doors need. Kept while only furniture changes. */
+const solidCache = new WeakMap<Wall[], { openings: Opening[]; walls: { id: string; shapes: Shape[] }[]; swings: { id: string; zone: Shape }[] }>()
+type Shape = { poly: Vec2[]; box: Bounds }
+type Bounds = [x0: number, y0: number, x1: number, y1: number]
+const shaped = (poly: Vec2[]): Shape => {
+  const box: Bounds = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const [x, y] of poly) { if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (x > box[2]) box[2] = x; if (y > box[3]) box[3] = y }
+  return { poly, box }
+}
+const meet = (a: Shape, b: Shape, eps?: number) => a.box[0] <= b.box[2] && b.box[0] <= a.box[2] && a.box[1] <= b.box[3] && b.box[1] <= a.box[3] && convexOverlap(a.poly, b.poly, eps)
+
+function solidsOf(p: Pick<Project, 'walls' | 'openings'>) {
+  const kept = solidCache.get(p.walls)
+  if (kept?.openings === p.openings) return kept
+  const wallsById = new Map(p.walls.map((w) => [w.id, w]))
+  const made = {
+    openings: p.openings,
+    // Only the solid parts of a wall count: a sofa may stand in front of a window.
+    walls: p.walls.map((w) => ({ id: w.id, shapes: wallPieces(w, p.openings).filter((pc) => pc.bottom < 0.05).map((pc) => shaped(wallFootprint(w, pc.from, pc.to))) })),
+    swings: p.openings.flatMap((o) => { const w = wallsById.get(o.wallId), zone = w && doorSwingZone(w, o); return zone ? [{ id: o.id, zone: shaped(zone) }] : [] }),
+  }
+  solidCache.set(p.walls, made)
+  return made
+}
+
+function clashesIn(p: Pick<Project, 'walls' | 'openings' | 'stairs' | 'furniture'>): Clash[] {
   const solid = p.furniture.filter((f) => f.kind !== 'rug' && !f.elevation)
-  const fps = new Map(solid.map((f) => [f.id, footprint(f)]))
+  const fps = new Map(solid.map((f) => [f.id, shaped(footprint(f))]))
   const out: Clash[] = []
   for (let i = 0; i < solid.length; i++)
     for (let j = i + 1; j < solid.length; j++)
-      if (convexOverlap(fps.get(solid[i].id)!, fps.get(solid[j].id)!)) out.push({ kind: 'furniture', a: solid[i].id, b: solid[j].id })
-  const wallsById = new Map(p.walls.map((w) => [w.id, w]))
-  const stairs = (p.stairs ?? []).map((s) => ({ id: s.id, steps: stairSteps(s) }))
-  // Only the solid parts of a wall count: a sofa may stand in front of a window.
-  const walls = p.walls.map((w) => ({ id: w.id, shapes: wallPieces(w, p.openings).filter((pc) => pc.bottom < 0.05).map((pc) => wallFootprint(w, pc.from, pc.to)) }))
-  const swings = p.openings.map((o) => { const w = wallsById.get(o.wallId); return { id: o.id, zone: w && doorSwingZone(w, o) } })
+      if (meet(fps.get(solid[i].id)!, fps.get(solid[j].id)!)) out.push({ kind: 'furniture', a: solid[i].id, b: solid[j].id })
+  const { walls, swings } = solidsOf(p)
+  const stairs = (p.stairs ?? []).map((s) => ({ id: s.id, steps: stairSteps(s).map(shaped) }))
   for (const f of solid) {
     const fp = fps.get(f.id)!
-    for (const s of stairs) if (s.steps.some((q) => convexOverlap(fp, q, 0.03))) out.push({ kind: 'stairs', item: f.id, stair: s.id })
-    const wall = walls.find((w) => w.shapes.some((s) => convexOverlap(fp, s, 0.02)))
+    for (const s of stairs) if (s.steps.some((q) => meet(fp, q, 0.03))) out.push({ kind: 'stairs', item: f.id, stair: s.id })
+    const wall = walls.find((w) => w.shapes.some((s) => meet(fp, s, 0.02)))
     if (wall) out.push({ kind: 'wall', item: f.id, wall: wall.id })
-    for (const { id, zone } of swings) if (zone && convexOverlap(fp, zone, 0.03)) out.push({ kind: 'door', item: f.id, opening: id })
+    for (const { id, zone } of swings) if (meet(fp, zone, 0.03)) out.push({ kind: 'door', item: f.id, opening: id })
   }
   return out
 }

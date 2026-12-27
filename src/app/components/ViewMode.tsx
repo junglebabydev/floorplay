@@ -15,7 +15,7 @@ import { planSvg } from '../../core/plansvg'
 import { useStore } from '../store'
 import { Mark } from './Mark'
 import { SharePanel } from './SharePanel'
-import { Furniture, Home, HomeGround, OtherFloors, Registrar, sceneRegistry, useHouse } from './Viewer3D'
+import { Furniture, Home, HomeGround, OtherFloors, Registrar, StillShadows, sceneRegistry, useHouse } from './Viewer3D'
 
 type Command = { kind: 'goto'; preset: CameraPreset; instant?: boolean } | { kind: 'zoom'; k: number }
 interface Frame { top: number; bottom: number }
@@ -277,6 +277,7 @@ export function ViewMode() {
           <Furniture />
           <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI * 0.495} />
           <Registrar />
+          <StillShadows />
           <Rig bus={bus} lowWalls={lowWalls} cutAt={house?.top ?? 0} frame={frame} />
           {names && !house && <RoomLabels els={labelEls} lowWalls={lowWalls} mainIds={mainIds} />}
         </Canvas>

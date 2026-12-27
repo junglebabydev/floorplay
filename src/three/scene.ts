@@ -8,6 +8,7 @@ import { SLAB, STAIR_COLOR, stairOutline, stairRiser, stairSteps, subtractConvex
 import type { FloorFinish, Opening, Project, Room, Stair, Vec2, Wall } from '../core/types'
 import { slidingPanes } from '../core/walk'
 import { mat, tint } from './furniture'
+import { flatten, mergeMeshes } from './merge'
 import { floorTexture, pictureTexture } from './textures'
 import { wallMeshes } from './walls'
 
@@ -145,31 +146,34 @@ function openingParts(w: Wall, o: Opening, group: THREE.Group, doors: MovingDoor
   // A picked colour covers the frame too. Windows keep the standard one.
   const frameM = mat((o.kind !== 'window' && o.color) || FRAME_COLOR, 0.5, 0.2)
   const glass = mat('#cfe3ea', 0.05, 0, { transparent: true, opacity: 0.35, depthWrite: false })
-  const add = (m: THREE.Mesh) => { m.userData.openingId = o.id; group.add(m) }
+  const add = (...ms: THREE.Mesh[]) => { for (const m of ms) { m.userData.openingId = o.id; group.add(m) } }
+  const still: THREE.Mesh[] = []
   if (o.kind === 'window' || o.kind === 'sliding-door') {
     const bottom = o.sill, top = Math.min(o.sill + o.height, w.height)
     if (o.kind === 'sliding-door') {
       const { panes: spans, moving, shift } = slidingPanes(w, o), pane = new THREE.Group(), d = wallDir(w)
-      spans.forEach(([a, b], i) => { if (i !== moving) add(wallBox(w, a, b, bottom, top, 0.02, glass)) })
+      spans.forEach(([a, b], i) => { if (i !== moving) still.push(wallBox(w, a, b, bottom, top, 0.02, glass)) })
       const [a, b] = spans[moving]
       pane.add(wallBox(w, a, b, bottom, top, 0.02, glass), wallBox(w, a, a + 0.03, bottom, top, 0.035, frameM), wallBox(w, b - 0.03, b, bottom, top, 0.035, frameM))
       pane.userData.openingId = o.id
       group.add(pane)
       doors.push({ at, opening: o, wall: w, leaves: [], set: (k) => { const s = shift * Math.max(0, k); pane.position.set(d[0] * s, 0, d[1] * s) } })
-    } else add(wallBox(w, s0, s1, bottom, top, 0.02, glass))
+    } else still.push(wallBox(w, s0, s1, bottom, top, 0.02, glass))
     // frame: sill, head, jambs, and a mullion for wide panes
-    add(wallBox(w, s0, s1, bottom, bottom + 0.04, w.thickness * 0.6, frameM))
-    add(wallBox(w, s0, s1, top - 0.04, top, w.thickness * 0.6, frameM))
-    add(wallBox(w, s0, s0 + 0.04, bottom, top, w.thickness * 0.6, frameM))
-    add(wallBox(w, s1 - 0.04, s1, bottom, top, w.thickness * 0.6, frameM))
+    still.push(wallBox(w, s0, s1, bottom, bottom + 0.04, w.thickness * 0.6, frameM))
+    still.push(wallBox(w, s0, s1, top - 0.04, top, w.thickness * 0.6, frameM))
+    still.push(wallBox(w, s0, s0 + 0.04, bottom, top, w.thickness * 0.6, frameM))
+    still.push(wallBox(w, s1 - 0.04, s1, bottom, top, w.thickness * 0.6, frameM))
     const panes = Math.max(1, Math.round(width / 1.1))
-    for (let i = 1; i < panes; i++) { const x = s0 + (width * i) / panes; add(wallBox(w, x - 0.02, x + 0.02, bottom, top, w.thickness * 0.5, frameM)) }
+    for (let i = 1; i < panes; i++) { const x = s0 + (width * i) / panes; still.push(wallBox(w, x - 0.02, x + 0.02, bottom, top, w.thickness * 0.5, frameM)) }
+    add(...mergeMeshes(still, new THREE.Group()))
   } else if (isHinged(o.kind)) {
     const leafM = mat(doorColor(o), 0.45)
     const top = Math.min(o.height, w.height)
-    add(wallBox(w, s0, s0 + 0.04, 0, top, w.thickness + 0.02, frameM))
-    add(wallBox(w, s1 - 0.04, s1, 0, top, w.thickness + 0.02, frameM))
-    add(wallBox(w, s0, s1, top - 0.04, top, w.thickness + 0.02, frameM))
+    still.push(wallBox(w, s0, s0 + 0.04, 0, top, w.thickness + 0.02, frameM))
+    still.push(wallBox(w, s1 - 0.04, s1, 0, top, w.thickness + 0.02, frameM))
+    still.push(wallBox(w, s0, s1, top - 0.04, top, w.thickness + 0.02, frameM))
+    add(...mergeMeshes(still, new THREE.Group()))
     if (o.kind === 'folding-door') {
       const panels = foldingPanels(w, o, 0, 0.04).map(([a, b]) => {
         const panel = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(b[0] - a[0], b[1] - a[1]) - 0.01, top - 0.05, 0.03), leafM)
@@ -244,6 +248,13 @@ export function buildHome(plan: Pick<Project, 'walls' | 'openings' | 'stairs' | 
   }
   root.add(floors, walls, openings, stairs)
   return { root, floors, walls, openings, stairs, doors }
+}
+
+/** The same for a view where doors stand still: far fewer shapes to draw. */
+export function buildStillHome(...args: Parameters<typeof buildHome>): THREE.Group {
+  const home = buildHome(...args)
+  for (const g of [home.walls, home.openings, home.stairs]) flatten(g)
+  return home.root
 }
 
 export function disposeObject(o: THREE.Object3D) {

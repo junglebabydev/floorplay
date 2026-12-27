@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Copy, ImagePlus, RotateCw, Sofa, Trash2, WandSparkles, X } from 'lucide-react'
 import { prepareImage, thumbnail } from '../../ai/image'
 import { identifyFurniture, type FurnitureGuess } from '../../ai/tasks'
@@ -11,6 +11,7 @@ import { uid, type FurnitureItem, type FurnitureKind } from '../../core/types'
 import { toCm } from '../../core/resize'
 import { withAllStairs } from '../../core/floors'
 import { deletePicked, dropPoint, duplicatePicked, pickedIds, pickPiece, turnPicked } from '../arrange'
+import { onTouch } from '../device'
 import { useStore } from '../store'
 import { LookReal, openLibrary } from './Library'
 import { PiecesActions } from './PiecesActions'
@@ -226,20 +227,25 @@ export function FurniturePanel() {
 
       <Section title={`Your furniture (${p.furniture.length})`}>
         {!p.furniture.length && <p className="text-sm text-[#6b665e]">Nothing yet. Add pieces from photos or by type.</p>}
-        {p.furniture.length > 1 && <p className="mb-2 text-xs text-[#8a847a]">Hold Shift and click to pick several.</p>}
+        {p.furniture.length > 1 && <p className="mb-2 text-xs text-[#8a847a]">{onTouch() ? 'To pick several, use the Select several button on the plan.' : 'Hold Shift and click to pick several.'}</p>}
         <ul className="space-y-1">
-          {p.furniture.map((f) => (
-            <li key={f.id}>
-              <button onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? pickPiece(f.id, true) : select({ type: 'furniture', id: f.id }))} className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${picked.includes(f.id) ? 'bg-[#2f6f5e]/10 ring-1 ring-[#2f6f5e]/30' : 'hover:bg-black/5'}`}>
-                {f.photo ? <img src={f.photo} className="h-6 w-6 flex-none rounded object-cover" alt="" /> : <span className="h-6 w-6 flex-none rounded border border-black/15" style={{ background: f.color }} />}
-                <span className="flex-1 truncate">{f.name}</span>
-                {clashIds.has(f.id) && <AlertTriangle size={14} className="flex-none text-[#d23c3c]" />}
-                <span className="text-[11px] tabular-nums text-[#8a847a]">{toCm(f.w)}×{toCm(f.d)}</span>
-              </button>
-            </li>
-          ))}
+          {p.furniture.map((f) => <Row key={f.id} f={f} isPicked={picked.includes(f.id)} clash={clashIds.has(f.id)} />)}
         </ul>
       </Section>
     </div>
   )
 }
+
+/** A piece in the list. It is drawn again only when it changes, and not when another one moves. */
+const Row = memo(function Row({ f, isPicked, clash }: { f: FurnitureItem; isPicked: boolean; clash: boolean }) {
+  return (
+    <li>
+      <button onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? pickPiece(f.id, true) : useStore.getState().select({ type: 'furniture', id: f.id }))} className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${isPicked ? 'bg-[#2f6f5e]/10 ring-1 ring-[#2f6f5e]/30' : 'hover:bg-black/5'}`}>
+        {f.photo ? <img src={f.photo} className="h-6 w-6 flex-none rounded object-cover" alt="" /> : <span className="h-6 w-6 flex-none rounded border border-black/15" style={{ background: f.color }} />}
+        <span className="flex-1 truncate">{f.name}</span>
+        {clash && <AlertTriangle size={14} className="flex-none text-[#d23c3c]" />}
+        <span className="text-[11px] tabular-nums text-[#8a847a]">{toCm(f.w)}×{toCm(f.d)}</span>
+      </button>
+    </li>
+  )
+})

@@ -13,7 +13,7 @@ const markSeen = () => { try { localStorage.setItem(SEEN, '1') } catch { /* stor
 
 /** `at` is the data-testid of what a step is about. */
 const STEPS: { at: string; title: string; text: () => string }[] = [
-  { at: 'plan-editor', title: 'This is your plan', text: () => (onTouch() ? 'Tap a piece of furniture and drag it to move it. Drag an empty spot to move the plan, and use + and - to zoom.' : 'Drag furniture to move it. Click a wall, a door or a room to change it. Drag an empty spot to move the plan, and scroll to zoom.') },
+  { at: 'plan-editor', title: 'This is your plan', text: () => (onTouch() ? 'Tap a piece of furniture, then drag it to move it. Drag anywhere else to move the plan, and zoom with two fingers.' : 'Drag furniture to move it. Click a wall, a door or a room to change it. Drag an empty spot to move the plan, and scroll to zoom.') },
   { at: 'tab-furniture', title: 'Add your furniture', text: () => 'Add a sofa, a bed or a whole kitchen here, or take photos of your own pieces. Red means that something does not fit.' },
   { at: 'tab-plan', title: 'Change the walls', text: () => 'Draw walls, doors, windows and stairs here. Set the scale first, so that every size is right.' },
   { at: 'view-3d', title: 'See it in 3D', text: () => 'Look at the plan, at the 3D home, or at both. In 3D, press Walk inside to walk through the rooms.' },
