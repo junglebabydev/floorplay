@@ -52,6 +52,10 @@ interface State {
   walkOpen: { room?: string; floor?: string } | null
   /** Walk mode: whether you pass through walls and furniture instead of being stopped by them. */
   throughWalls: boolean
+  /** Walk mode: whether the outside walls of the home are drawn. */
+  outsideWalls: boolean
+  /** Walk mode: whether the view steps back in small rooms, so you see more of them. */
+  stepBack: boolean
   /** Walkthrough video being recorded: progress 0..1. */
   recording: number | null
   toast: { text: string; tone: 'info' | 'error'; /** Offers to take back the edit this is about. */ undo?: boolean } | null
@@ -75,7 +79,7 @@ interface State {
   setTool: (t: Tool) => void
   setView: (v: ViewMode) => void
   setPanel: (p: Panel) => void
-  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls' | 'allFloors' | 'showOtherFloor') => void
+  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls' | 'outsideWalls' | 'stepBack' | 'allFloors' | 'showOtherFloor') => void
   setAI: (ai: AISettings) => void
   openSettings: (open: boolean) => void
   setLicense: (l: License | null) => void
@@ -128,6 +132,8 @@ export const useStore = create<State>((setState, getState) => ({
   viewOpen: false,
   walkOpen: null,
   throughWalls: true,
+  outsideWalls: true,
+  stepBack: true,
   recording: null,
   toast: null,
   modelsReady: 0,

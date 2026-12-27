@@ -43,7 +43,7 @@ function visibleRefs(p: Project): RenderReference[] {
     .filter((f) => {
       if (!cam) return true
       // At eye level, walls hide what is in the other rooms, so their photos would only mislead.
-      if (blocks && !clearLine([cam.position.x, cam.position.z], [f.x, f.y], blocks)) return false
+      if (blocks && !clearLine(sceneRegistry.standing ?? [cam.position.x, cam.position.z], [f.x, f.y], blocks)) return false
       v.set(f.x, y + (f.elevation ?? 0) + f.h / 2, f.y).project(cam)
       return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1
     })
@@ -54,7 +54,8 @@ function visibleRefs(p: Project): RenderReference[] {
 
 function floorUnderCamera(p: Project): string | undefined {
   const t = sceneRegistry.controls?.target ?? sceneRegistry.camera?.position
-  const room = t ? p.rooms.find((r) => pointInPolygon([t.x, t.z], r.polygon)) : undefined
+  const at = sceneRegistry.standing ?? (t && [t.x, t.z])
+  const room = at ? p.rooms.find((r) => pointInPolygon(at, r.polygon)) : undefined
   const finish = room?.floor ?? p.rooms.find((r) => r.name.toLowerCase().includes('living'))?.floor
   return finish ? FLOOR_WORDS[finish] : undefined
 }

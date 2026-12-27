@@ -2,10 +2,12 @@
 // ceilings, ceiling lights, skirting boards, finer surfaces and soft light worked out for every surface.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { dist, wallLength, wallPieces } from '../core/geometry'
-import { heightOn, type Storey } from '../core/floors'
+import { dist, projectOnSegment, wallDir, wallLength, wallPieces } from '../core/geometry'
+import { heightOn, houseWalls, type Storey } from '../core/floors'
 import { ceilingLights, isOuterDoor, lightField, type LightField, type P3 } from '../core/light'
 import { joinsOf } from '../core/runs'
+import { bareEnds, splitOutside } from '../core/outside'
+import { WALL_COLOR } from '../core/paint'
 import type { FurnitureItem, Vec2 } from '../core/types'
 import { ceilingY, isOutdoor } from '../core/walk'
 import { buildFurniture, placeFurniture } from './furniture'
@@ -75,6 +77,10 @@ export interface Interior {
   root: THREE.Group
   /** Opens the doors near a person. Returns true while one is moving. */
   moveDoors: (at: Vec2, seconds: number) => boolean
+  /** Shows or hides the outside walls with their windows and doors. Hidden, they still keep the sun out. */
+  showOutside: (show: boolean) => void
+  /** Hides door leaves that hang between the person and a view that has stepped back behind them. Null hides none. */
+  clearDoors: (eye: Vec2 | null, at: Vec2) => boolean
   /** Works out the light a little at a time, so the page stays usable. Finished when it returns. */
   bake: Generator<void, void>
   dispose: () => void
@@ -82,8 +88,10 @@ export interface Interior {
 
 /** One floor of the house, in its place above or below the ground. */
 export function buildInterior(storey: Storey, opts: { cell: number; furniture: boolean }): Interior {
-  const p = storey.floor
-  const home = buildHome(p, storey)
+  // Cut up so that every wall is either an outside wall or an inner one.
+  const { plan: p, outside } = splitOutside(storey.floor)
+  const place: Storey = { ...storey, floor: p }
+  const home = buildHome(p, place)
   const H = ceilingY(p)
   const root = new THREE.Group()
   root.position.y = storey.elevation
@@ -148,14 +156,34 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
     place(new THREE.CylinderGeometry(0.042, 0.042, 0.004, 20), glow, H - 0.028)
   }
 
-  const boards = p.walls.filter((w) => wallLength(w) >= 0.01).flatMap((w) => skirtingBoxes(w, wallPieces(w, p.openings), p.walls, p.rooms, (r) => !isOutdoor(r) && r.polygon.length >= 3))
-  if (boards.length) {
+  const outer: THREE.Mesh[] = (home.walls.children as THREE.Mesh[]).filter((o) => outside.has(o.userData.wallId))
+  for (const outsideBoards of [false, true]) {
+    const boards = p.walls.filter((w) => wallLength(w) >= 0.01 && outside.has(w.id) === outsideBoards).flatMap((w) => skirtingBoxes(w, wallPieces(w, p.openings), p.walls, p.rooms, (r) => !isOutdoor(r) && r.polygon.length >= 3))
+    if (!boards.length) continue
     const mesh = new THREE.Mesh(subdivide(mergeGeometries(boards), opts.cell * 2, false), skirtM)
     mesh.geometry.clearGroups()
     mesh.receiveShadow = true
     root.add(mesh)
     lit.push({ mesh, key: 'wall' })
+    if (outsideBoards) outer.push(mesh)
   }
+  const gone = new Set(p.openings.filter((o) => outside.has(o.wallId)).map((o) => o.id))
+  for (const o of home.openings.children) if (gone.has(o.userData.openingId)) o.traverse((c) => { if ((c as THREE.Mesh).isMesh) outer.push(c as THREE.Mesh) })
+  // The cut ends of inner walls, which the outside walls cover while they show.
+  const ends = new THREE.Group(), endM = new THREE.MeshStandardMaterial({ color: WALL_COLOR, roughness: 0.9 })
+  own.push(endM)
+  ends.visible = false
+  for (const { wall: w, end } of bareEnds(houseWalls(place), outside)) {
+    const d = wallDir(w), k = end === 'a' ? -1 : 1, cap = new THREE.Mesh(new THREE.PlaneGeometry(w.thickness, w.height), endM)
+    cap.position.set(w[end][0] + d[0] * k * 0.002, w.height / 2, w[end][1] + d[1] * k * 0.002)
+    cap.rotation.y = Math.atan2(d[0] * k, d[1] * k)
+    ends.add(cap)
+  }
+  root.add(ends)
+  // Draws nothing, but still throws a shadow.
+  const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
+  own.push(ghost)
+  const looks = outer.map((mesh) => ({ mesh, material: mesh.material }))
 
   // Glass lets the sun through.
   home.openings.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material as THREE.Material).transparent) m.castShadow = false })
@@ -190,7 +218,7 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
   })
 
   function* bake(): Generator<void, void> {
-    const field: LightField = lightField({ ...p, furniture: opts.furniture ? p.furniture : [] })
+    const field: LightField = lightField({ ...storey.floor, furniture: opts.furniture ? p.furniture : [] })
     const known = new Map<string, number>()
     const done: { attr: THREE.BufferAttribute; colors: Float32Array }[] = []
     let n = 0
@@ -244,6 +272,29 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
         moving = true
       }
       return moving
+    },
+    showOutside(show) {
+      for (const { mesh, material } of looks) mesh.material = show ? material : ghost
+      ends.visible = !show
+    },
+    clearDoors(eye, at) {
+      let changed = false
+      const a = new THREE.Vector3(), b = new THREE.Vector3()
+      for (const d of doors) for (const leaf of d.leaves) {
+        let show = true
+        if (eye && dist(at, d.at) < d.opening.width + 3) {
+          const half = (leaf.geometry as THREE.BoxGeometry).parameters.width / 2
+          leaf.updateWorldMatrix(true, false)
+          a.set(-half, 0, 0).applyMatrix4(leaf.matrixWorld)
+          b.set(half, 0, 0).applyMatrix4(leaf.matrixWorld)
+          for (let i = 0; i <= 6 && show; i++) {
+            const q: Vec2 = [eye[0] + ((at[0] - eye[0]) * i) / 6, eye[1] + ((at[1] - eye[1]) * i) / 6]
+            show = projectOnSegment(q, [a.x, a.z], [b.x, b.z]).distance > 0.3
+          }
+        }
+        if (leaf.visible !== show) { leaf.visible = show; changed = true }
+      }
+      return changed
     },
     bake: bake(),
     dispose() { disposeObject(root); own.forEach((m) => m.dispose()) },

@@ -128,6 +128,8 @@ export interface MovingDoor {
   set: (k: number) => void
   opening: Opening
   wall: Wall
+  /** The parts that swing or fold into a room. */
+  leaves: THREE.Mesh[]
 }
 
 function openingParts(w: Wall, o: Opening, group: THREE.Group, doors: MovingDoor[]) {
@@ -147,7 +149,7 @@ function openingParts(w: Wall, o: Opening, group: THREE.Group, doors: MovingDoor
       pane.add(wallBox(w, a, b, bottom, top, 0.02, glass), wallBox(w, a, a + 0.03, bottom, top, 0.035, frameM), wallBox(w, b - 0.03, b, bottom, top, 0.035, frameM))
       pane.userData.openingId = o.id
       group.add(pane)
-      doors.push({ at, opening: o, wall: w, set: (k) => { const s = shift * Math.max(0, k); pane.position.set(d[0] * s, 0, d[1] * s) } })
+      doors.push({ at, opening: o, wall: w, leaves: [], set: (k) => { const s = shift * Math.max(0, k); pane.position.set(d[0] * s, 0, d[1] * s) } })
     } else add(wallBox(w, s0, s1, bottom, top, 0.02, glass))
     // frame: sill, head, jambs, and a mullion for wide panes
     add(wallBox(w, s0, s1, bottom, bottom + 0.04, w.thickness * 0.6, frameM))
@@ -174,14 +176,14 @@ function openingParts(w: Wall, o: Opening, group: THREE.Group, doors: MovingDoor
         panels[i].rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0])
       })
       set(0)
-      doors.push({ at, opening: o, wall: w, set })
+      doors.push({ at, opening: o, wall: w, leaves: panels, set })
       return
     }
     // Leaves stand ajar so the doorway reads from above.
     const leaves = o.kind === 'double-door' ? 2 : 1
     const lw = (width - 0.08) / leaves
     const d = wallDir(w)
-    const swings: ((k: number) => void)[] = []
+    const swings: ((k: number) => void)[] = [], panels: THREE.Mesh[] = []
     for (let i = 0; i < leaves; i++) {
       const hingeAt = i === 0 ? s0 + 0.04 : s1 - 0.04
       const hinge = new THREE.Vector3(w.a[0] + d[0] * hingeAt, 0, w.a[1] + d[1] * hingeAt)
@@ -196,12 +198,13 @@ function openingParts(w: Wall, o: Opening, group: THREE.Group, doors: MovingDoor
       inner.rotation.y = open
       leaf.position.set((i === 0 ? 1 : -1) * (lw / 2), (top - 0.05) / 2, 0)
       leaf.castShadow = true
+      panels.push(leaf)
       inner.add(leaf)
       pivot.add(inner)
       pivot.userData.openingId = o.id
       group.add(pivot)
     }
-    doors.push({ at, opening: o, wall: w, set: (k) => swings.forEach((f) => f(k)) })
+    doors.push({ at, opening: o, wall: w, leaves: panels, set: (k) => swings.forEach((f) => f(k)) })
   }
 }
 

@@ -219,14 +219,28 @@ export function roomSpot(room: Room, blocks: Blocks): Spot {
     return l > 1.2 && l < 9 && (dx * Math.cos(a) + dy * Math.sin(a)) / l > 0.88 && pointInPolygon([g[0] - (dx / l) * 0.4, g[1] - (dy / l) * 0.4], room.polygon)
   })
   let best: Spot = { at: polygonCentroid(room.polygon), facing: 0 }, score = -1
+  // A small room is best seen square on, with what is in it ahead. Its longest side says which way it lies.
+  const small = roomSize(room) < SMALL, sides = room.polygon.map((p, i): Vec2 => sub(room.polygon[(i + 1) % room.polygon.length], p))
+  const along = sides.reduce((m, s) => (Math.hypot(...s) > Math.hypot(...m) ? s : m)), turned = small ? Math.atan2(along[1], along[0]) : 0
+  const things = small ? [...blocks.furniture, ...blocks.loose].map(polygonCentroid).filter((c) => pointInPolygon(c, room.polygon)) : []
+  const ahead = (s: Vec2, a: number) => things.filter((c) => { const d = sub(c, s), l = Math.hypot(...d); return l > 0.5 && (d[0] * Math.cos(a) + d[1] * Math.sin(a)) / l > 0.75 }).length
   const every = Math.max(1, Math.floor(open.length / 150))
-  for (let i = 0; i < open.length; i += every) for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2
+  for (let i = 0; i < open.length; i += every) for (let k = 0; k < 16; k += small ? 4 : 1) {
+    const a = turned + (k / 16) * Math.PI * 2
     // A long view, with a good width to both sides.
-    const v = view(open[i], a) + 0.5 * (Math.min(4, view(open[i], a - 0.5)) + Math.min(4, view(open[i], a + 0.5))) + (inView(open[i], a) ? 3 : 0)
+    const v = view(open[i], a) + 0.5 * (Math.min(4, view(open[i], a - 0.5)) + Math.min(4, view(open[i], a + 0.5))) + (inView(open[i], a) ? 3 : 0) + ahead(open[i], a)
     if (v > score) { score = v; best = { at: open[i], facing: a } }
   }
   return best
+}
+
+/** Rooms smaller than this across are shown square on, with the view a step back (smallroom.ts). */
+export const SMALL = 3.6
+
+/** How wide a room feels: the side of a square one, and between both sides of a long one. */
+export function roomSize({ polygon }: Pick<Room, 'polygon'>): number {
+  const around = polygon.reduce((s, p, i) => s + dist(p, polygon[(i + 1) % polygon.length]), 0)
+  return around ? (4 * polygonArea(polygon)) / around : 0
 }
 
 /** Rooms you can go to, the best one to begin in first. */

@@ -22,6 +22,8 @@ export const sceneRegistry: {
   scene?: THREE.Scene
   camera?: THREE.PerspectiveCamera
   controls?: OrbitControlsImpl | null
+  /** Walk mode: where the person stands. In a small room the camera is a little behind them. */
+  standing?: Vec2
 } = {}
 
 /** Lets exports, renders and the walkthrough recorder reach the live renderer and camera. */
