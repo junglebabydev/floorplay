@@ -1,31 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Copy, ImagePlus, RotateCw, Trash2, WandSparkles, X } from 'lucide-react'
+import { AlertTriangle, Copy, ImagePlus, RotateCw, Sofa, Trash2, WandSparkles, X } from 'lucide-react'
 import { prepareImage, thumbnail } from '../../ai/image'
 import { identifyFurniture, type FurnitureGuess } from '../../ai/tasks'
 import { aiReady } from '../../ai/hosted'
 import { FURNITURE_KINDS, FURNITURE_KIND_LIST } from '../../core/catalog'
 import { BATHROOM_KINDS, fixtureRooms, KITCHEN_KINDS, LAUNDRY_KINDS, placeFixture } from '../../core/fixtures'
 import { clearances, gapText, SIDES } from '../../core/clearance'
-import { findClashes, labelPoint } from '../../core/geometry'
-import { uid, type FurnitureItem, type FurnitureKind, type Project, type Vec2 } from '../../core/types'
+import { findClashes } from '../../core/geometry'
+import { uid, type FurnitureItem, type FurnitureKind } from '../../core/types'
 import { toCm } from '../../core/resize'
 import { withAllStairs } from '../../core/floors'
-import { deletePicked, duplicatePicked, pickedIds, pickPiece, turnPicked } from '../arrange'
+import { deletePicked, dropPoint, duplicatePicked, pickedIds, pickPiece, turnPicked } from '../arrange'
 import { useStore } from '../store'
+import { LookReal, openLibrary } from './Library'
 import { PiecesActions } from './PiecesActions'
 import { RealLook } from './RealLook'
 import { ItemSize, SizeInput, SIZES } from './SizeFields'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
-
-/** Where a new piece lands: the selected room, else the middle of the plan. */
-function dropPoint(p: Project, roomId?: string): Vec2 {
-  const room = p.rooms.find((r) => r.id === roomId)
-  if (room) return labelPoint(room.polygon)
-  const pts: Vec2[] = [...p.walls.flatMap((w) => [w.a, w.b]), ...p.rooms.flatMap((r) => r.polygon)]
-  if (!pts.length) return [0, 0]
-  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1])
-  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
-}
 
 const cmInput = (v: number) => Math.round(v * 100)
 
@@ -101,7 +92,9 @@ export function FurniturePanel() {
 
   return (
     <div>
-      <div className="space-y-2 px-4 pt-4"><Button className="w-full" onClick={() => useStore.setState({ addOpen: true })} data-testid="panel-add"><ImagePlus size={15} /> Add several pieces at once</Button>
+      <div className="space-y-2 px-4 pt-4"><Button variant="primary" className="w-full" onClick={() => openLibrary()} data-testid="panel-library"><Sofa size={15} /> Choose from the furniture library</Button>
+        <LookReal />
+        <Button className="w-full" onClick={() => useStore.setState({ addOpen: true })} data-testid="panel-add"><ImagePlus size={15} /> Add several pieces at once</Button>
         {p.rooms.length > 0 && <Button className="w-full" onClick={() => useStore.setState({ suggestOpen: true })} data-testid="panel-suggest"><WandSparkles size={15} /> Suggest a layout for empty rooms</Button>}
       </div>
       <Section title="Add from photos">

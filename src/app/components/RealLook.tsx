@@ -1,12 +1,14 @@
 // The selected piece as a real 3D model instead of a simple shape: from a photo, or from a .glb file.
 import { useRef, useState } from 'react'
-import { Box, ImagePlus, RotateCw, Sparkles } from 'lucide-react'
+import { Box, ImagePlus, RotateCw, Sofa, Sparkles } from 'lucide-react'
 import { prepareImage } from '../../ai/image'
+import { fromLibrary } from '../../core/library'
 import { nextTurn, stretched } from '../../core/modelfit'
 import type { FurnitureItem } from '../../core/types'
 import { cloudOn, signIn } from '../cloud'
 import { makeModel, modelFromFile } from '../models'
 import { useStore } from '../store'
+import { CreditLine, openLibrary } from './Library'
 import { Button, Callout, Spinner } from './ui'
 
 const cm = (v: number) => Math.round(v * 100)
@@ -36,11 +38,14 @@ export function RealLook({ item, onChange }: { item: FurnitureItem; onChange: (p
             <Button onClick={() => onChange({ model: { ...item.model!, turn: nextTurn(item.model!.turn) } })} data-testid="model-turn"><RotateCw size={14} /> Turn the front</Button>
             <Button onClick={() => onChange({ model: undefined })} data-testid="model-remove">Simple shape</Button>
           </div>
+          <Button className="mt-2 w-full" onClick={() => openLibrary(item.id)} data-testid="look-library"><Sofa size={14} /> Choose another look</Button>
           <p className="mt-2 text-xs text-[#6b665e]">It fills the exact size above.</p>
+          {fromLibrary(item.model.id) && <CreditLine className="mt-1" />}
           {off && <div className="mt-2" data-testid="model-stretched"><Callout tone="warn">This model is stretched to fit the size above. At {cm(item.w)} cm wide, its own shape is about {cm(off.d)} cm deep and {cm(off.h)} cm high. Check the size, or turn the front.</Callout></div>}
         </>
       ) : (
         <div className="space-y-2">
+          <Button className="w-full" onClick={() => openLibrary(item.id)} data-testid="look-library"><Sofa size={14} /> Choose from the library</Button>
           {photos && (user ? (
             <div className="flex gap-2">
               {item.photo && <Button variant="primary" className="flex-1" onClick={async () => fromPhoto(await (await fetch(item.photo!)).blob())} data-testid="model-from-photo"><Sparkles size={14} /> From my photo</Button>}

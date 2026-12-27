@@ -1,8 +1,9 @@
 // What people do with the picked pieces or room: copy, paste, turn, group, delete. Shared by the keyboard, the plan and the panels.
 import { openFloorId } from '../core/floors'
+import { labelPoint } from '../core/geometry'
 import { copyItems, copySpot, groupOf, inRoom, isGroup, middle, moveItems, setGroup, turnItems } from '../core/move'
 import { besideHome, copyRoom, placeRoom, roomThere, type RoomPart } from '../core/moveroom'
-import { uid, type FurnitureItem, type Vec2 } from '../core/types'
+import { uid, type FurnitureItem, type Project, type Vec2 } from '../core/types'
 import { useStore, type Selection } from './store'
 
 /** The ids of the picked pieces. */
@@ -113,4 +114,14 @@ export function paste(at: Vec2): boolean {
     add(copyItems(items, home !== project.id ? [at[0] - mid[0], at[1] - mid[1]] : floor === openFloorId(project) ? copySpot(project, items) : [0, 0]))
   }
   return true
+}
+
+/** Where a new piece lands: the selected room, else the middle of the plan. */
+export function dropPoint(p: Project, roomId?: string): Vec2 {
+  const room = p.rooms.find((r) => r.id === roomId)
+  if (room) return labelPoint(room.polygon)
+  const pts: Vec2[] = [...p.walls.flatMap((w) => [w.a, w.b]), ...p.rooms.flatMap((r) => r.polygon)]
+  if (!pts.length) return [0, 0]
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1])
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
 }

@@ -23,6 +23,7 @@ import { FloorBar } from './components/Floors'
 import { SizeBar } from './components/SizeFields'
 import { ViewMode } from './components/ViewMode'
 import { WalkMode } from './components/WalkMode'
+import { Library, useLibrary } from './components/Library'
 import { Versions } from './components/Versions'
 import { Guide, startGuide, useFirstGuide } from './components/Guide'
 import { startVersions, useVersions } from './versions'
@@ -159,6 +160,7 @@ function Toast() {
 
 export function App() {
   const { project, view, settingsOpen, addOpen, suggestOpen, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
+  const libraryOpen = useLibrary((s) => s.open)
   const versionsOpen = useVersions((s) => s.open)
   useFirstGuide()
   useEffect(() => startVersions(), [])
@@ -202,6 +204,7 @@ export function App() {
       {suggestOpen && project && <SuggestLayouts />}
       {settingsOpen && <SettingsDialog />}
       {renderOpen && project && <RenderDialog />}
+      {libraryOpen && project && <Library />}
       {versionsOpen && project && <Versions />}
       {project && !viewOpen && !walkOpen && <Guide />}
       <ProDialog />

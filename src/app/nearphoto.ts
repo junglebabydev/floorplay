@@ -6,6 +6,7 @@ import { checkLightJob, clearLightJob, modelsReady as signedIn, startLightJob } 
 import { lookCode } from '../core/nearphoto'
 import { allPieces } from '../core/pieces'
 import type { Project } from '../core/types'
+import { fromLibrary } from '../core/library'
 import { getModel } from './models'
 import { useStore } from './store'
 
@@ -63,7 +64,9 @@ export async function makeNearPhoto(p: Project) {
   const code = lookCode(p), models: Record<string, string> = {}
   let room = MODELS_MOST
   for (const id of new Set(allPieces(p).flatMap((f) => (f.model ? [f.model.id] : [])))) {
-    const file = await getModel(id)
+    let file = await getModel(id)
+    // The library's files are packed in a way the light server cannot open.
+    if (file && fromLibrary(id)) file = (await (await import('../three/models')).cleanModel(await file.arrayBuffer())).file
     if (!file || file.size > room) continue
     room -= file.size
     models[id] = toBase64(new Uint8Array(await file.arrayBuffer()))
