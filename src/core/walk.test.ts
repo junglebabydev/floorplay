@@ -3,7 +3,7 @@ import { isOuterDoor, lightField, sunDirection } from './light'
 import { dist, pointInPolygon } from './geometry'
 import { sampleProject } from './sample'
 import { emptyProject, type FurnitureItem, type Opening, type Project, type Vec2, type Wall } from './types'
-import { BODY, ceilingY, clearLine, isOutdoor, roomSpot, walkBlocks, walkRooms, walkStep } from './walk'
+import { BODY, ceilingY, clearLine, isOutdoor, roomSpot, walkBlocks, walkFree, walkRooms, walkStep } from './walk'
 
 /** Two 4 x 4 m rooms side by side, joined by a door in the shared wall, with a window in the far left wall. */
 function twoRooms(door: Partial<Opening> = {}, furniture: FurnitureItem[] = []): Project {
@@ -44,10 +44,32 @@ describe('walking', () => {
     expect(walkStep([2, 2], [-4, 0], blocks)[0]).toBeGreaterThan(0.2)
   })
 
-  it('passes a sliding door only through the pane that opens', () => {
-    const b = walkBlocks(twoRooms({ kind: 'sliding-door', width: 3.3 }))
-    expect(walkStep([2, 2], [4, 0], b)[0]).toBeCloseTo(6, 1)
-    expect(walkStep([2, 0.9], [4, 0], b)[0]).toBeLessThan(4)
+  it('passes every kind of door, across its whole width', () => {
+    for (const kind of ['door', 'double-door', 'sliding-door', 'folding-door', 'opening'] as const) {
+      const b = walkBlocks(twoRooms({ kind, width: 1.8 }))
+      for (const y of [1.4, 2, 2.6]) expect(walkStep([2, y], [4, 0], b)[0], kind).toBeCloseTo(6, 1)
+    }
+  })
+
+  it('passes a door that is narrow, low, or has a wall drawn across it', () => {
+    expect(walkStep([2, 2], [4, 0], walkBlocks(twoRooms({ width: 0.4 })))[0]).toBeCloseTo(6, 1)
+    expect(walkStep([2, 2], [4, 0], walkBlocks(twoRooms({ height: 1.5 })))[0]).toBeCloseTo(6, 1)
+    const p = twoRooms()
+    p.walls.push({ id: 'x', a: [4.12, 0], b: [4.12, 4], thickness: 0.1, height: 2.7 })
+    expect(walkStep([2, 2], [4, 0], walkBlocks(p))[0]).toBeCloseTo(6, 1)
+  })
+
+  it('passes a door with furniture right in front of it', () => {
+    expect(walkStep([2, 2], [4, 0], walkBlocks(twoRooms({}, [box(4.6, 2), box(3.4, 2)])))[0]).toBeCloseTo(6, 1)
+  })
+
+  it('never lets furniture shut you in', () => {
+    // A row of cupboards cuts the right room in two, and its second door is on the far side.
+    const p = twoRooms({}, [box(6.2, 2, 0.6, 3.9)])
+    expect(walkStep([5.3, 2], [2, 0], walkBlocks(p))[0]).toBeCloseTo(7.3, 1)
+    // With a way round it, the same cupboards stop you.
+    p.furniture = [box(6.2, 1.6, 0.6, 2.6)]
+    expect(walkStep([5.3, 1.6], [2, 0], walkBlocks(p))[0]).toBeLessThan(5.8)
   })
 
   it('walks round furniture, unless it is hidden or lies flat', () => {
@@ -64,6 +86,17 @@ describe('walking', () => {
     const stuck = walkStep([0.8, 0.3], [2, -0.2], b)
     expect(stuck[0]).toBeLessThan(1.6)
     expect(walkStep(stuck, [-0.4, 0.3], b)[0]).toBeLessThan(stuck[0] - 0.2)
+  })
+
+  it('gets out again when walls turn solid while you stand in one', () => {
+    const out = walkStep([4, 1], [0.05, 0], blocks)
+    expect(Math.abs(out[0] - 4)).toBeGreaterThan(0.05 + BODY - 0.01)
+  })
+
+  it('goes through walls when asked to, but stays near the home', () => {
+    const home = { centre: [4, 2] as Vec2, span: 8 }
+    expect(walkFree([2, 1], [4, 0], home)).toEqual([6, 1])
+    expect(walkFree([2, 1], [500, -500], home)).toEqual([13, -7])
   })
 
   it('knows what a wall hides', () => {
