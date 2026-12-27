@@ -42,7 +42,7 @@ export function PlanEditor() {
   const project = useStore((s) => s.project)!
   const { selection, tool, showOtherFloor, showFurniture, showImage, showLabels, update, select, setTool, notify } = useStore()
   const svgRef = useRef<SVGSVGElement>(null)
-  // Unknown until it is on the page, so the first fit uses the real size.
+  // Zero until measured, so the plan is fitted to the real space and not to a guess.
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [cam, setCam] = useState<Cam>({ s: 40, ox: 40, oy: 40 })
   const [drag, setDrag] = useState<Drag>(null)

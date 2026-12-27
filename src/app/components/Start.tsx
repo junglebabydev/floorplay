@@ -145,7 +145,7 @@ export function Start() {
           <button className="underline" onClick={() => { setProject(emptyProject()); setPanel('plan') }} data-testid="start-new">Draw a plan by hand</button>
         </div>
         <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) openFile(f); e.target.value = '' }} />
-        <p className="mt-8 text-xs text-[#6b665e]">{user ? 'Your homes are saved in this browser and in your account.' : 'Your homes are saved in this browser.'} {cloudOn ? 'With your own AI key, pictures go straight to that AI. Without one, they go through Floorimate to its AI.' : 'Pictures go only to the AI you connect.'} Free and <a className="underline" href={BRAND.repo} target="_blank" rel="noreferrer">open source</a>.</p>
+        <p className="mt-8 text-xs text-[#6b665e]">{user ? 'Your homes are saved in this browser and in your account.' : 'Your homes are saved in this browser.'} {cloudOn ? 'With your own AI key, pictures go straight to that AI. Without one, they go through Floorimate to its AI.' : 'Pictures go only to the AI you connect.'} Free and <a className="underline" href={BRAND.repo} target="_blank" rel="noreferrer">open source</a>.{cloudOn && <> <a className="underline" href="../privacy/" target="_blank" rel="noreferrer">Privacy</a></>}</p>
       </div>
     </div>
   )

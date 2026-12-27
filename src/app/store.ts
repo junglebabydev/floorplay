@@ -39,6 +39,8 @@ interface State {
   settingsOpen: boolean
   /** Adding home photos and furniture to the open home. */
   addOpen: boolean
+  /** Choosing suggested furniture for the empty rooms of the open home. */
+  suggestOpen: boolean
   license: License | null
   /** Open Pro dialog, with the feature that sent the person there (if any). */
   proOpen: { feature?: ProFeature } | null
@@ -51,7 +53,7 @@ interface State {
   throughWalls: boolean
   /** Walkthrough video being recorded: progress 0..1. */
   recording: number | null
-  toast: { text: string; tone: 'info' | 'error' } | null
+  toast: { text: string; tone: 'info' | 'error'; /** Offers to take back the edit this is about. */ undo?: boolean } | null
   past: Project[]
   future: Project[]
   lastEditKey: string | null
@@ -73,7 +75,7 @@ interface State {
   openSettings: (open: boolean) => void
   setLicense: (l: License | null) => void
   openPro: (o: { feature?: ProFeature } | null) => void
-  notify: (text: string, tone?: 'info' | 'error') => void
+  notify: (text: string, tone?: 'info' | 'error', undo?: boolean) => void
   loadRecent: () => Promise<void>
   openRecent: (id: string) => Promise<void>
   deleteRecent: (id: string) => Promise<void>
@@ -114,6 +116,7 @@ export const useStore = create<State>((setState, getState) => ({
   ai: loadAI(),
   settingsOpen: false,
   addOpen: false,
+  suggestOpen: false,
   license: typeof window === 'undefined' ? null : loadLicense(),
   proOpen: null,
   renderOpen: false,
@@ -127,7 +130,7 @@ export const useStore = create<State>((setState, getState) => ({
   lastEditKey: null,
   lastEditAt: 0,
 
-  setProject: (p) => setState({ project: p, selection: null, past: [], future: [], tool: 'select', addOpen: false, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
+  setProject: (p) => setState({ project: p, toast: getState().toast?.undo ? null : getState().toast, selection: null, past: [], future: [], tool: 'select', addOpen: false, suggestOpen: false, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
   update: (fn, key) => {
     const s = getState()
     if (!s.project) return
@@ -140,6 +143,8 @@ export const useStore = create<State>((setState, getState) => ({
       future: [],
       lastEditKey: key ?? null,
       lastEditAt: now,
+      // Its Undo button would now take back this edit instead.
+      toast: s.toast?.undo ? null : s.toast,
     })
   },
   showFloor: (id) => {
@@ -150,12 +155,12 @@ export const useStore = create<State>((setState, getState) => ({
   undo: () => {
     const s = getState()
     if (!s.project || !s.past.length) return
-    setState({ project: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.project, ...s.future], selection: null, lastEditKey: null })
+    setState({ project: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.project, ...s.future], selection: null, lastEditKey: null, toast: s.toast?.undo ? null : s.toast })
   },
   redo: () => {
     const s = getState()
     if (!s.project || !s.future.length) return
-    setState({ project: s.future[0], future: s.future.slice(1), past: [...s.past, s.project], selection: null, lastEditKey: null })
+    setState({ project: s.future[0], future: s.future.slice(1), past: [...s.past, s.project], selection: null, lastEditKey: null, toast: s.toast?.undo ? null : s.toast })
   },
   select: (selection) => setState({ selection }),
   setTool: (tool) => setState({ tool, selection: tool === 'select' ? getState().selection : null }),
@@ -169,9 +174,9 @@ export const useStore = create<State>((setState, getState) => ({
   openSettings: (settingsOpen) => setState({ settingsOpen }),
   setLicense: (license) => { saveLicense(license); setState({ license }) },
   openPro: (proOpen) => setState({ proOpen }),
-  notify: (text, tone = 'info') => {
-    setState({ toast: { text, tone } })
-    setTimeout(() => { if (getState().toast?.text === text) setState({ toast: null }) }, tone === 'error' ? 8000 : 4000)
+  notify: (text, tone = 'info', undo) => {
+    setState({ toast: { text, tone, undo } })
+    setTimeout(() => { if (getState().toast?.text === text) setState({ toast: null }) }, undo ? 12000 : tone === 'error' ? 8000 : 4000)
   },
   loadRecent: async () => {
     try { setState({ recent: ((await get('projects')) as ProjectMeta[] | undefined) ?? [] }) } catch { /* no IndexedDB here */ }

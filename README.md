@@ -2,7 +2,7 @@
 
 **See your new home in 3D before you move in.** Upload a floor plan, add your own furniture from photos, and find out what fits.
 
-Floorimate is a free, open-source web app. It runs entirely in your browser with your own AI key: there is no Floorimate server or account. A free Google AI Studio key is enough to start.
+Floorimate is a free, open-source web app. It runs in your browser with your own AI key, and needs no account. A free Google AI Studio key is enough to start.
 
 **Open it:** https://junglebabydev.github.io/floorplay/ · **Try the sample:** https://junglebabydev.github.io/floorplay/app/?sample=1
 
@@ -15,6 +15,8 @@ Start with one picture:
 1. **Floor plan.** Upload a PDF, a brochure page, a photo of a printed plan or a screenshot (a PDF with several pages asks which one) and press **Show it in 3D**. Floorimate traces the walls, doors, windows and rooms, scaled from printed dimensions or room areas, and opens the home in 2D and 3D.
 2. **Your furniture** (optional). Press **Add furniture and photos** and add one photo per piece, with the product name if you know it. Floorimate identifies each piece and its size (published dimensions when it recognises the product), then arranges the pieces: rugs and tables in the middle, chairs around the table, everything else against a wall facing into the room, clear of doors and each other.
 3. **Photos and videos of the home** (optional, same screen). Floorimate matches each room's floor and wall colours. Videos are sampled into still frames in the browser.
+
+No furniture yet? **Suggest a layout** offers up to three furnished layouts for each empty living room, dining room, bedroom and study. It works on your device, without AI or a key. Every piece has a common real size, doors stay clear, and there is a path at least 60 cm wide to every door and piece. Rooms that already have furniture are left alone.
 
 The first visit shows a furnished sample home to look around, with no key needed. The first upload asks once for an AI key, on the same screen.
 
@@ -40,41 +42,49 @@ Floorimate is also an **MCP App**: add it as a connector and the chat model does
 
 Connector URL: `https://floorimate-mcp.<your-subdomain>.workers.dev/mcp` (see Hosting the MCP server below).
 
-- **Claude** (claude.ai or the desktop app): Settings → Connectors → Add custom connector, paste the URL. Custom connectors need a paid Claude plan.
-- **ChatGPT**: Settings → Apps & Connectors → Advanced settings → turn on Developer mode, then Create, paste the URL, no authentication. Which plans can add custom apps varies; check OpenAI's help pages.
+- **Claude**: Customize, Connectors, Add custom connector, paste the URL, no sign-in. Works on every plan; the free plan allows one custom connector. On Team and Enterprise an owner adds it.
+- **ChatGPT** (on the web): Plugins, the plus button, Add custom MCP server, paste the URL, no authentication. OpenAI lists this for Business, Enterprise and Edu workspaces only. For other plans, Floorimate has to be published in OpenAI's plugin directory first.
 
-Then, in a chat: attach your floor plan and say "show this in 3D with Floorimate". Add furniture photos or a walkthrough video to furnish it.
+Then, in a chat: attach your floor plan and say "show this in 3D with Floorimate". Add photos of your furniture to furnish it.
 
 The server is stateless and read-only: it receives the traced plan from the chat model, computes the scale, walls and furniture layout, and returns them. It stores nothing.
 
 ### Hosting the MCP server
 
-The server (`mcp/`) runs on Cloudflare Workers; the free plan is enough.
+The server (`mcp/`) runs on Cloudflare Workers. Start on the free plan. It allows about 10 ms of computing per request, and a large, fully furnished home needs about that much, so if big homes fail with error 1102, move to Workers Paid (from $5 a month).
 
-1. Create a free Cloudflare account and open **Workers & Pages** once so it gives you a `workers.dev` subdomain.
-2. Create an API token with the **Edit Cloudflare Workers** template, and note your Account ID.
-3. In this repo on GitHub: Settings → Secrets and variables → Actions, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-4. Run the **Deploy MCP server** workflow (or push to `main`). It deploys to `https://floorimate-mcp.<your-subdomain>.workers.dev`.
+From your own computer, with no GitHub settings to change:
+
+1. Create a free [Cloudflare](https://dash.cloudflare.com/sign-up) account.
+2. In this folder, after `pnpm install`, run `pnpm mcp:deploy`. The first time, it opens the browser to sign in to Cloudflare and asks you to pick a `workers.dev` name. That name becomes part of the address, so pick one you want to keep.
+3. It prints the address. Add `/mcp` to it and check it with `pnpm mcp:smoke <address>/mcp`.
+
+To redeploy on every push to `main`, someone with admin rights on the repo adds the secrets `CLOUDFLARE_API_TOKEN` (made from the **Edit Cloudflare Workers** template) and `CLOUDFLARE_ACCOUNT_ID` under Settings, Secrets and variables, Actions. Until then the **Deploy MCP server** workflow does nothing.
+
+`mcp/LISTING.md` has the text and answers for submitting it to the Claude and ChatGPT directories. The privacy page they ask for is at `<address>/privacy`.
 
 Locally: `pnpm mcp` runs it on Node at `http://localhost:3001/mcp`, `pnpm mcp:dev` in the Workers runtime, `pnpm mcp:smoke <url>` calls it like a chat host, and `pnpm mcp:host` opens a test chat that renders the 3D view.
 
 ## Accounts and AI without a key (built, switched off)
 
-With a Supabase project connected, the app gets a **Sign in** button (Google), saves homes to the person's account, runs the AI with our key within limits, and lets people delete their account and data. A person's own AI key still works and is never sent to our server. Without the two variables in step 6, none of this shows and nothing reaches a server.
+With a Supabase project connected, the app gets a **Sign in** button (Google), saves homes to the person's account, runs the AI with our key within limits, and lets people delete their account and data. A person's own AI key still works and is never sent to our server. Without the values in step 7, none of this shows and nothing reaches a server.
 
 1. Create a [Supabase](https://supabase.com) project. Pick the region closest to your users.
 2. Sign-in: create a Google OAuth client, add it under Authentication, Sign In / Providers, Google, and add the app's address under Authentication, URL Configuration.
-3. From this repo, with the Supabase command line tool: `supabase link`, `supabase db push`, `supabase secrets set GEMINI_API_KEY=...` (or `OPENROUTER_API_KEY`; use a key with billing, so Google does not use people's pictures to improve its products), then `pnpm build:server` and `supabase functions deploy ai delete-account --use-api`.
+3. From this repo, with the Supabase command line tool: `supabase link`, `supabase db push --remote` (without `--remote` it looks for a database on your computer), `supabase secrets set GEMINI_API_KEY=...` (or `OPENROUTER_API_KEY`; use a key with billing, so Google does not use people's pictures to improve its products), then `pnpm build:server` and `supabase functions deploy ai delete-account --use-api`.
 4. Set the limits in the SQL editor. **The AI refuses every request until both are set.** The numbers here are examples:
    ```sql
    -- plan, counted 'ever' or by 'month', homes, photos, renders
    insert into ai_limits values ('free', 'ever', 1, 20, 0), ('pro', 'month', 20, 400, 40);
    insert into ai_budget (monthly_usd) values (20);
    ```
-5. Before opening it to people: publish a privacy policy with how long homes are kept, and change the landing page and this README where they say there is no server or account.
-6. On GitHub, Settings, Secrets and variables, Actions, Variables: add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, then run **Deploy to GitHub Pages**. For local work, put them in `.env.local` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+5. Try it on your computer first: put `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` (the publishable key) and `VITE_CONTACT_EMAIL` in `.env.local`, then `pnpm dev`.
+6. In the Google Cloud console, Google Auth Platform, Audience: press **Publish app**. While it says Testing, only the test users you list can sign in.
+7. To open it to everyone, read `privacy/index.html`, set the real limits (step 4), then fill in the three values in `.env.production` and push to `main`. They are all public. The landing page then switches to its accounts text and links to the privacy page. The build stops if the contact email is missing. To switch it all off again, empty the values. To stop only the AI, run `update ai_budget set monthly_usd = 0;`.
 
-Not built yet: payments (nothing fills the `subscriptions` table), emailing files, phone sign-in, a storage limit per person, and automatic deletion after a set time.
+Each account holds up to 100 MB of pictures and 30 homes (`supabase/migrations`). If the AI says it has a problem on our side, look at the logs of the `ai` function in Supabase.
+
+Not built yet: payments (nothing fills the `subscriptions` table), emailing files, phone sign-in, and automatic deletion after a set time.
 
 ## Bring your own AI
 
@@ -105,7 +115,7 @@ Plans need a strong model; photos do not. Seven open models took over 5 minutes 
 
 Costs are from November 2026. Google doubles the price of Gemini 3.8 Flash on January 1, 2027 ([pricing](https://ai.google.dev/gemini-api/docs/pricing)), so a plan then costs about $0.046 and a furnished home about 6 US cents.
 
-**Privacy.** Keys and projects are stored only in your browser (localStorage and IndexedDB). AI requests go directly from your browser to the provider you chose. On Google's free tier, Google may use what you send to improve its products, and people may review it. Keys with billing are not used that way. ([Google's terms](https://ai.google.dev/gemini-api/terms)) Use **Forget keys** on a shared computer.
+**Privacy.** Keys are stored only in your browser (localStorage), and so are projects (IndexedDB) unless you sign in to an account, where that is switched on. With your own key, AI requests go directly from your browser to the provider you chose. On Google's free tier, Google may use what you send to improve its products, and people may review it. Keys with billing are not used that way. ([Google's terms](https://ai.google.dev/gemini-api/terms)) Use **Forget keys** on a shared computer.
 
 **Want to use your ChatGPT or Claude subscription instead of a key?** Use Floorimate inside ChatGPT or Claude (above). In the web app itself, subscriptions cannot be used: Anthropic does not allow Claude subscriptions in third-party apps, and OpenAI's Sign in with ChatGPT is limited to partner apps.
 

@@ -24,7 +24,7 @@ export function Account() {
       {open && (
         <div className="absolute right-0 top-10 z-40 w-64 rounded-xl border border-black/10 bg-white p-3 text-left text-sm font-normal text-[#1f1d1a] shadow-xl">
           <p className="truncate font-medium">{user.email}</p>
-          <p className="mt-1 text-xs text-[#6b665e]">Homes you open or change here are saved to your account.</p>
+          <p className="mt-1 text-xs text-[#6b665e]">Homes you open or change here are saved to your account. <a className="underline" href="../privacy/" target="_blank" rel="noreferrer">Privacy</a></p>
           {busy ? <div className="mt-3"><Spinner label="One moment…" /></div> : (
             <div className="mt-3 grid gap-2">
               <Button onClick={() => run(signOut, 'Signed out. Homes saved in this browser are still here.')} data-testid="sign-out">Sign out</Button>
