@@ -1,5 +1,5 @@
 // Delete my data: removes the person's pictures, then the account, which takes the homes with it.
-import { bearer, fail, preflight, reply } from './ai'
+import { bearer, fail, preflight, reply } from './reply'
 
 export interface AccountDeps {
   userOf: (token: string) => Promise<string | null>

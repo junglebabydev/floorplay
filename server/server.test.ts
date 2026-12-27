@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setFetch } from '../src/ai/client'
+import { setModelFetch } from '../src/ai/model3d'
 import { defaultAISettings } from '../src/ai/providers'
 import { handleDeleteAccount } from './account'
 import { handleAI, type AIDeps } from './ai'
@@ -15,7 +16,11 @@ const userOf = async (t: string) => (t === 'good' ? 'ann' : null)
 function deps(over: Partial<AIDeps> = {}) {
   const ai = defaultAISettings()
   ai.providers.gemini.apiKey = 'OUR-KEY'
-  return { userOf, ai, reserve: vi.fn(async () => ({ id: 7 })), release: vi.fn(async () => {}), ...over }
+  return {
+    userOf, ai, reserve: vi.fn(async () => ({ id: 7 })), release: vi.fn(async () => {}),
+    modelKey: 'OUR-3D-KEY', reserveModel: vi.fn(async () => ({ id: 9 })), releaseModel: vi.fn(async () => {}), linkModel: vi.fn(async () => {}),
+    modelOf: vi.fn(async (user: string, ref: string) => (user === 'ann' && ref === '3d-1' ? 9 : null)), ...over,
+  }
 }
 function provider(respond: () => Response) {
   const f = vi.fn(async (_url: unknown, _init?: RequestInit) => respond())
@@ -69,6 +74,61 @@ describe('AI without a key', () => {
     const d = deps()
     expect((await handleAI(post(TRACE), d)).status).toBe(502)
     expect(d.release).not.toHaveBeenCalled()
+  })
+})
+
+describe('Furniture models from a photo', () => {
+  afterEach(() => setModelFetch((...a) => fetch(...a)))
+  const maker = (respond: (url: string) => Response) => {
+    const f = vi.fn(async (url: unknown, _init?: RequestInit) => respond(String(url)))
+    setModelFetch(f as unknown as typeof fetch)
+    return f
+  }
+  const START = { job: 'model', photo: { mediaType: 'image/jpeg', base64: 'AAAA' } }, CHECK = { job: 'model-check', id: '3d-1' }
+
+  it('books one, starts it, and remembers whose it is', async () => {
+    const f = maker(() => answer({ id: '3d-1' }, 202)), d = deps()
+    expect(await (await handleAI(post(START), d)).json()).toEqual({ result: { job: '3d-1' } })
+    expect(d.reserveModel).toHaveBeenCalledWith('ann', 1.4)
+    expect(d.linkModel).toHaveBeenCalledWith(9, '3d-1')
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toMatchObject({ model: 'tencent/hy-3d-3.6', image_url: 'data:image/jpeg;base64,AAAA' })
+  })
+
+  it('starts nothing without room in the allowance or the budget, or without a key', async () => {
+    const f = maker(() => answer({ id: '3d-1' }))
+    for (const refused of ['off', 'allowance', 'budget'] as const) expect((await handleAI(post(START), deps({ reserveModel: async () => ({ refused }) }))).ok).toBe(false)
+    expect((await handleAI(post(START), deps({ modelKey: null }))).status).toBe(503)
+    expect(f).not.toHaveBeenCalled()
+  })
+
+  it('gives the booking back only when nothing was charged', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const d = deps()
+    maker(() => answer({ detail: 'credits of org 55' }, 402))
+    const res = await handleAI(post(START), d)
+    expect(await res.text()).not.toContain('55')
+    expect(d.releaseModel).toHaveBeenCalledTimes(1)
+    maker(() => { throw new TypeError('connection lost') })
+    await handleAI(post(START), d)
+    expect(d.releaseModel).toHaveBeenCalledTimes(1)
+    maker(() => answer({ status: 'failed' }))
+    expect(await (await handleAI(post(CHECK), d)).json()).toEqual({ result: { status: 'failed' } })
+    expect(d.releaseModel).toHaveBeenCalledTimes(2)
+  })
+
+  it('hands over the file, and never sends our key to where the file is kept', async () => {
+    const f = maker((url) => url.endsWith('/content') ? new Response(null, { status: 302, headers: { location: 'https://files.test/a.glb' } }) : url.startsWith('https://files') ? new Response('GLB') : answer({ status: 'completed' }))
+    const res = await handleAI(post(CHECK), deps())
+    expect(res.headers.get('content-type')).toBe('model/gltf-binary')
+    expect(await res.text()).toBe('GLB')
+    const [, init] = f.mock.calls.find(([u]) => String(u).startsWith('https://files'))!
+    expect(JSON.stringify(init)).not.toContain('OUR-3D-KEY')
+  })
+
+  it("does not hand over someone else's model", async () => {
+    const f = maker(() => answer({ status: 'completed' }))
+    for (const id of ['3d-2', '../models', 5]) expect(await (await handleAI(post({ job: 'model-check', id }), deps())).json()).toEqual({ result: { status: 'gone' } })
+    expect(f).not.toHaveBeenCalled()
   })
 })
 

@@ -18,13 +18,17 @@ Start with one picture:
 
 The first visit shows a furnished sample home to look around, with no key needed. The first upload asks once for an AI key, on the same screen.
 
-Under **Furniture**, one press adds a toilet, basin, shower or bathtub to a bathroom, against a wall and clear of the door. **Kitchen and laundry** does the same for counters, a sink, a hob with oven, a fridge, a dishwasher, wall cabinets, an island, a washer and a dryer: they line up side by side, cabinets hang above the counter, and windows and doorways stay clear. Drag, rotate or resize anything; overlaps, pieces in walls and blocked doors show in red. Select a piece to see the free space on each side of it, on the plan and in the panel, while you drag. **Hide furniture** shows the empty home. The full editor (walls, doors, windows, stairs, rooms, set scale) is there for anything the AI got wrong. Projects autosave in the browser, save to a file, and export as `.glb`.
+Under **Furniture**, one press adds a toilet, basin, shower or bathtub to a bathroom, against a wall and clear of the door. **Kitchen and laundry** does the same for counters, a sink, a hob with oven, a fridge, a dishwasher, wall cabinets, an island, a washer and a dryer: they line up side by side, cabinets hang above the counter, and windows and doorways stay clear. Drag, rotate or resize anything; overlaps, pieces in walls and blocked doors show in red. Select a piece to see the free space on each side of it, on the plan and in the panel, while you drag. **Hide furniture** shows the empty home.
+
+**Real furniture models.** Select a piece, then **Use a 3D file (.glb)** to show a real 3D model instead of the simple shape. It is always stretched to the exact size of the piece, so what fits stays right, and Floorimate says when the model and the size do not match. **Turn the front** turns it a quarter. With accounts switched on, a model can also be made from a photo, in about 4 to 8 minutes.
+
+The full editor (walls, doors, windows, stairs, rooms, set scale) is there for anything the AI got wrong. Projects autosave in the browser, save to a file, and export as `.glb`.
 
 You can also draw a plan entirely by hand with no AI at all.
 
 ## Share it
 
-- **View mode.** A calm, full-screen way to show the finished home to anyone, including older or non-technical family. One panel of big buttons: 3D model or Floor plan, a button per main room (furnished rooms first), Furniture, Room names and Low walls switches that say On or Off, and + / − / Reset instead of gestures. The floor plan is a drawn plan with the furniture, or the original uploaded plan. Open it with the View button; it opens by itself after processing on phones, and `?view=1` links straight to it. **Share** makes a picture, PDF, video tour, 3D model or CAD file, then opens the phone's own share menu, or saves the file where there is none. **Link** copies an address that opens a copy of the home on any device. The home is inside the address itself, so nothing is uploaded; the plan picture and furniture photos are left out.
+- **View mode.** A calm, full-screen way to show the finished home to anyone, including older or non-technical family. One panel of big buttons: 3D model or Floor plan, a button per main room (furnished rooms first), Furniture, Room names and Low walls switches that say On or Off, and + / − / Reset instead of gestures. The floor plan is a drawn plan with the furniture, or the original uploaded plan. Open it with the View button; it opens by itself after processing on phones, and `?view=1` links straight to it. **Share** makes a picture, PDF, video tour, 3D model or CAD file, then opens the phone's own share menu, or saves the file where there is none. **Link** copies an address that opens a copy of the home on any device. The home is inside the address itself, so nothing is uploaded; the plan picture, furniture photos and real furniture models are left out.
 - **Walk inside.** Stand in the home at eye level and walk through it. On a computer: W, A, S, D or the arrow keys, Shift to go faster, and drag or click to look around. On phones: a thumb circle to walk and a drag to look. **Walk through walls** is on at first; turn it off and walls, stairs and furniture stop you, but a door always lets you through and furniture never shuts you in. Doors open as you come near. Rooms have ceilings, lights and soft daylight worked out on the device, so walking is free. The **Photo** button turns the view you are standing in into a lifelike picture with the same AI as the renders below: straight away on a computer, after a second tap on phones.
 - **Lifelike renders.** The Render button in the 3D view turns the current view into a photo-like image with an image model (Gemini or OpenRouter). It keeps the layout and camera, and uses your furniture photos so the render shows your real pieces. About 4 to 7 US cents per render on your key.
 - **Walkthrough video.** A fly-around of the home, then an eye-level look around each main room, recorded in the browser (MP4 where the browser supports it, otherwise WebM).
@@ -70,6 +74,12 @@ With a Supabase project connected, the app gets a **Sign in** button (Google), s
    -- plan, counted 'ever' or by 'month', homes, photos, renders
    insert into ai_limits values ('free', 'ever', 1, 20, 0), ('pro', 'month', 20, 400, 40);
    insert into ai_budget (monthly_usd) values (20);
+   ```
+   3D models from photos are separate and stay off until you do the same for them. They run on OpenRouter ([Tencent Hunyuan 3D 3.6](https://openrouter.ai/tencent/hy-3d-3.6), listed at $1.30 to $1.40 each in December 2026), so they also need `supabase secrets set OPENROUTER_API_KEY=...`:
+   ```sql
+   -- plan, counted 'ever' or by 'month', pieces
+   insert into model_limits values ('free', 'ever', 0), ('pro', 'month', 5);
+   insert into model_budget (monthly_usd) values (20);
    ```
 5. Before opening it to people: publish a privacy policy with how long homes are kept, and change the landing page and this README where they say there is no server or account.
 6. On GitHub, Settings, Secrets and variables, Actions, Variables: add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, then run **Deploy to GitHub Pages**. For local work, put them in `.env.local` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.

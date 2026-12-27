@@ -1,5 +1,5 @@
 // Packs a project into a URL fragment so it can move between the chat widget and the web app
-// without any server. The plan image and furniture photos are left out to keep links short.
+// without any server. The plan image, furniture photos and 3D furniture models are left out to keep links short.
 import type { Project } from '../core/types'
 import { BRAND } from './brand'
 
@@ -11,7 +11,7 @@ const toB64url = (bytes: Uint8Array) => {
 const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 
 export async function encodeProject(p: Project): Promise<string> {
-  const lean: Project = { ...p, image: undefined, furniture: p.furniture.map(({ photo: _photo, ...f }) => f) }
+  const lean: Project = { ...p, image: undefined, furniture: p.furniture.map(({ photo: _photo, model: _model, ...f }) => f) }
   const stream = new Blob([JSON.stringify(lean)]).stream().pipeThrough(new CompressionStream('deflate-raw'))
   return toB64url(new Uint8Array(await new Response(stream).arrayBuffer()))
 }

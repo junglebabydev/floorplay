@@ -62,8 +62,9 @@ function Daylight({ phone }: { phone: boolean }) {
 function Interior({ walker, blocks, phone, onReady, onRoom }: { walker: React.MutableRefObject<Walker>; blocks: Blocks; phone: boolean; onReady: () => void; onRoom: (id: string | null) => void }) {
   const project = useStore((s) => s.project)!
   const showFurniture = useStore((s) => s.showFurniture)
+  const modelsReady = useStore((s) => s.modelsReady)
   const { gl, invalidate } = useThree()
-  const inside = useMemo(() => buildInterior(project, { cell: phone ? 0.3 : 0.25, furniture: showFurniture }), [project, showFurniture, phone])
+  const inside = useMemo(() => buildInterior(project, { cell: phone ? 0.3 : 0.25, furniture: showFurniture }), [project, showFurniture, phone, modelsReady]) // eslint-disable-line react-hooks/exhaustive-deps
   const throughWalls = useStore((s) => s.throughWalls)
   const bounds = useMemo(() => homeBounds(project), [project])
   const room = useRef<string | null>(null)

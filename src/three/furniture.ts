@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { FurnitureItem, FurnitureKind } from '../core/types'
 import { FURNITURE_KINDS } from '../core/catalog'
+import { modelObject } from './modelstore'
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>()
 export function mat(color: string, roughness = 0.7, metalness = 0, extra: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial {
@@ -374,7 +375,9 @@ export function buildFurniture(item: FurnitureItem): THREE.Group {
   const kit = new Kit()
   const def = FURNITURE_KINDS[item.kind] ?? FURNITURE_KINDS.other
   const gen = GENERATORS[item.kind] ?? GENERATORS.other
-  gen(kit, item.w, item.d, item.h, item.color || def.color, item.accent || def.accent || def.color, item)
+  const real = modelObject(item)
+  if (real) kit.g.add(real)
+  else gen(kit, item.w, item.d, item.h, item.color || def.color, item.accent || def.accent || def.color, item)
   kit.g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = item.kind !== 'rug' && !((o as THREE.Mesh).material as THREE.Material).transparent; o.receiveShadow = true } })
   kit.g.userData.itemId = item.id
   return kit.g

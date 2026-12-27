@@ -4,6 +4,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { del, get, set } from 'idb-keyval'
 import { setHosted } from '../ai/hosted'
 import type { Project } from '../core/types'
+import { allPieces } from '../core/pieces'
+import { getModel, keepFile } from './models'
 import { packHome, unpackHome, type Picture } from './homes'
 import { useStore, type ProjectMeta } from './store'
 
@@ -88,6 +90,7 @@ export async function openHome(id: string) {
     const c = await client()
     const { data } = must(await c.from('projects').select('home, updated_at').eq('id', id).single())
     const home = await unpackHome(data!.home as Project, async (path) => must(await c.storage.from('homes').download(path)).data!)
+    await loadModels(c, home)
     known.set(id, data!.updated_at)
     useStore.getState().setProject(home)
   } catch { notify('This home could not be opened. Check your connection.', 'error') }
@@ -108,6 +111,16 @@ export async function deleteHome(id: string) {
   await s.deleteRecent(id)
 }
 
+const modelPath = (owner: string, home: string, id: string) => `${owner}/${home}__model-${id}`
+/** Brings the furniture's 3D models from the account. A missing one leaves the simple shape. */
+async function loadModels(c: SupabaseClient, home: Project) {
+  await Promise.all([...new Set(allPieces(home).flatMap((f) => (f.model ? [f.model.id] : [])))].map(async (id) => {
+    if (await getModel(id)) return
+    const { data } = await c.storage.from('homes').download(modelPath(userId()!, home.id, id))
+    if (data) await keepFile(data)
+  }))
+}
+
 async function saveHome(p: Project) {
   const owner = userId()
   if (!owner || p.updatedAt === p.createdAt) return // signed out, or an untouched sample
@@ -120,13 +133,20 @@ async function saveHome(p: Project) {
   }
   const { home, pictures } = await packHome(p, owner)
   const before = must(await c.from('files').select('path').eq('project_id', p.id)).data!.map((f) => f.path as string)
+  // The 3D models of the furniture go beside the pictures. One this browser could not open stays as it is.
+  const models = [...new Set(allPieces(p).flatMap((f) => (f.model ? [f.model.id] : [])))]
+  const kept = models.map((id) => modelPath(owner, p.id, id))
+  for (const [i, path] of kept.entries()) {
+    const blob = before.includes(path) ? undefined : await getModel(models[i])
+    if (blob) pictures.push({ path, kind: 'furniture', blob })
+  }
   // Pictures first, so a saved home never points at a missing one.
   const added = pictures.filter((x) => !before.includes(x.path))
   for (const x of added) must(await c.storage.from('homes').upload(x.path, x.blob, { contentType: x.blob.type, upsert: true }))
   must(await c.from('projects').upsert({ id: p.id, owner, name: p.name.slice(0, 200), home, created_at: p.createdAt, updated_at: p.updatedAt }))
   known.set(p.id, p.updatedAt)
   if (added.length) must(await c.from('files').upsert(added.map((x: Picture) => ({ path: x.path, owner, project_id: p.id, kind: x.kind, size: x.blob.size }))))
-  const gone = before.filter((path) => !pictures.some((x) => x.path === path))
+  const gone = before.filter((path) => !kept.includes(path) && !pictures.some((x) => x.path === path))
   if (gone.length) {
     must(await c.storage.from('homes').remove(gone))
     must(await c.from('files').delete().in('path', gone))

@@ -8,6 +8,8 @@ export type HostedRequest =
   | { job: 'furniture'; images: ImageInput[]; hint: string; rooms: string[] }
   | { job: 'finishes'; images: ImageInput[]; rooms: string[] }
   | { job: 'room'; image: ImageInput; room: string }
+  | { job: 'model'; photo: ImageInput }
+  | { job: 'model-check'; id: string }
   | { job: 'render'; view: ImageInput; refs: { image: ImageInput; name: string }[]; floor?: string }
 
 export interface HostedConnection { url: string; headers: () => Promise<Record<string, string>> }
@@ -20,15 +22,33 @@ export const aiReady = (s: AISettings) => isConfigured(s) || connection != null
 export const renderReady = (s: AISettings) => canRender(s) || onHosted(s)
 
 export async function callHosted<T>(req: HostedRequest, signal?: AbortSignal): Promise<T> {
+  return resultOf<T>(await post(req, signal))
+}
+
+async function post(req: HostedRequest, signal?: AbortSignal): Promise<Response> {
   if (!connection) throw new AIError('Sign in first.', 'auth')
-  let res: Response
   try {
-    res = await fetch(connection.url, { method: 'POST', headers: { 'content-type': 'application/json', ...(await connection.headers()) }, body: JSON.stringify(req), signal })
+    return await fetch(connection.url, { method: 'POST', headers: { 'content-type': 'application/json', ...(await connection.headers()) }, body: JSON.stringify(req), signal })
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') throw e
     throw new AIError('Could not reach Floorimate. Check your connection.', 'network')
   }
+}
+
+async function resultOf<T>(res: Response): Promise<T> {
   const body = (await res.json().catch(() => null)) as { result?: T; error?: { message: string; kind: AIErrorKind } } | null
   if (!res.ok || body?.result === undefined) throw new AIError(body?.error?.message ?? `Floorimate error ${res.status}.`, body?.error?.kind ?? 'other')
   return body.result
+}
+
+// ---------- Furniture models ----------
+// These always use our server, even for a person with their own key: the provider does not answer web pages.
+
+export const modelsReady = () => connection != null
+/** Starts turning a photo into a 3D model. Returns the job to ask about. */
+export const startModelJob = async (photo: ImageInput) => (await callHosted<{ job: string }>({ job: 'model', photo })).job
+export async function checkModelJob(id: string): Promise<{ status: 'working' | 'failed' | 'gone' } | { status: 'done'; file: ArrayBuffer }> {
+  const res = await post({ job: 'model-check', id })
+  if (res.ok && res.headers.get('content-type')?.includes('gltf')) return { status: 'done', file: await res.arrayBuffer() }
+  return resultOf(res)
 }

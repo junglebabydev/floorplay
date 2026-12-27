@@ -9,6 +9,7 @@ import { clearances, gapText, SIDES } from '../../core/clearance'
 import { findClashes, labelPoint } from '../../core/geometry'
 import { uid, type FurnitureItem, type FurnitureKind, type Project, type Vec2 } from '../../core/types'
 import { useStore } from '../store'
+import { RealLook } from './RealLook'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
 
 /** Where a new piece lands: the selected room, else the middle of the plan. */
@@ -47,7 +48,7 @@ export function FurniturePanel() {
     try {
       const imgs = await Promise.all(photos.slice(0, 3).map((f) => prepareImage(f, { maxSide: 1024 })))
       const g = await identifyFurniture(ai, imgs, hint)
-      setGuess({ ...g, photo: await thumbnail(photos[0]) })
+      setGuess({ ...g, photo: await thumbnail(photos[0], 1024) })
     } catch (e) {
       notify((e as Error).message, 'error')
     } finally {
@@ -185,6 +186,7 @@ export function FurniturePanel() {
               <p className="mt-1.5 text-xs text-[#8a847a]">Allow about 60 cm to walk past. Left and right are as you face its front.</p>
             </div>
           )}
+          <RealLook key={item.id} item={item} onChange={setItem} />
           <Field label="Name"><input className={inputCls} value={item.name} onChange={(e) => setItem({ name: e.target.value }, `iname:${item.id}`)} /></Field>
           <Field label="Type">
             <select className={inputCls} value={item.kind} onChange={(e) => setItem({ kind: e.target.value as FurnitureKind })}>
@@ -196,9 +198,9 @@ export function FurniturePanel() {
               <Field key={k} label={{ w: 'Width', d: 'Depth', h: 'Height' }[k] + ' cm'}><input type="number" className={inputCls} value={cmInput(item[k])} onChange={(e) => setItem({ [k]: Math.max(1, +e.target.value) / 100, sizeSource: 'manual' }, `isize:${item.id}:${k}`)} /></Field>
             ))}
           </div>
-          <div className="grid grid-cols-[auto_auto_1fr] items-end gap-2">
-            <Field label="Colour"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={item.color} onChange={(e) => setItem({ color: e.target.value }, `icol:${item.id}`)} /></Field>
-            <Field label="Accent"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={item.accent ?? item.color} onChange={(e) => setItem({ accent: e.target.value }, `iacc:${item.id}`)} /></Field>
+          <div className={`grid ${item.model ? '' : 'grid-cols-[auto_auto_1fr]'} items-end gap-2`}>
+            {!item.model && <><Field label="Colour"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={item.color} onChange={(e) => setItem({ color: e.target.value }, `icol:${item.id}`)} /></Field>
+            <Field label="Accent"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={item.accent ?? item.color} onChange={(e) => setItem({ accent: e.target.value }, `iacc:${item.id}`)} /></Field></>}
             <Field label={`Rotation ${Math.round(item.rotation)}°`}><input type="range" min={0} max={359} step={1} value={item.rotation} onChange={(e) => setItem({ rotation: +e.target.value }, `irot:${item.id}`)} className="w-full accent-[#2f6f5e]" /></Field>
           </div>
           <Field label="Raised off the floor (cm)" hint="For pieces that sit on something else, like a TV on a console.">

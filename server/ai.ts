@@ -1,14 +1,16 @@
 // AI without a key: runs one of Floorimate's own AI jobs with our key, for a signed-in person.
 // Only the fixed jobs below can be asked for, never a free prompt, and each is booked against the
 // person's allowance and the monthly budget before it runs.
-import { AIError, type AIErrorKind, type ImageInput } from '../src/ai/client'
+import { AIError, type ImageInput } from '../src/ai/client'
 import type { HostedRequest } from '../src/ai/hosted'
 import type { AISettings } from '../src/ai/providers'
 import { renderLifelike } from '../src/ai/render'
 import { identifyFurniture, readFinishes, readRoomFinish, tracePlan } from '../src/ai/tasks'
+import { handleCheck, handleStart, type ModelDeps } from './model'
+import { bearer, fail, preflight, reply } from './reply'
 
 export type Refusal = 'off' | 'allowance' | 'budget'
-export interface AIDeps {
+export interface AIDeps extends ModelDeps {
   /** The id of the person this token belongs to, or null. */
   userOf: (token: string) => Promise<string | null>
   reserve: (user: string, job: 'home' | 'photo' | 'render', model: string, cost: number) => Promise<{ id: number } | { refused: Refusal }>
@@ -25,12 +27,6 @@ const REFUSED: Record<Refusal, string> = {
   budget: 'Floorimate has reached its AI budget for this month. Connect your own AI key to carry on.',
 }
 const MAX_BODY = 16_000_000
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'authorization, apikey, content-type' }
-
-export const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'content-type': 'application/json' } })
-export const fail = (status: number, message: string, kind: AIErrorKind = 'other') => reply(status, { error: { message, kind } })
-export const preflight = () => new Response(null, { status: 204, headers: CORS })
-export const bearer = (req: Request) => req.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1] ?? ''
 
 class BadRequest extends Error {}
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
@@ -69,15 +65,19 @@ export async function handleAI(req: Request, deps: AIDeps): Promise<Response> {
   const token = bearer(req)
   const user = token ? await deps.userOf(token) : null
   if (!user) return fail(401, 'Sign in again to carry on.', 'auth')
-  if (!deps.ai) return fail(503, REFUSED.off)
 
-  let job: Prepared
+  let job: Prepared | { photo: ImageInput } | { check: unknown }
   try {
     if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY) throw new BadRequest()
     const raw = await req.text()
     if (raw.length > MAX_BODY) throw new BadRequest()
-    job = prepare(JSON.parse(raw))
+    const body = JSON.parse(raw)
+    job = body.job === 'model' ? { photo: image(body.photo) } : body.job === 'model-check' ? { check: body.id } : prepare(body)
   } catch { return fail(400, 'This request could not be read. Try a smaller picture.') }
+
+  if ('photo' in job) return handleStart(user, job.photo, deps, req.signal)
+  if ('check' in job) return handleCheck(user, job.check, deps, req.signal)
+  if (!deps.ai) return fail(503, REFUSED.off)
 
   const p = deps.ai.providers[deps.ai.active]
   const model = (job.kind === 'render' ? p.imageModel : job.kind === 'photo' ? p.photoModel : undefined) ?? p.model

@@ -219,7 +219,8 @@ export function buildHome(p: Project): HomeObjects {
 export function disposeObject(o: THREE.Object3D) {
   o.traverse((c) => {
     const m = c as THREE.Mesh
-    if (m.isMesh) m.geometry?.dispose()
+    // Every copy of a real furniture model draws the same geometry, which stays loaded.
+    if (m.isMesh && !m.geometry?.userData.shared) m.geometry?.dispose()
   })
 }
 

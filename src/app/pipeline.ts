@@ -136,7 +136,7 @@ export async function addDetails(ai: AISettings, project: Project, input: Detail
       const img = await prepareImage(file, { maxSide: 1024 })
       const g = await identifyFurniture(ai, [img], hint, signal, roomNames)
       report('furniture', 'running', `${++done} of ${n}: ${g.name}`)
-      return { ...g, photo: await thumbnail(file) }
+      return { ...g, photo: await thumbnail(file, 1024) }
     })
     signal?.throwIfAborted()
     const failed: unknown[] = []
