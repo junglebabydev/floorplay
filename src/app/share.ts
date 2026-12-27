@@ -1,5 +1,6 @@
 // Packs a project into a URL fragment so it can move between the chat widget and the web app
 // without any server. The plan image, furniture photos and 3D furniture models are left out to keep links short.
+import { checkedProject } from '../core/floors'
 import type { Project } from '../core/types'
 import { BRAND } from './brand'
 
@@ -11,16 +12,15 @@ const toB64url = (bytes: Uint8Array) => {
 const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 
 export async function encodeProject(p: Project): Promise<string> {
-  const lean: Project = { ...p, image: undefined, furniture: p.furniture.map(({ photo: _photo, model: _model, ...f }) => f) }
+  const plain = <T extends Pick<Project, 'image' | 'furniture'>>(f: T): T => ({ ...f, image: undefined, furniture: f.furniture.map(({ photo: _photo, model: _model, ...it }) => it) })
+  const lean: Project = { ...plain(p), otherFloors: p.otherFloors?.map(plain) }
   const stream = new Blob([JSON.stringify(lean)]).stream().pipeThrough(new CompressionStream('deflate-raw'))
   return toB64url(new Uint8Array(await new Response(stream).arrayBuffer()))
 }
 
 export async function decodeProject(data: string): Promise<Project> {
   const stream = new Blob([fromB64url(data)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
-  const p = JSON.parse(await new Response(stream).text())
-  if (p?.version !== 1 || !Array.isArray(p.walls) || !Array.isArray(p.rooms)) throw new Error('This link does not contain a Floorimate project.')
-  return { furniture: [], openings: [], ...p } as Project
+  return checkedProject(JSON.parse(await new Response(stream).text()), 'This link does not contain a Floorimate project.')
 }
 
 export const APP_URL = BRAND.app

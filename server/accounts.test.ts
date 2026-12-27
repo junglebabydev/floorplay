@@ -1,4 +1,4 @@
-// Runs the real migration in an in-memory Postgres, with stand-ins for the parts Supabase provides.
+// Runs the real migrations in an in-memory Postgres, with stand-ins for the parts Supabase provides.
 import { readdirSync, readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -14,7 +14,7 @@ beforeAll(async () => {
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
-    create table storage.objects (bucket_id text, name text);
+    create table storage.objects (bucket_id text, name text, metadata jsonb);
     alter table storage.objects enable row level security;
     create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
     grant usage on schema public, auth, storage to anon, authenticated, service_role;
@@ -76,6 +76,26 @@ describe('Who can see what', () => {
   })
 })
 
+describe('Storage limits', () => {
+  const picture = (who: string, name: string, mb: number) => as(who, `insert into storage.objects values ('homes', '${who}/${name}', '{"size": ${mb * 1048576}}') returning name`)
+  it('stops new pictures at 100 MB, for that person only, and lets them make room', async () => {
+    expect(await picture(A, 'a', 60)).toBe(1)
+    expect(await picture(A, 'b', 40)).toBe(1)
+    await expect(picture(A, 'c', 1)).rejects.toThrow(/row-level security/)
+    expect(await picture(B, 'a', 1)).toBe(1)
+    expect(await as(A, `delete from storage.objects where name = '${A}/b' returning name`)).toBe(1)
+    expect(await picture(A, 'c', 1)).toBe(1)
+  })
+
+  it('stops at 30 homes, but still saves changes to the ones there', async () => {
+    const save = (id: string) => as(A, `insert into public.projects (id, name, home) values ('${id}', 'Home', '{}') on conflict (owner, id) do update set name = 'Changed' returning id`)
+    for (let i = 0; i < 30; i++) await save(`h${i}`)
+    await expect(save('h30')).rejects.toThrow(/up to 30 homes/)
+    expect(await save('h3')).toBe(1)
+    expect(await addHome(B)).toBe(1)
+  })
+})
+
 describe('AI limits', () => {
   it('is off until limits and a budget are set', async () => {
     expect(await reserve()).toEqual({ refused: 'off' })
@@ -86,9 +106,9 @@ describe('AI limits', () => {
   it('stops at the free allowance, for that person and that job only', async () => {
     await limits()
     expect((await reserve()).id).toBeGreaterThan(0)
-    expect(await reserve()).toEqual({ refused: 'allowance' })
+    expect(await reserve()).toEqual({ refused: 'allowance', limit: 1 })
     expect((await reserve('photo')).id).toBeGreaterThan(0)
-    expect(await reserve('render')).toEqual({ refused: 'allowance' })
+    expect(await reserve('render')).toEqual({ refused: 'allowance', limit: 0 })
     expect((await reserve('home', 0.06, B)).id).toBeGreaterThan(0)
   })
 
@@ -98,7 +118,7 @@ describe('AI limits', () => {
     await db.exec(`insert into public.usage (owner, job, model, cost_usd, created_at) select '${A}', 'home', 'm', 0, now() - interval '40 days' from generate_series(1, 5)`)
     expect((await reserve()).id).toBeGreaterThan(0)
     await db.exec(`update public.subscriptions set renews_at = now() - interval '1 day'`)
-    expect(await reserve()).toEqual({ refused: 'allowance' })
+    expect(await reserve()).toEqual({ refused: 'allowance', limit: 1 })
   })
 
   it('stops everyone at the monthly budget', async () => {

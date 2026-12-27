@@ -58,6 +58,26 @@ describe('AI without a key', () => {
     expect(f).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [TRACE, 1, 'You have used your 1 floor plan.'],
+    [{ job: 'render', view: IMAGE, refs: [] }, 0, 'Free accounts do not include lifelike pictures.'],
+  ])('says which allowance ran out', async (body, limit, says) => {
+    const res = await handleAI(post(body), deps({ reserve: async () => ({ refused: 'allowance' as const, limit }) }))
+    expect((await res.json()).error.message).toContain(says)
+  })
+
+  it('says the problem is ours when our key is refused, and points to the fix in the log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    provider(() => answer({ error: { message: 'billing for project 123' } }, 403))
+    const d = deps()
+    const res = await handleAI(post(TRACE), d)
+    const { message } = (await res.json()).error
+    expect(message).toContain('on our side')
+    expect(message).not.toContain('123')
+    expect(JSON.stringify(log.mock.calls)).toContain('GEMINI_API_KEY')
+    expect(d.release).toHaveBeenCalledWith(7)
+  })
+
   it('gives the allowance back when the provider turned us away, without showing why', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     provider(() => answer({ error: { message: 'quota for project 123' } }, 429))

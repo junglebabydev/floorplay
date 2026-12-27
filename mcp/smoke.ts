@@ -25,6 +25,7 @@ const result = await client.callTool({
       { name: 'Living', polygon: [[100, 125], [500, 125], [500, 875], [100, 875]], area_m2: 19.2, floor: null },
       { name: 'Bedroom', polygon: [[500, 125], [900, 125], [900, 875], [500, 875]], area_m2: 19.2, floor: 'parquet' },
     ],
+    stairs: [{ direction: 'up', path: [[540, 830], [540, 600]], x1: 510, y1: 830, x2: 570, y2: 830 }],
     furniture: [
       { kind: 'bed', name: 'IKEA MALM queen bed', width_cm: 176, depth_cm: 209, height_cm: 100, color: '#f2f1ec', accent: '#efe9dd', room: 'Bedroom' },
       { kind: 'sofa', name: '3-seater sofa', width_cm: 240, depth_cm: 95, height_cm: 86, color: '#a49c91', accent: '#5a3a26', room: 'Living' },
@@ -35,8 +36,8 @@ const result = await client.callTool({
 const text = (result.content as { type: string; text?: string }[]).find((c) => c.type === 'text')?.text
 console.log('isError:', result.isError ?? false)
 console.log('summary:\n' + text)
-const project = (result.structuredContent as { project?: { furniture: unknown[]; walls: unknown[] } })?.project
-console.log('structuredContent.project:', project ? `${project.walls.length} walls, ${project.furniture.length} pieces` : 'MISSING')
+const project = (result.structuredContent as { project?: { furniture: unknown[]; walls: unknown[]; stairs?: unknown[] } })?.project
+console.log('structuredContent.project:', project ? `${project.walls.length} walls, ${project.furniture.length} pieces, ${project.stairs?.length ?? 0} stairs` : 'MISSING')
 
 const res = await client.readResource({ uri: (tool._meta as { ui: { resourceUri: string } }).ui.resourceUri })
 const c = res.contents[0] as { mimeType?: string; text?: string }

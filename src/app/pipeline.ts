@@ -9,6 +9,7 @@ import { extractFrames } from '../ai/video'
 import { identifyFurniture, readFinishes, tracePlan, type FurnitureGuess, type RoomFinishes } from '../ai/tasks'
 import type { AISettings } from '../ai/providers'
 import { arrangeFurniture } from '../core/arrange'
+import { withAllStairs } from '../core/floors'
 import { FURNITURE_KINDS } from '../core/catalog'
 import { guessScale } from '../core/ops'
 import { normalizeTrace } from '../core/trace'
@@ -156,7 +157,7 @@ export async function addDetails(ai: AISettings, project: Project, input: Detail
   if (!guesses.length) report('arrange', 'skipped')
   else {
     report('arrange', 'running')
-    const res = arrangeFurniture(project, guesses.map((g) => ({
+    const res = arrangeFurniture(withAllStairs(project), guesses.map((g) => ({
       room: g.room || undefined,
       item: { id: uid('item'), kind: g.kind, name: g.name, w: g.w, d: g.d, h: g.h, color: g.color, accent: g.accent, elevation: FURNITURE_KINDS[g.kind].elevation, photo: g.photo, notes: g.notes, sizeSource: g.sizeSource },
     })), project.furniture)

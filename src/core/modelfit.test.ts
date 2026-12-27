@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fitScale, guessTurn, nextTurn, squareYaw, stretched, turnedSize } from './modelfit'
+import { addFloor, openFloor, openFloorId } from './floors'
 import type { ModelRef } from './types'
 import { allPieces, editPiece } from './pieces'
 import { sampleProject } from './sample'
@@ -58,10 +59,11 @@ describe('fitting a model to a piece', () => {
 describe('pieces on every floor', () => {
   it('finds and changes a piece on a floor that is not open', () => {
     const p = sampleProject(), up = { ...p.furniture[0], id: 'up' }
-    const home = { ...p, otherFloors: [{ furniture: [up] }] }
+    const other = addFloor(p, 'upstairs')
+    const home = openFloor({ ...other, furniture: [up] }, openFloorId(p))
     expect(allPieces(home)).toHaveLength(p.furniture.length + 1)
-    const next = editPiece(home, 'up', { name: 'Upstairs' }) as typeof home
-    expect(next.otherFloors[0].furniture[0].name).toBe('Upstairs')
+    const next = editPiece(home, 'up', { name: 'Upstairs' })
+    expect(next.otherFloors![0].furniture[0].name).toBe('Upstairs')
     expect(next.furniture).toBe(p.furniture)
     expect(editPiece(p, 'none', {})).toEqual(p)
   })

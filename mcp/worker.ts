@@ -5,5 +5,5 @@ import { makeFetchHandler } from './http'
 const handle = makeFetchHandler(widgetHtml)
 
 export default {
-  fetch: (request: Request) => handle(request),
+  fetch: (request: Request, env: { OPENAI_CHALLENGE?: string }) => handle(request, { openaiChallenge: env.OPENAI_CHALLENGE }),
 }

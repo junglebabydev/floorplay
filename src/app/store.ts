@@ -2,10 +2,11 @@ import { create } from 'zustand'
 import { del, get, set } from 'idb-keyval'
 import { defaultAISettings, type AISettings } from '../ai/providers'
 import { emptyProject, type Project } from '../core/types'
+import { onFloor, openFloor, openFloorId } from '../core/floors'
 import { touch } from '../core/ops'
 import { loadLicense, saveLicense, type License, type ProFeature } from './pro'
 
-export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'room' | 'scale'
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'room' | 'scale' | 'move'
 export type ViewMode = '2d' | '3d' | 'split'
 export type Panel = 'plan' | 'rooms' | 'furniture'
 export type Selection = { type: 'wall' | 'opening' | 'stair' | 'room' | 'furniture'; id: string } | null
@@ -28,23 +29,31 @@ interface State {
   cutWalls: boolean
   showLabels: boolean
   showImage: boolean
+  /** Every floor of the house in 3D, instead of the open one. */
+  allFloors: boolean
+  /** The floor below (or above) shown faintly on the plan. */
+  showOtherFloor: boolean
+  /** Goes up when the plan should be shown whole again. */
+  planMoved: number
   ai: AISettings
   settingsOpen: boolean
   /** Adding home photos and furniture to the open home. */
   addOpen: boolean
+  /** Choosing suggested furniture for the empty rooms of the open home. */
+  suggestOpen: boolean
   license: License | null
   /** Open Pro dialog, with the feature that sent the person there (if any). */
   proOpen: { feature?: ProFeature } | null
   renderOpen: boolean
   /** View mode: the full-screen, senior-friendly viewer. */
   viewOpen: boolean
-  /** Walk mode: inside the home at eye level, starting in this room if given. */
-  walkOpen: { room?: string } | null
+  /** Walk mode: inside the home at eye level, starting in this room if given. `floor` is where the person is now. */
+  walkOpen: { room?: string; floor?: string } | null
   /** Walk mode: whether you pass through walls and furniture instead of being stopped by them. */
   throughWalls: boolean
   /** Walkthrough video being recorded: progress 0..1. */
   recording: number | null
-  toast: { text: string; tone: 'info' | 'error' } | null
+  toast: { text: string; tone: 'info' | 'error'; /** Offers to take back the edit this is about. */ undo?: boolean } | null
   /** Goes up when a real furniture model is ready to draw (models.ts), so the 3D views draw it. */
   modelsReady: number
   /** Pieces whose 3D model is being made from a photo. */
@@ -57,18 +66,20 @@ interface State {
   setProject: (p: Project | null) => void
   /** Applies an edit. Edits with the same key within a second merge into one undo step (for drags). */
   update: (fn: (p: Project) => Project, key?: string) => void
+  /** Opens another floor of the home. Looking at a floor is not an edit. */
+  showFloor: (id: string) => void
   undo: () => void
   redo: () => void
   select: (s: Selection) => void
   setTool: (t: Tool) => void
   setView: (v: ViewMode) => void
   setPanel: (p: Panel) => void
-  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls') => void
+  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls' | 'allFloors' | 'showOtherFloor') => void
   setAI: (ai: AISettings) => void
   openSettings: (open: boolean) => void
   setLicense: (l: License | null) => void
   openPro: (o: { feature?: ProFeature } | null) => void
-  notify: (text: string, tone?: 'info' | 'error') => void
+  notify: (text: string, tone?: 'info' | 'error', undo?: boolean) => void
   loadRecent: () => Promise<void>
   openRecent: (id: string) => Promise<void>
   deleteRecent: (id: string) => Promise<void>
@@ -103,9 +114,13 @@ export const useStore = create<State>((setState, getState) => ({
   cutWalls: true,
   showLabels: true,
   showImage: true,
+  allFloors: false,
+  showOtherFloor: true,
+  planMoved: 0,
   ai: loadAI(),
   settingsOpen: false,
   addOpen: false,
+  suggestOpen: false,
   license: typeof window === 'undefined' ? null : loadLicense(),
   proOpen: null,
   renderOpen: false,
@@ -121,7 +136,7 @@ export const useStore = create<State>((setState, getState) => ({
   lastEditKey: null,
   lastEditAt: 0,
 
-  setProject: (p) => setState({ project: p, selection: null, past: [], future: [], tool: 'select', addOpen: false, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
+  setProject: (p) => setState({ project: p, toast: getState().toast?.undo ? null : getState().toast, selection: null, past: [], future: [], tool: 'select', addOpen: false, suggestOpen: false, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
   update: (fn, key) => {
     const s = getState()
     if (!s.project) return
@@ -134,17 +149,24 @@ export const useStore = create<State>((setState, getState) => ({
       future: [],
       lastEditKey: key ?? null,
       lastEditAt: now,
+      // Its Undo button would now take back this edit instead.
+      toast: s.toast?.undo ? null : s.toast,
     })
+  },
+  showFloor: (id) => {
+    const p = getState().project
+    if (!p || id === openFloorId(p)) return
+    setState({ project: openFloor(p, id), selection: null, tool: 'select', lastEditKey: null })
   },
   undo: () => {
     const s = getState()
     if (!s.project || !s.past.length) return
-    setState({ project: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.project, ...s.future], selection: null, lastEditKey: null })
+    setState({ project: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.project, ...s.future], selection: null, lastEditKey: null, toast: s.toast?.undo ? null : s.toast })
   },
   redo: () => {
     const s = getState()
     if (!s.project || !s.future.length) return
-    setState({ project: s.future[0], future: s.future.slice(1), past: [...s.past, s.project], selection: null, lastEditKey: null })
+    setState({ project: s.future[0], future: s.future.slice(1), past: [...s.past, s.project], selection: null, lastEditKey: null, toast: s.toast?.undo ? null : s.toast })
   },
   select: (selection) => setState({ selection }),
   setTool: (tool) => setState({ tool, selection: tool === 'select' ? getState().selection : null }),
@@ -158,9 +180,9 @@ export const useStore = create<State>((setState, getState) => ({
   openSettings: (settingsOpen) => setState({ settingsOpen }),
   setLicense: (license) => { saveLicense(license); setState({ license }) },
   openPro: (proOpen) => setState({ proOpen }),
-  notify: (text, tone = 'info') => {
-    setState({ toast: { text, tone } })
-    setTimeout(() => { if (getState().toast?.text === text) setState({ toast: null }) }, tone === 'error' ? 8000 : 4000)
+  notify: (text, tone = 'info', undo) => {
+    setState({ toast: { text, tone, undo } })
+    setTimeout(() => { if (getState().toast?.text === text) setState({ toast: null }) }, undo ? 12000 : tone === 'error' ? 8000 : 4000)
   },
   loadRecent: async () => {
     try { setState({ recent: ((await get('projects')) as ProjectMeta[] | undefined) ?? [] }) } catch { /* no IndexedDB here */ }
@@ -204,3 +226,9 @@ export function newProject(name?: string) {
 }
 
 export const project = () => useStore.getState().project
+
+/** An edit for the floor that is open now, to make later: the person may have opened another one while the AI was working. */
+export function laterOnThisFloor(): (edit: (p: Project) => Project) => void {
+  const s = useStore.getState(), home = s.project?.id, floor = s.project ? openFloorId(s.project) : ''
+  return (edit) => { if (useStore.getState().project?.id === home) useStore.getState().update((p) => onFloor(p, floor, edit)) }
+}

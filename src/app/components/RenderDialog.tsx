@@ -5,9 +5,10 @@ import { renderReady, onHosted } from '../../ai/hosted'
 import { PROVIDERS } from '../../ai/providers'
 import { renderLifelike, type RenderReference } from '../../ai/render'
 import { AIError, type ImageInput } from '../../ai/client'
+import { openFloor, storeysOf } from '../../core/floors'
 import { pointInPolygon } from '../../core/geometry'
 import type { FloorFinish, Project } from '../../core/types'
-import { clearLine, walkBlocks } from '../../core/walk'
+import { clearLine, storeyBlocks } from '../../core/walk'
 import { onTouch } from '../device'
 import { captureView, download } from '../exports'
 import { canUse, watermarked } from '../pro'
@@ -34,14 +35,16 @@ const toInput = (dataUrl: string): ImageInput => {
 function visibleRefs(p: Project): RenderReference[] {
   const cam = sceneRegistry.camera
   const v = new THREE.Vector3()
-  const blocks = useStore.getState().walkOpen ? walkBlocks(p, false).walls : null
+  // In walk mode every floor is at its own height.
+  const house = useStore.getState().walkOpen ? storeysOf(p) : null, here = house?.findIndex((s) => s.floor.id === (p.floor?.id ?? s.floor.id)) ?? 0
+  const blocks = house && storeyBlocks(house, here, false).walls, y = house?.[here].elevation ?? 0
   return p.furniture
     .filter((f) => f.photo && f.kind !== 'rug')
     .filter((f) => {
       if (!cam) return true
       // At eye level, walls hide what is in the other rooms, so their photos would only mislead.
       if (blocks && !clearLine([cam.position.x, cam.position.z], [f.x, f.y], blocks)) return false
-      v.set(f.x, (f.elevation ?? 0) + f.h / 2, f.y).project(cam)
+      v.set(f.x, y + (f.elevation ?? 0) + f.h / 2, f.y).project(cam)
       return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1
     })
     .sort((a, b) => b.w * b.d - a.w * a.d)
@@ -64,7 +67,8 @@ export function RenderDialog() {
   const [result, setResult] = useState<string | null>(null)
   const [error, setError] = useState<Problem | null>(null)
   const abort = useRef<AbortController | null>(null)
-  const p = project!
+  // The floor you are walking on may not be the one that is open.
+  const p = useMemo(() => (walkOpen?.floor ? openFloor(project!, walkOpen.floor) : project!), [project, walkOpen?.floor])
   const refs = useMemo(() => visibleRefs(p), [p])
   const close = () => { abort.current?.abort(); useStore.setState({ renderOpen: false }) }
   const mark = watermarked(license)

@@ -160,8 +160,20 @@ function axesOf(poly: Vec2[]): Vec2[] {
   return axes
 }
 
+/** True when the boxes around two polygons do not touch, so the polygons cannot either. Cheap, and true for most pairs in a home. */
+export function boxesApart(p: Vec2[], q: Vec2[]): boolean {
+  for (const k of [0, 1] as const) {
+    let p0 = Infinity, p1 = -Infinity, q0 = Infinity, q1 = -Infinity
+    for (const v of p) { if (v[k] < p0) p0 = v[k]; if (v[k] > p1) p1 = v[k] }
+    for (const v of q) { if (v[k] < q0) q0 = v[k]; if (v[k] > q1) q1 = v[k] }
+    if (p1 < q0 || q1 < p0) return true
+  }
+  return false
+}
+
 /** Separating-axis test for two convex polygons; true when they overlap by more than eps. */
 export function convexOverlap(p: Vec2[], q: Vec2[], eps = 0.01): boolean {
+  if (boxesApart(p, q)) return false
   for (const axis of [...axesOf(p), ...axesOf(q)]) {
     const pp = p.map((v) => dot(v, axis)), qq = q.map((v) => dot(v, axis))
     if (Math.max(...pp) - eps <= Math.min(...qq) || Math.max(...qq) - eps <= Math.min(...pp)) return false
@@ -227,19 +239,15 @@ export function findClashes(p: Pick<Project, 'walls' | 'openings' | 'stairs' | '
       if (convexOverlap(fps.get(solid[i].id)!, fps.get(solid[j].id)!)) out.push({ kind: 'furniture', a: solid[i].id, b: solid[j].id })
   const wallsById = new Map(p.walls.map((w) => [w.id, w]))
   const stairs = (p.stairs ?? []).map((s) => ({ id: s.id, steps: stairSteps(s) }))
+  // Only the solid parts of a wall count: a sofa may stand in front of a window.
+  const walls = p.walls.map((w) => ({ id: w.id, shapes: wallPieces(w, p.openings).filter((pc) => pc.bottom < 0.05).map((pc) => wallFootprint(w, pc.from, pc.to)) }))
+  const swings = p.openings.map((o) => { const w = wallsById.get(o.wallId); return { id: o.id, zone: w && doorSwingZone(w, o) } })
   for (const f of solid) {
     const fp = fps.get(f.id)!
     for (const s of stairs) if (s.steps.some((q) => convexOverlap(fp, q, 0.03))) out.push({ kind: 'stairs', item: f.id, stair: s.id })
-    for (const w of p.walls) {
-      // Only the solid parts of the wall count: a sofa may stand in front of a window.
-      const pieces = wallPieces(w, p.openings).filter((pc) => pc.bottom < 0.05)
-      if (pieces.some((pc) => convexOverlap(fp, wallFootprint(w, pc.from, pc.to), 0.02))) { out.push({ kind: 'wall', item: f.id, wall: w.id }); break }
-    }
-    for (const o of p.openings) {
-      const w = wallsById.get(o.wallId)
-      const zone = w && doorSwingZone(w, o)
-      if (zone && convexOverlap(fp, zone, 0.03)) out.push({ kind: 'door', item: f.id, opening: o.id })
-    }
+    const wall = walls.find((w) => w.shapes.some((s) => convexOverlap(fp, s, 0.02)))
+    if (wall) out.push({ kind: 'wall', item: f.id, wall: wall.id })
+    for (const { id, zone } of swings) if (zone && convexOverlap(fp, zone, 0.03)) out.push({ kind: 'door', item: f.id, opening: id })
   }
   return out
 }

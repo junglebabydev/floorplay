@@ -16,6 +16,7 @@ const args: ShowHomeArgs = {
     { name: 'Bedroom', polygon: [[500, 125], [900, 125], [900, 875], [500, 875]], area_m2: 19.2, floor: null },
   ],
   dimensions: [],
+  stairs: [],
   finishes: [{ room: 'bedroom', floor: 'parquet', floor_color: '#9A5A2B', wall_color: '#ffffff' }, { room: 'Garage', floor: 'tile', floor_color: '#000000', wall_color: '#000000' }],
   furniture: [
     { kind: 'bed', name: 'Queen bed', width_cm: 176, depth_cm: 209, height_cm: 100, color: '#ffffff', accent: '#eeeeee', room: 'Bedroom' },
@@ -47,5 +48,39 @@ describe('buildHome (MCP show_home)', () => {
 
   it('refuses a plan with no walls', () => {
     expect(() => buildHome({ ...args, walls: [] })).toThrow(/walls/)
+  })
+})
+
+describe('what the plan shows besides rooms', () => {
+  const box = (x0: number, y0: number, x1: number, y1: number) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+  const piece = (kind: string, room: string) => ({ kind, name: kind, width_cm: 60, depth_cm: 60, height_cm: 90, color: '#ffffff', accent: '#eeeeee', room })
+  const plan: ShowHomeArgs = {
+    ...args, finishes: [],
+    rooms: [
+      { name: 'Kitchen', polygon: box(100, 125, 500, 875), area_m2: 19.2, floor: null },
+      { name: 'Bath', polygon: box(500, 125, 900, 875), area_m2: 19.2, floor: null },
+    ],
+    furniture: [piece('kitchen-counter', 'Kitchen'), piece('kitchen-sink', 'Kitchen'), piece('hob', 'Kitchen'), piece('toilet', 'Bath'), piece('dining-table', 'Kitchen')],
+  }
+
+  it('builds stairs', () => {
+    const { project, summary } = buildHome({ ...plan, furniture: [], stairs: [{ direction: 'up', path: [[200, 800], [200, 300]], x1: 150, y1: 800, x2: 250, y2: 800 }] })
+    expect(project.stairs).toHaveLength(1)
+    expect(project.stairs![0].direction).toBe('up')
+    expect(summary).toMatch(/1 flight of stairs/)
+  })
+
+  it('lines kitchen pieces up along one wall and keeps clear of them', () => {
+    const { project, summary } = buildHome(plan)
+    const run = project.furniture.filter((f) => ['kitchen-counter', 'kitchen-sink', 'hob'].includes(f.kind))
+    expect(run).toHaveLength(3)
+    expect(new Set(run.map((f) => f.rotation)).size).toBe(1)
+    expect(project.furniture).toHaveLength(5)
+    expect(summary).toMatch(/No clashes/)
+  })
+
+  it('takes an answer without the optional lists', () => {
+    const { walls, openings, rooms, name, image_width, image_height } = args
+    expect(buildHome({ walls, openings, rooms, name, image_width, image_height } as ShowHomeArgs).project.rooms).toHaveLength(2)
   })
 })

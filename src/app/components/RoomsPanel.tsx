@@ -7,7 +7,7 @@ import { FLOOR_FINISHES, FLOOR_FINISH_LIST } from '../../core/catalog'
 import { polygonArea, roomAreaText } from '../../core/geometry'
 import { WALL_COLOR } from '../../core/paint'
 import type { FloorFinish } from '../../core/types'
-import { useStore } from '../store'
+import { laterOnThisFloor, useStore } from '../store'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
 
 export function RoomsPanel() {
@@ -22,10 +22,11 @@ export function RoomsPanel() {
     if (!aiReady(ai)) { openSettings(true); return }
     setBusy(true)
     setNote('')
+    const edit = laterOnThisFloor()
     try {
       const im = await prepareImage(files[0], { maxSide: 1024 })
       const g = await readRoomFinish(ai, im, room.name)
-      update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, floor: g.floor, floorColor: g.floorColor, wallColor: g.wallColor } : r)) }))
+      edit((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, floor: g.floor, floorColor: g.floorColor, wallColor: g.wallColor } : r)) }))
       setNote(`${FLOOR_FINISHES[g.floor].label} floor. ${g.notes}`)
     } catch (e) {
       notify((e as Error).message, 'error')

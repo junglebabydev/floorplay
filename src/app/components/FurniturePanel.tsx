@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, Copy, ImagePlus, RotateCw, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Copy, ImagePlus, RotateCw, Trash2, WandSparkles, X } from 'lucide-react'
 import { prepareImage, thumbnail } from '../../ai/image'
 import { identifyFurniture, type FurnitureGuess } from '../../ai/tasks'
 import { aiReady } from '../../ai/hosted'
@@ -8,6 +8,7 @@ import { BATHROOM_KINDS, fixtureRooms, KITCHEN_KINDS, LAUNDRY_KINDS, placeFixtur
 import { clearances, gapText, SIDES } from '../../core/clearance'
 import { findClashes, labelPoint } from '../../core/geometry'
 import { uid, type FurnitureItem, type FurnitureKind, type Project, type Vec2 } from '../../core/types'
+import { withAllStairs } from '../../core/floors'
 import { useStore } from '../store'
 import { RealLook } from './RealLook'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
@@ -34,11 +35,13 @@ export function FurniturePanel() {
   const [addKind, setAddKind] = useState<FurnitureKind>('sofa')
   const lastRoom = useStore((s) => (s.selection?.type === 'room' ? s.selection.id : undefined))
 
-  const clashes = useMemo(() => findClashes(p), [p.walls, p.openings, p.stairs, p.furniture]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Stairs drawn on the next floor come out on this one too.
+  const here = useMemo(() => withAllStairs(p), [p.walls, p.openings, p.stairs, p.rooms, p.furniture, p.floor, p.otherFloors]) // eslint-disable-line react-hooks/exhaustive-deps
+  const clashes = useMemo(() => findClashes(here), [here]) // eslint-disable-line react-hooks/exhaustive-deps
   const clashIds = useMemo(() => new Set(clashes.flatMap((c) => (c.kind === 'furniture' ? [c.a, c.b] : [c.item]))), [clashes])
   const item = selection?.type === 'furniture' ? p.furniture.find((f) => f.id === selection.id) : undefined
 
-  const gaps = useMemo(() => (item ? clearances(p, item) : []), [p.walls, p.openings, p.stairs, p.furniture, item]) // eslint-disable-line react-hooks/exhaustive-deps
+  const gaps = useMemo(() => (item ? clearances(here, item) : []), [p.walls, p.openings, p.stairs, p.furniture, item]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const identify = async () => {
     if (!photos.length) return
@@ -65,7 +68,7 @@ export function FurniturePanel() {
   const addFixture = (kind: FurnitureKind) => {
     const { label, w, d, h, color, accent, elevation } = FURNITURE_KINDS[kind]
     const base = { id: uid('item'), kind, name: label, w, d, h, color, accent, elevation, sizeSource: 'manual' as const }
-    const placed = placeFixture(p, base, fixtureRooms(p, kind, { roomId: lastRoom, itemId: item?.id }))
+    const placed = placeFixture(here, base, fixtureRooms(p, kind, { roomId: lastRoom, itemId: item?.id }))
     if (!placed) { const [x, y] = dropPoint(p); show({ ...base, x, y, rotation: 0 }); return }
     show(placed.item)
     if (!placed.fits) notify(`No clear wall space for the ${label.toLowerCase()} in ${placed.room.name}. Make it smaller or move it.`)
@@ -88,7 +91,9 @@ export function FurniturePanel() {
 
   return (
     <div>
-      <div className="px-4 pt-4"><Button className="w-full" onClick={() => useStore.setState({ addOpen: true })} data-testid="panel-add"><ImagePlus size={15} /> Add several pieces at once</Button></div>
+      <div className="space-y-2 px-4 pt-4"><Button className="w-full" onClick={() => useStore.setState({ addOpen: true })} data-testid="panel-add"><ImagePlus size={15} /> Add several pieces at once</Button>
+        {p.rooms.length > 0 && <Button className="w-full" onClick={() => useStore.setState({ suggestOpen: true })} data-testid="panel-suggest"><WandSparkles size={15} /> Suggest a layout for empty rooms</Button>}
+      </div>
       <Section title="Add from photos">
         {!guess ? (
           <div className="space-y-2">
