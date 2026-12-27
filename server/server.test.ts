@@ -4,6 +4,7 @@ import { setModelFetch } from '../src/ai/model3d'
 import { defaultAISettings } from '../src/ai/providers'
 import { handleDeleteAccount } from './account'
 import { handleAI, type AIDeps } from './ai'
+import { cloudRun } from './cloudrun'
 
 const IMAGE = { mediaType: 'image/png', base64: 'AAAA' }
 const TRACE = { job: 'trace', image: IMAGE, hint: 'left unit' }
@@ -11,6 +12,7 @@ const PLAN = { walls: [{ x1: 0, y1: 0, x2: 900, y2: 0, exterior: true }], openin
 const answer = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
 const gemini = (data: unknown) => answer({ candidates: [{ content: { parts: [{ text: JSON.stringify(data) }] } }] })
 const post = (body: unknown, token = 'good') => new Request('https://x.test', { method: 'POST', headers: token ? { authorization: `Bearer ${token}` } : {}, body: typeof body === 'string' ? body : JSON.stringify(body) })
+const REF = '11111111-2222-4333-8444-555555555555'
 const userOf = async (t: string) => (t === 'good' ? 'ann' : null)
 
 function deps(over: Partial<AIDeps> = {}) {
@@ -19,7 +21,10 @@ function deps(over: Partial<AIDeps> = {}) {
   return {
     userOf, ai, reserve: vi.fn(async () => ({ id: 7 })), release: vi.fn(async () => {}),
     modelKey: 'OUR-3D-KEY', reserveModel: vi.fn(async () => ({ id: 9 })), releaseModel: vi.fn(async () => {}), linkModel: vi.fn(async () => {}),
-    modelOf: vi.fn(async (user: string, ref: string) => (user === 'ann' && ref === '3d-1' ? 9 : null)), ...over,
+    modelOf: vi.fn(async (user: string, ref: string) => (user === 'ann' && ref === '3d-1' ? 9 : null)),
+    lightServer: { start: vi.fn(async (_home: string, _result: string) => true) }, reserveLight: vi.fn(async () => ({ id: 5, ref: REF })), releaseLight: vi.fn(async () => {}), failLight: vi.fn(async () => {}),
+    lightOf: vi.fn(async (user: string, ref: string) => (user === 'ann' && ref === REF ? { id: 5, began: Date.now() - 60_000 } : null)), storeHome: vi.fn(async () => ({ home: 'https://files.test/home', result: 'https://files.test/result' })),
+    resultOf: vi.fn(async () => null as Awaited<ReturnType<AIDeps['resultOf']>>), removeLight: vi.fn(async () => {}), oldLight: vi.fn(async () => [] as string[]), ...over,
   }
 }
 function provider(respond: () => Response) {
@@ -177,5 +182,91 @@ describe('Delete my data', () => {
     const d = account(1)
     expect((await handleDeleteAccount(post('', 'bad'), d)).status).toBe(401)
     expect(d.log).toEqual([])
+  })
+})
+
+describe('Near-photo homes', () => {
+  const START = { job: 'light', home: 'H4sIAAAA' }, CHECK = { job: 'light-check', id: REF }
+  const status = async (res: Response) => (await res.json()).result?.status
+
+  it('books the home, stores it and starts the job with the two addresses', async () => {
+    const d = deps()
+    expect(await (await handleAI(post(START), d)).json()).toEqual({ result: { job: REF } })
+    expect(d.reserveLight).toHaveBeenCalledWith('ann', 0.45)
+    expect(d.lightServer!.start).toHaveBeenCalledWith('https://files.test/home', 'https://files.test/result', expect.anything())
+    expect(d.releaseLight).not.toHaveBeenCalled()
+  })
+
+  it('starts nothing when it is off, used up, over budget, or not a home', async () => {
+    const start = vi.fn(async () => true), lightServer = { start }
+    for (const refused of ['off', 'allowance', 'budget'] as const) expect((await handleAI(post(START), deps({ lightServer, reserveLight: async () => ({ refused }) }))).ok).toBe(false)
+    expect((await handleAI(post(START), deps({ lightServer: null }))).status).toBe(503)
+    for (const home of [undefined, 'AAAA', 'H4sI..']) expect((await handleAI(post({ job: 'light', home }), deps({ lightServer }))).status).toBe(400)
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('takes the booking back only when nothing can be running', async () => {
+    const away = deps({ lightServer: { start: async () => false } })
+    expect((await handleAI(post(START), away)).status).toBe(503)
+    expect(away.releaseLight).toHaveBeenCalledTimes(1)
+    expect(away.removeLight).toHaveBeenCalledWith([REF])
+    const lost = deps({ lightServer: { start: async () => { throw new Error('cut off') } } })
+    expect((await handleAI(post(START), lost)).status).toBe(503)
+    expect(lost.releaseLight).not.toHaveBeenCalled()
+  })
+
+  it('says it is still working, then gives the address of the file, and only to its owner', async () => {
+    expect(await status(await handleAI(post(CHECK), deps()))).toBe('working')
+    const d = deps({ resultOf: vi.fn(async () => ({ url: 'https://files.test/done' })) })
+    expect(await (await handleAI(post(CHECK), d)).json()).toEqual({ result: { status: 'done', url: 'https://files.test/done' } })
+    for (const id of [REF.replace('1', '2'), '../start', 7]) {
+      expect(await status(await handleAI(post({ job: 'light-check', id }), d))).toBe('gone')
+      await handleAI(post({ job: 'light-done', id }), d)
+    }
+    expect(d.removeLight).not.toHaveBeenCalled()
+    await handleAI(post({ job: 'light-done', id: REF }), d)
+    expect(d.removeLight).toHaveBeenCalledWith([REF])
+  })
+
+  it('keeps the cost of a failed job, and gives up on one that never answers', async () => {
+    for (const over of [{ resultOf: async () => 'failed' as const }, { lightOf: async () => ({ id: 5, began: Date.now() - 61 * 60_000 }) }]) {
+      const d = deps(over)
+      expect(await status(await handleAI(post(CHECK), d))).toBe('failed')
+      expect(d.failLight).toHaveBeenCalledWith(5)
+      expect(d.releaseLight).not.toHaveBeenCalled()
+    }
+  })
+})
+
+describe('Google Cloud Run', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const SIGNAL = new AbortController().signal
+  async function server() {
+    const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])
+    const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey('pkcs8', pair.privateKey)).toString('base64')}\n-----END PRIVATE KEY-----\n`
+    return { pair, run: cloudRun('projects/p/locations/us-central1/jobs/light', JSON.stringify({ client_email: 'starter@p.test', private_key: pem })) }
+  }
+
+  it('signs in with the key file and starts one task with the two addresses', async () => {
+    const { pair, run } = await server()
+    const f = vi.fn(async (url: string, _init: RequestInit) => (url.includes('oauth2') ? answer({ access_token: 'T' }) : answer({ name: 'x' })))
+    vi.stubGlobal('fetch', f)
+    expect(await run.start('https://a.test', 'https://b.test', SIGNAL)).toBe(true)
+    const [head, claims, sig] = (f.mock.calls[0][1].body as URLSearchParams).get('assertion')!.split('.')
+    expect(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', pair.publicKey, Buffer.from(sig, 'base64url'), new TextEncoder().encode(`${head}.${claims}`))).toBe(true)
+    expect(JSON.parse(Buffer.from(claims, 'base64url').toString())).toMatchObject({ iss: 'starter@p.test', aud: 'https://oauth2.googleapis.com/token' })
+    expect(f.mock.calls[1][0]).toBe('https://run.googleapis.com/v2/projects/p/locations/us-central1/jobs/light:run')
+    expect(JSON.parse(f.mock.calls[1][1].body as string).overrides).toEqual({ taskCount: 1, containerOverrides: [{ env: [{ name: 'HOME_URL', value: 'https://a.test' }, { name: 'RESULT_URL', value: 'https://b.test' }] }] })
+  })
+
+  it('says no when Google turns it away, and throws when the answer is lost', async () => {
+    const { run } = await server(), first = { answers: [401] }
+    vi.stubGlobal('fetch', async () => answer({}, first.answers.shift()!))
+    expect(await run.start('a', 'b', SIGNAL)).toBe(false)
+    first.answers = [200, 429]
+    expect(await run.start('a', 'b', SIGNAL)).toBe(false)
+    let calls = 0
+    vi.stubGlobal('fetch', async () => { if (calls++) throw new Error('cut off'); return answer({ access_token: 'T' }) })
+    await expect(run.start('a', 'b', SIGNAL)).rejects.toThrow('cut off')
   })
 })

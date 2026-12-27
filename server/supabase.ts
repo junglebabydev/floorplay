@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { defaultAISettings, type AISettings } from '../src/ai/providers'
 import type { AccountDeps } from './account'
 import type { AIDeps } from './ai'
+import { cloudRun } from './cloudrun'
 
 declare const Deno: { env: { get: (name: string) => string | undefined } }
 
@@ -22,11 +23,21 @@ function ourAI(): AISettings | null {
   return null
 }
 
+function lightServer() {
+  const job = Deno.env.get('LIGHT_JOB'), key = Deno.env.get('LIGHT_KEY')
+  return job && key ? cloudRun(job, key) : null
+}
+
 const must = (error: { message: string } | null) => { if (error) throw new Error(error.message) }
 
 export function connect(): AIDeps & AccountDeps {
   const db = admin()
-  const bucket = db.storage.from('homes')
+  const bucket = db.storage.from('homes'), light = db.storage.from('light')
+  const removeLight = async (refs: string[]) => {
+    if (!refs.length) return
+    must((await light.remove(refs.flatMap((r) => [`${r}/home.gz`, `${r}/result`]))).error)
+    must((await db.from('light_jobs').update({ cleared: true }).in('ref', refs)).error)
+  }
   return {
     ai: ourAI(),
     userOf: async (token) => (await db.auth.getUser(token)).data.user?.id ?? null,
@@ -48,6 +59,42 @@ export function connect(): AIDeps & AccountDeps {
       must(error)
       return data?.id ?? null
     },
+    lightServer: lightServer(),
+    reserveLight: async (p_owner, p_cost) => {
+      const { data, error } = await db.rpc('reserve_light', { p_owner, p_cost })
+      must(error)
+      return data
+    },
+    releaseLight: async (id) => must((await db.from('light_jobs').delete().eq('id', id)).error),
+    failLight: async (id) => must((await db.from('light_jobs').update({ failed: true }).eq('id', id)).error),
+    lightOf: async (owner, ref) => {
+      const { data, error } = await db.from('light_jobs').select('id, created_at').eq('owner', owner).eq('ref', ref).eq('failed', false).eq('cleared', false).maybeSingle()
+      must(error)
+      return data && { id: data.id, began: Date.parse(data.created_at) }
+    },
+    storeHome: async (ref, home) => {
+      must((await light.upload(`${ref}/home.gz`, home, { contentType: 'application/gzip' })).error)
+      const [read, put] = await Promise.all([light.createSignedUrl(`${ref}/home.gz`, 2 * 3600), light.createSignedUploadUrl(`${ref}/result`)])
+      must(read.error)
+      must(put.error)
+      return { home: read.data!.signedUrl, result: put.data!.signedUrl }
+    },
+    resultOf: async (ref) => {
+      const { data, error } = await light.list(ref)
+      must(error)
+      const file = data?.find((f) => f.name === 'result')
+      if (!file) return null
+      if (String(file.metadata?.mimetype).startsWith('text/')) return 'failed'
+      const link = await light.createSignedUrl(`${ref}/result`, 3600)
+      must(link.error)
+      return { url: link.data!.signedUrl }
+    },
+    removeLight,
+    oldLight: async (date) => {
+      const { data, error } = await db.from('light_jobs').select('ref').eq('cleared', false).lt('created_at', date.toISOString()).limit(100)
+      must(error)
+      return (data ?? []).map((j) => j.ref)
+    },
     release: async (id) => must((await db.from('usage').delete().eq('id', id)).error),
     listFiles: async (user) => {
       const { data, error } = await bucket.list(user, { limit: 100 })
@@ -55,6 +102,11 @@ export function connect(): AIDeps & AccountDeps {
       return (data ?? []).map((f) => `${user}/${f.name}`)
     },
     removeFiles: async (paths) => must((await bucket.remove(paths)).error),
-    removeUser: async (user) => must((await db.auth.admin.deleteUser(user)).error),
+    removeUser: async (user) => {
+      const { data, error } = await db.from('light_jobs').select('ref').eq('owner', user).eq('cleared', false)
+      must(error)
+      await removeLight((data ?? []).map((j) => j.ref))
+      must((await db.auth.admin.deleteUser(user)).error)
+    },
   }
 }

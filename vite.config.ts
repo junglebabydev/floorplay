@@ -4,12 +4,13 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'node:path'
 
-/** Pages can hold two versions of a text: <!--accounts-->with accounts on<!--else-->off<!--end-->. */
-export const pickText = (html: string, accounts: boolean) =>
+/** Pages can hold two versions of a text: <!--accounts-->with accounts on<!--else-->off<!--end-->. Text for near-photo homes: <!--near-photo-->...<!--end-->. */
+export const pickText = (html: string, accounts: boolean, nearPhoto = false) =>
   html.replace(/<!--accounts-->([\s\S]*?)<!--else-->([\s\S]*?)<!--end-->/g, (_, on: string, off: string) => (accounts ? on : off))
-const accountsText = (accounts: boolean): Plugin => ({
+    .replace(/<!--near-photo-->([\s\S]*?)<!--end-->/g, (_, on: string) => (nearPhoto ? on : ''))
+const accountsText = (accounts: boolean, nearPhoto: boolean): Plugin => ({
   name: 'accounts-text',
-  transformIndexHtml: { order: 'pre', handler: (html) => pickText(html, accounts) },
+  transformIndexHtml: { order: 'pre', handler: (html) => pickText(html, accounts, nearPhoto) },
 })
 
 // Relative base so the build works at any path (GitHub Pages serves it under /floorplay/).
@@ -19,7 +20,7 @@ export default defineConfig(({ command, mode }) => {
   if (command === 'build' && accounts && !env.VITE_CONTACT_EMAIL) throw new Error('Accounts are on, so the privacy page needs VITE_CONTACT_EMAIL (.env.production).')
   return {
     base: './',
-    plugins: [accountsText(accounts), react(), tailwindcss()],
+    plugins: [accountsText(accounts, env.VITE_NEAR_PHOTO === 'on'), react(), tailwindcss()],
     build: {
       chunkSizeWarningLimit: 2000,
       rollupOptions: {
