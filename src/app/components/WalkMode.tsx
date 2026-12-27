@@ -4,12 +4,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { Camera, Footprints, X } from 'lucide-react'
+import { Camera, Footprints, SlidersHorizontal, X } from 'lucide-react'
 import { homeBounds } from '../../core/cameras'
 import { floorName, footing, openFloorId, storeyHeight, storeysOf, wholePlan, type Storey } from '../../core/floors'
 import { pointInPolygon } from '../../core/geometry'
 import { sunDirection } from '../../core/light'
 import { EYE, roomSpot, storeyBlocks, walkFree, walkRooms, walkStep, type Blocks, type Spot } from '../../core/walk'
+import { backWish, cutBehind, gentleBack, TRIM, viewSolids } from '../../core/smallroom'
 import type { Vec2 } from '../../core/types'
 import { buildInterior, type Interior as InteriorFloor } from '../../three/interior'
 import { skyTexture } from '../../three/textures'
@@ -24,7 +25,7 @@ const KEYS: Record<string, [forward: number, side: number, turn: number]> = {
 }
 
 /** Everything the controls change between frames, kept out of React so moving stays smooth. */
-interface Walker { at: Vec2; /** Which floor, and the height of the feet: where they are, and as shown while they catch up. */ storey: number; y: number; climbing: boolean; shown: number; facing: number; tilt: number; keys: Set<string>; fast: boolean; stick: Vec2; speed: Vec2; wake: () => void }
+interface Walker { at: Vec2; /** Which floor, and the height of the feet: where they are, and as shown while they catch up. */ storey: number; y: number; climbing: boolean; shown: number; facing: number; tilt: number; /** How fast the keys turn the view, and how far it stands behind the person in a small room. */ turning: number; back: number; keys: Set<string>; fast: boolean; stick: Vec2; speed: Vec2; wake: () => void }
 
 const NOWHERE: Vec2 = [1e6, 1e6]
 /** Two floors may have rooms with the same id. */
@@ -79,8 +80,22 @@ function Interior({ walker, house, blocks, phone, onReady, onRoom }: { walker: R
     return { root, floors }
   }, [house, showFurniture, phone, modelsReady]) // eslint-disable-line react-hooks/exhaustive-deps
   const throughWalls = useStore((s) => s.throughWalls)
+  const outsideWalls = useStore((s) => s.outsideWalls)
+  const stepBack = useStore((s) => s.stepBack)
+  const solids = useMemo(() => house.map((s) => viewSolids(s, showFurniture)), [house, showFurniture])
+  // Leaves out what is behind the person when the view has stepped back through it. Always there, because adding
+  // it later would make every surface be prepared again, with a stutter.
+  const cutter = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e4), [])
+  /** Whether the last picture asked for another one, so the time since then is real. */
+  const running = useRef(false), shadowAge = useRef(0)
   const bounds = useMemo(() => homeBounds(wholePlan(project)), [project])
   const room = useRef<string | null>(null)
+  useEffect(() => {
+    gl.clippingPlanes = [cutter]
+    return () => { gl.clippingPlanes = []; sceneRegistry.standing = undefined }
+  }, [gl, cutter])
+  useEffect(() => { inside.floors.forEach((f) => f.showOutside(outsideWalls)); invalidate() }, [inside, outsideWalls, invalidate])
+  useEffect(() => invalidate(), [stepBack, invalidate])
   useEffect(() => {
     // Only doors move, so the sun's shadows are drawn again just for them.
     gl.shadowMap.autoUpdate = false
@@ -93,7 +108,8 @@ function Interior({ walker, house, blocks, phone, onReady, onRoom }: { walker: R
     const start = walker.current.storey
     const todo = inside.floors.map((f, i) => ({ f, far: Math.abs(i - start) })).sort((a, b) => a.far - b.far).map(({ f }) => f.bake)
     const work = () => {
-      const until = performance.now() + 18
+      // Small pieces while the person is moving, so walking stays smooth from the start.
+      const until = performance.now() + (running.current ? 5 : 18)
       while (performance.now() < until) if (todo[0].next().done) {
         todo.shift()
         invalidate()
@@ -106,10 +122,12 @@ function Interior({ walker, house, blocks, phone, onReady, onRoom }: { walker: R
   }, [inside]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useFrame(({ camera, size }, delta) => {
-    const w = walker.current, dt = Math.min(delta, 0.1)
+    const w = walker.current, dt = running.current ? Math.min(delta, 0.05) : 1 / 60
     let forward = -w.stick[1], side = w.stick[0], turn = 0
     if (!dialogOpen()) for (const k of w.keys) { const [f, s, t] = KEYS[k]; forward += f; side += s; turn += t }
-    w.facing += turn * TURN * dt
+    w.turning += (turn * TURN - w.turning) * (1 - Math.exp(-dt * 14))
+    if (Math.abs(w.turning) < 0.005 && !turn) w.turning = 0
+    w.facing += w.turning * dt
     const l = Math.hypot(forward, side), k = (l > 1 ? 1 / l : 1) * (w.fast ? RUN : WALK)
     const c = Math.cos(w.facing), s = Math.sin(w.facing)
     const goal: Vec2 = [(forward * c - side * s) * k, (forward * s + side * c) * k]
@@ -130,17 +148,30 @@ function Interior({ walker, house, blocks, phone, onReady, onRoom }: { walker: R
     const rising = Math.abs(w.y - w.shown) > 0.002
     if (!rising) w.shown = w.y
     const doors = inside.floors.map((f, i) => f.moveDoors(i === w.storey ? w.at : NOWHERE, dt)).some(Boolean)
-    if (doors) gl.shadowMap.needsUpdate = true
+    // Drawing the shadows costs more than the picture itself, so moving doors get new ones a few times a second.
+    if (doors ? ++shadowAge.current >= 6 : shadowAge.current) { gl.shadowMap.needsUpdate = true; shadowAge.current = 0 }
 
     const cam = camera as THREE.PerspectiveCamera, fov = size.width < size.height ? 74 : 62
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix() }
-    cam.position.set(w.at[0], w.shown + EYE, w.at[1])
     cam.rotation.set(w.tilt, -w.facing - Math.PI / 2, 0, 'YXZ')
-    const now = house[w.storey].floor.rooms.find((r) => r.polygon.length >= 3 && pointInPolygon(w.at, r.polygon))?.id ?? null
+    const inRoom = house[w.storey].floor.rooms.find((r) => r.polygon.length >= 3 && pointInPolygon(w.at, r.polygon)), now = inRoom?.id ?? null
+    // In a small room the view steps back, through the wall behind if it must, so the room fits in the picture.
+    const high = Math.tan((fov * Math.PI) / 360), lens = { high, wide: (high * size.width) / size.height, tilt: w.tilt }
+    const wish = stepBack && !w.climbing ? gentleBack(w.at, w.facing, backWish(inRoom), lens, solids[w.storey]) : 0
+    w.back += (wish - w.back) * (1 - Math.exp(-dt * (wish < w.back ? 16 : 5)))
+    const settling = Math.abs(wish - w.back) > 0.003
+    if (!settling) w.back = wish
+    const fx = Math.cos(w.facing), fy = Math.sin(w.facing), eye: Vec2 = [w.at[0] - fx * w.back, w.at[1] - fy * w.back]
+    cam.position.set(eye[0], w.shown + EYE, eye[1])
+    sceneRegistry.standing = w.at
+    const cut = w.back > 0 ? cutBehind(w.at, w.facing, w.back, solids[w.storey]) : null
+    if (cut) { cutter.normal.set(cut.n[0], 0, cut.n[1]); cutter.constant = -(cut.at[0] * cut.n[0] + cut.at[1] * cut.n[1]) - TRIM } else { cutter.normal.set(0, 1, 0); cutter.constant = 1e4 }
+    inside.floors.forEach((f, i) => f.clearDoors(w.back > 0.02 && i === w.storey ? eye : null, w.at))
     const key = roomKey(w.storey, now ?? '')
     if (key !== room.current) { room.current = key; onRoom(w.storey, now) }
     // Still pictures are not drawn again, which saves the phone's battery.
-    if (moving || rising || doors || turn || l) invalidate()
+    running.current = Boolean(moving || rising || doors || w.turning || l || settling)
+    if (running.current) invalidate()
   })
   return <primitive object={inside.root} />
 }
@@ -173,6 +204,8 @@ export function WalkMode() {
   const project = useStore((s) => s.project)!
   const first = useStore((s) => s.walkOpen)?.room
   const throughWalls = useStore((s) => s.throughWalls)
+  const outsideWalls = useStore((s) => s.outsideWalls)
+  const stepBack = useStore((s) => s.stepBack)
   const toggle = useStore((s) => s.toggle)
   const showFurniture = useStore((s) => s.showFurniture)
   const phone = useMemo(onTouch, [])
@@ -192,11 +225,12 @@ export function WalkMode() {
     return { ...(room ? roomSpot(room, blocks[storey]) : { at: homeBounds(project).centre, facing: 0 }), storey, y, climbing: false, shown: y }
   }
   const walker = useRef<Walker>(null as unknown as Walker)
-  if (!walker.current) walker.current = { ...spotIn(start, first), tilt: -0.06, keys: new Set(), fast: false, stick: [0, 0], speed: [0, 0], wake: () => {} }
+  if (!walker.current) walker.current = { ...spotIn(start, first), tilt: -0.06, turning: 0, back: 0, keys: new Set(), fast: false, stick: [0, 0], speed: [0, 0], wake: () => {} }
   const [room, setRoom] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
   const [moved, setMoved] = useState(false)
   const [locked, setLocked] = useState(false)
+  const [options, setOptions] = useState(false)
   const surface = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: number; x: number; y: number; far: number } | null>(null)
 
@@ -208,7 +242,7 @@ export function WalkMode() {
   }
   const goto = (key: string) => {
     const [storey, ...id] = key.split(':')
-    Object.assign(walker.current, spotIn(+storey, id.join(':')), { speed: [0, 0], tilt: -0.06 })
+    Object.assign(walker.current, spotIn(+storey, id.join(':')), { speed: [0, 0], tilt: -0.06, turning: 0, back: 0 })
     walker.current.wake()
   }
   const photo = () => {
@@ -266,6 +300,7 @@ export function WalkMode() {
   const onDown = (e: React.PointerEvent) => {
     if (locked) { document.exitPointerLock(); return }
     if (drag.current) return
+    setOptions(false)
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }
     e.currentTarget.setPointerCapture(e.pointerId)
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -289,6 +324,11 @@ export function WalkMode() {
 
   const ground = house.find((s) => s.floor.level === 0)!
   const known = room && rooms.flatMap((list, i) => list.map((r) => roomKey(i, r.room.id))).includes(room)
+  const switches: [key: 'outsideWalls' | 'throughWalls' | 'stepBack', on: boolean, label: string, hint: string, testId: string][] = [
+    ['outsideWalls', outsideWalls, 'Show outside walls', 'Off hides them. The inner walls stay.', 'walk-outside'],
+    ['throughWalls', throughWalls, 'Walk through walls', 'Off makes walls and furniture stop you.', 'walk-through'],
+    ['stepBack', stepBack, 'See more in small rooms', 'The view steps back so the room fits.', 'walk-back'],
+  ]
   const pill = 'rounded-full bg-[#1f1d1a]/80 px-4 py-2 text-center text-sm font-medium text-white'
   return (
     <div className="fixed inset-0 z-40 select-none bg-[#dfe6ea] text-[#1f1d1a]" data-testid="walk-mode">
@@ -300,7 +340,7 @@ export function WalkMode() {
       </Canvas>
       <div ref={surface} data-testid="walk-surface" aria-label="Drag to look around" className={`absolute inset-0 touch-none ${locked ? 'cursor-none' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
 
-      <div className="absolute left-3 right-3 top-3 z-10 flex flex-wrap items-center gap-2 sm:right-auto" style={{ marginTop: 'env(safe-area-inset-top)' }}>
+      <div className="absolute left-3 right-3 top-3 z-20 flex flex-wrap items-center gap-2 sm:right-auto" style={{ marginTop: 'env(safe-area-inset-top)' }}>
         <button onClick={close} data-testid="walk-close" className="flex min-h-[48px] items-center gap-1.5 rounded-[13px] border-2 border-[#d6d1c7] bg-white px-3.5 text-base font-semibold"><X size={18} /> Leave</button>
         {rooms.some((r) => r.length) && (
           <select aria-label="Go to a room" value={known ? room : ''} onChange={(e) => { goto(e.target.value); e.target.blur() }} data-testid="walk-room"
@@ -312,18 +352,24 @@ export function WalkMode() {
             })}
           </select>
         )}
-        <button onClick={(e) => { toggle('throughWalls'); e.currentTarget.blur() }} aria-pressed={throughWalls} data-testid="walk-through" title="When this is off, walls, stairs and furniture stop you"
-          className="flex min-h-[48px] items-center gap-2 rounded-[13px] border-2 border-[#d6d1c7] bg-white px-3.5 text-base font-semibold">
-          Walk through walls
-          <span className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${throughWalls ? 'bg-[#234c41] text-white' : 'bg-[#ece8e0] text-[#5d5850]'}`}>{throughWalls ? 'On' : 'Off'}</span>
-        </button>
+        <button onClick={() => setOptions(!options)} aria-expanded={options} aria-label="View options" data-testid="walk-options" className="flex min-h-[48px] items-center gap-1.5 rounded-[13px] border-2 border-[#d6d1c7] bg-white px-3.5 text-base font-semibold"><SlidersHorizontal size={18} /> Walls</button>
+        {options && (
+          <div className="w-full rounded-[13px] border-2 border-[#d6d1c7] bg-white p-1 sm:absolute sm:right-0 sm:top-[56px] sm:w-[340px]" data-testid="walk-menu">
+            {switches.map(([key, on, label, hint, id]) => (
+              <button key={key} onClick={(e) => { toggle(key); e.currentTarget.blur() }} aria-pressed={on} data-testid={id} className="flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2 text-left hover:bg-[#f6f5f2]">
+                <span><span className="block text-base font-semibold">{label}</span><span className="block text-[13px] text-[#5d5850]">{hint}</span></span>
+                <span className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${on ? 'bg-[#234c41] text-white' : 'bg-[#ece8e0] text-[#5d5850]'}`}>{on ? 'On' : 'Off'}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {locked && <div className="pointer-events-none absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80 shadow" />}
 
       <div className={`pointer-events-none absolute inset-x-3 z-10 flex flex-col items-center gap-2 ${phone ? 'top-[132px]' : 'bottom-6 px-40'}`}>
-        {!ready && <div className={pill} data-testid="walk-light">Working out the light…</div>}
-        {locked ? <div className={pill}>Press Esc to get your mouse back. Press P for a photo.</div>
+        {!ready && !options && <div className={pill} data-testid="walk-light">Working out the light…</div>}
+        {options ? null : locked ? <div className={pill}>Press Esc to get your mouse back. Press P for a photo.</div>
           : !moved && <div className={pill} data-testid="walk-hint">{phone ? 'Push the circle to walk. Drag the picture to look around.' : 'Walk with W, A, S, D or the arrow keys. Drag to look around, or click to look with the mouse.'}</div>}
       </div>
 
