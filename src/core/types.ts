@@ -44,6 +44,9 @@ export interface Stair {
   color?: string
 }
 
+/** A tape measure left on the plan, from one point to another. */
+export interface Measure { id: string; a: Vec2; b: Vec2 }
+
 export type FloorFinish = 'marble' | 'parquet' | 'wood' | 'tile' | 'carpet' | 'concrete' | 'deck' | 'plain'
 
 export interface Room {
@@ -132,6 +135,7 @@ export interface Floor {
   stairs?: Stair[]
   rooms: Room[]
   furniture: FurnitureItem[]
+  measures?: Measure[]
 }
 
 /**
@@ -152,6 +156,7 @@ export interface Project {
   stairs?: Stair[]
   rooms: Room[]
   furniture: FurnitureItem[]
+  measures?: Measure[]
   /** Which floor is open. Missing on homes with one floor. */
   floor?: Pick<Floor, 'id' | 'name' | 'level'>
   otherFloors?: Floor[]

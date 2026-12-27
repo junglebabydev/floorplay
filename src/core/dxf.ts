@@ -11,6 +11,7 @@ const LAYERS: Record<Layer, { name: string; color: number }> = {
   rooms: { name: 'ROOMS', color: 8 },
   'room-text': { name: 'ROOM-TEXT', color: 7 },
   furniture: { name: 'FURNITURE', color: 3 },
+  sizes: { name: 'SIZES', color: 5 },
   'furniture-text': { name: 'FURNITURE-TEXT', color: 3 },
 }
 
@@ -45,8 +46,10 @@ export function toDXF(d: Drawing, opts: DXFOptions = {}): string {
   g(0, 'ENDSEC')
 
   g(0, 'SECTION'); g(2, 'ENTITIES')
-  const text = (layer: string, at: Vec2, s: string, size: number) => {
+  const text = (layer: string, at: Vec2, s: string, size: number, turn = 0) => {
     g(0, 'TEXT'); g(8, layer); g(10, X(at)); g(20, Y(at)); g(40, size * 1000); g(1, ascii(s)); g(72, 1); g(73, 2); g(11, X(at)); g(21, Y(at))
+    // Turns the other way with y up.
+    if (turn) g(50, -turn)
   }
   for (const q of d.prims) {
     const layer = LAYERS[q.layer].name
@@ -58,7 +61,7 @@ export function toDXF(d: Drawing, opts: DXFOptions = {}): string {
     } else if (q.t === 'arc') {
       const [a0, a1] = arcAnglesYUp(q.c, q.from, q.to)
       g(0, 'ARC'); g(8, layer); g(10, X(q.c)); g(20, Y(q.c)); g(40, q.r * 1000); g(50, (a0 * 180) / Math.PI); g(51, (a1 * 180) / Math.PI)
-    } else text(layer, q.at, q.text, q.size)
+    } else text(layer, q.at, q.text, q.size, q.turn)
   }
   const below: Vec2 = [d.min[0], d.max[1] + 0.6]
   if (opts.title) text('NOTES', [ (d.min[0] + d.max[0]) / 2, d.min[1] - 0.5 ], opts.title, 0.3)

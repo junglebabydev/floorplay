@@ -30,7 +30,7 @@ const along = (w: Wall, q: Vec2): number => dot(sub(q, w.a), wallDir(w))
 const beside = (w: Wall, q: Vec2): number => Math.abs(dot(sub(q, w.a), wallNormal(w)))
 
 /** The part of a wall that a line runs along, if any. */
-function runs(w: Wall, a: Vec2, b: Vec2, loose: number): Span[] {
+export function runs(w: Wall, a: Vec2, b: Vec2, loose: number): Span[] {
   if (beside(w, a) > loose || beside(w, b) > loose || Math.abs(dot(wallDir(w), sub(b, a))) < dist(a, b) * 0.99) return []
   const s = [along(w, a), along(w, b)].sort((x, y) => x - y)
   const from = Math.max(0, s[0]), to = Math.min(wallLength(w), s[1])

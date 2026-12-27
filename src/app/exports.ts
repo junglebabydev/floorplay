@@ -58,10 +58,11 @@ const STYLE: Record<Layer, { stroke?: string; fill?: string; width: number; text
   windows: { stroke: '#4c7f9b', fill: '#ffffff', width: 0.02 },
   doors: { stroke: '#2b2b2b', width: 0.018 },
   furniture: { stroke: '#2f6f5e', fill: 'rgba(47,111,94,0.12)', width: 0.022 },
+  sizes: { stroke: '#1f4e8c', width: 0.012, text: '#1f4e8c' },
   'room-text': { text: '#4a463f', width: 0 },
   'furniture-text': { text: '#1f4a3f', width: 0 },
 }
-const ORDER: Layer[] = ['rooms', 'stairs', 'walls', 'windows', 'doors', 'furniture', 'room-text', 'furniture-text']
+const ORDER: Layer[] = ['rooms', 'stairs', 'walls', 'windows', 'doors', 'furniture', 'room-text', 'furniture-text', 'sizes']
 
 export function drawPlan(d: Drawing, maxPx: number): HTMLCanvasElement {
   const pad = 0.6
@@ -98,7 +99,14 @@ export function drawPlan(d: Drawing, maxPx: number): HTMLCanvasElement {
         ctx.fillStyle = st.text ?? '#333'
         ctx.font = `${layer === 'room-text' && !q.text.endsWith('m2') ? 600 : 500} ${q.size}px Helvetica, Arial, sans-serif`
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-        ctx.fillText(q.text.replace(/ m2$/, ' m²'), q.at[0], q.at[1])
+        const text = q.text.replace(/ m2$/, ' m²')
+        ctx.save()
+        ctx.translate(...q.at)
+        ctx.rotate(((q.turn ?? 0) * Math.PI) / 180)
+        // A size sits on its line, so it gets a clear background.
+        if (layer === 'sizes') { const half = ctx.measureText(text).width / 2 + q.size * 0.25; ctx.fillStyle = '#ffffff'; ctx.fillRect(-half, -q.size * 0.6, half * 2, q.size * 1.2); ctx.fillStyle = st.text! }
+        ctx.fillText(text, 0, 0)
+        ctx.restore()
       }
     }
   }
@@ -131,6 +139,12 @@ export async function pdfFile(p: Project, mark: boolean): Promise<File> {
     doc.text(new Date().toLocaleDateString(), W - M, H - 6, { align: 'right' })
   }
   const ink = () => { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(31, 29, 26) }
+  /** A drawing as big as fits under the title. */
+  const picture = (d: Drawing, id: string) => {
+    const plan = drawPlan(d, 2600), boxW = W - M * 2, boxH = H - M * 2 - 18
+    const k = Math.min(boxW / plan.width, boxH / plan.height), pw = plan.width * k, ph = plan.height * k
+    doc.addImage(plan.toDataURL('image/png'), 'PNG', M + (boxW - pw) / 2, M + 14 + (boxH - ph) / 2, pw, ph, id, 'FAST')
+  }
   // A home with several floors gets a plan and a list for each. Empty floors are left out.
   const floors = floorsOf(p), drawn = floors.filter((f) => f.walls.length || f.rooms.length || f.furniture.length)
   const pages = floors.length > 1 && drawn.length ? drawn : [floors[0]]
@@ -142,17 +156,23 @@ export async function pdfFile(p: Project, mark: boolean): Promise<File> {
     doc.text(title, M, M + 4)
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(93, 88, 80)
     const count = here.furniture.length
-    doc.text(count || floors.length === 1 ? `${count} pieces of furniture, numbered on the plan and listed on the next page. Sizes in centimetres.` : 'No furniture on this floor yet.', M, M + 10)
-    const plan = drawPlan(planDrawing(withAllStairs(here), { furniture: true, numbered: true }), 2600)
-    const boxW = W - M * 2, boxH = H - M * 2 - 18
-    const k = Math.min(boxW / plan.width, boxH / plan.height)
-    const pw = plan.width * k, ph = plan.height * k
-    doc.addImage(plan.toDataURL('image/png'), 'PNG', M + (boxW - pw) / 2, M + 14 + (boxH - ph) / 2, pw, ph, `plan-${n}`, 'FAST')
+    doc.text(count || floors.length === 1 ? `${count} pieces of furniture, numbered on the plan and listed after the plan with sizes. Sizes in centimetres.` : 'No furniture on this floor yet.', M, M + 10)
+    picture(planDrawing(withAllStairs(here), { furniture: true, numbered: true }), `plan-${n}`)
     if (mark) {
       doc.setFontSize(10); doc.setTextColor(47, 111, 94); doc.setFont('helvetica', 'bold')
       doc.text(WATERMARK, W - M, M + 4, { align: 'right' })
     }
     footer()
+    // Then the same plan without furniture, with every size on it.
+    if (here.walls.length) {
+      doc.addPage()
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(31, 29, 26)
+      doc.text(floors.length > 1 ? `Sizes: ${floorName(floor)}` : 'Sizes', M, M + 4)
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(93, 88, 80)
+      doc.text('Rooms are measured inside, from wall to wall, in metres. The outer lines are the whole home. Numbers in the walls are door and window widths in centimetres.', M, M + 10)
+      picture(planDrawing(withAllStairs(here), { furniture: false, sizes: true }), `sizes-${n}`)
+      footer()
+    }
     if (!count && floors.length > 1) return
     // Then the list.
     doc.addPage()

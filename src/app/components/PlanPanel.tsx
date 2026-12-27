@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DoorOpen, MousePointer2, PenLine, Ruler, Shapes, Sparkles, SquareDashed, TrendingUp } from 'lucide-react'
+import { DoorOpen, MousePointer2, PenLine, Ruler, RulerDimensionLine, Shapes, Sparkles, SquareDashed, TrendingUp } from 'lucide-react'
 import { prepareImage } from '../../ai/image'
 import { tracePlan } from '../../ai/tasks'
 import { isConfigured, PROVIDERS } from '../../ai/providers'
@@ -7,9 +7,11 @@ import { aiReady } from '../../ai/hosted'
 import { normalizeTrace } from '../../core/trace'
 import { guessScale } from '../../core/ops'
 import { STAIR_COLOR, stairSteps } from '../../core/stairs'
-import { isHinged, wallLength } from '../../core/geometry'
+import { isHinged } from '../../core/geometry'
 import type { OpeningKind, Stair } from '../../core/types'
 import { doorColor, WALL_COLOR, WALL_SIDES, wallPaint, wallSideNames, type WallSide } from '../../core/paint'
+import { measureLength, sizeText } from '../../core/measure'
+import { WallLength } from './WallLength'
 import { PlanDrop } from './PlanDrop'
 import { lineUp, openFloorId } from '../../core/floors'
 import { FloorSection, startFloor } from './Floors'
@@ -18,12 +20,13 @@ import { Button, Callout, Field, inputCls, Section, Spinner } from './ui'
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; hint: string }[] = [
   { id: 'select', label: 'Select', icon: <MousePointer2 size={15} />, hint: 'Click to select. Drag furniture, wall ends or windows. Drag empty space to pan, scroll to zoom.' },
-  { id: 'wall', label: 'Walls', icon: <PenLine size={15} />, hint: 'Click to start, click for each corner. Double-click or Enter to stop. Hold Shift for angled walls.' },
+  { id: 'wall', label: 'Walls', icon: <PenLine size={15} />, hint: 'Click to start, click for each corner. Double-click or Enter to stop. Type a length and press Enter for an exact wall. Hold Shift for angled walls.' },
   { id: 'door', label: 'Door', icon: <DoorOpen size={15} />, hint: 'Click on a wall to add a door there. Then pick its type below, such as a folding door for a bathroom, and its colour.' },
   { id: 'window', label: 'Window', icon: <SquareDashed size={15} />, hint: 'Click on a wall to add a window there.' },
   { id: 'stairs', label: 'Stairs', icon: <TrendingUp size={15} />, hint: 'Click the middle of the first step on this floor. Click the middle of each corner where the stairs turn. Double-click the last step to finish.' },
   { id: 'room', label: 'Room', icon: <Shapes size={15} />, hint: 'Click each corner of the room. Click the first corner or press Enter to finish.' },
   { id: 'scale', label: 'Set scale', icon: <Ruler size={15} />, hint: 'Click both ends of a wall or dimension you know, then type its real length in metres or millimetres. No sizes printed? Most bedroom doors are about 0.9 m wide.' },
+  { id: 'measure', label: 'Measure', icon: <RulerDimensionLine size={15} />, hint: 'Click two points to measure between them. It holds on to walls, corners and furniture, and stays on the plan. Hold Shift for any angle. To remove one, select it and press Delete.' },
 ]
 
 const colorCls = 'h-[34px] w-12 cursor-pointer rounded-lg border border-black/12'
@@ -91,6 +94,7 @@ export function PlanPanel() {
   const setWallColor = (patch: Partial<Record<`${WallSide}Color`, string>>, key?: string) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall?.id ? { ...w, ...patch } : w)) }), key)
   const selOpening = selection?.type === 'opening' ? p.openings.find((o) => o.id === selection.id) : undefined
   const selStair = selection?.type === 'stair' ? p.stairs?.find((s) => s.id === selection.id) : undefined
+  const selMeasure = selection?.type === 'measure' ? p.measures?.find((m) => m.id === selection.id) : undefined
   const setStair = (patch: Partial<Stair>, key?: string) => update((pr) => ({ ...pr, stairs: pr.stairs?.map((s) => (s.id === selStair?.id ? { ...s, ...patch } : s)) }), key)
   const toolHint = TOOLS.find((t) => t.id === tool)?.hint
 
@@ -142,7 +146,8 @@ export function PlanPanel() {
 
       {selWall && (
         <Section title="Selected wall">
-          <p className="mb-2 text-sm">Length {wallLength(selWall).toFixed(2)} m</p>
+          <WallLength key={selWall.id} wall={selWall} />
+          <p className="mb-2.5 mt-1 text-xs text-[#8a847a]">From wall face to wall face, as a tape measure shows it. Press Enter. The walls and rooms joined to it follow.</p>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Thickness (cm)"><input type="number" className={inputCls} value={Math.round(selWall.thickness * 100)} onChange={(e) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall.id ? { ...w, thickness: Math.max(0.03, +e.target.value / 100) } : w)) }), 'wall-th')} /></Field>
             <Field label="Height (cm)"><input type="number" className={inputCls} value={Math.round(selWall.height * 100)} onChange={(e) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall.id ? { ...w, height: Math.max(0.3, +e.target.value / 100) } : w)) }), 'wall-h')} /></Field>
@@ -157,6 +162,14 @@ export function PlanPanel() {
           {(selWall.leftColor || selWall.rightColor) && <Button className="mb-2.5" onClick={() => setWallColor({ leftColor: undefined, rightColor: undefined })} data-testid="wall-color-reset">Use the room colours</Button>}
           <p className="mb-2 text-xs text-[#8a847a]">To paint a whole room at once, click the room and pick its wall colour.</p>
           <p className="text-xs text-[#8a847a]">Drag the round handles to move its ends. Press Delete to remove it.</p>
+        </Section>
+      )}
+
+      {selMeasure && (
+        <Section title="Selected measurement">
+          <p className="mb-2 text-sm">{sizeText(measureLength(selMeasure))}</p>
+          <Button variant="danger" onClick={() => { update((pr) => ({ ...pr, measures: pr.measures?.filter((m) => m.id !== selMeasure.id) })); select(null) }} data-testid="delete-measure">Remove it</Button>
+          <p className="mt-2 text-xs text-[#8a847a]">Drag a round handle to move one end.</p>
         </Section>
       )}
 

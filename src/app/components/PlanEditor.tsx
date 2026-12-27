@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Maximize, Minus, Move, Plus, SquareDashedMousePointer, X } from 'lucide-react'
+import { Maximize, Minus, Move, Plus, RulerDimensionLine, SquareDashedMousePointer, X } from 'lucide-react'
 import { dist, findClashes, foldingPanels, footprint, labelPoint, openingSpan, projectOnSegment, roomAreaText, snapOrtho, wallDir, wallFootprint, wallLength, wallNormal } from '../../core/geometry'
 import { floorName, lineUp, neighbours, openFloorId, shiftFloor, withAllStairs, borrowedStairs } from '../../core/floors'
 import { parseLength, rescaleProject, scaleIsGuess } from '../../core/ops'
 import { stairArrow, stairLabel, stairLabelPoint, stairOutline, stairSteps, validStairPath } from '../../core/stairs'
 import { FLOOR_FINISHES } from '../../core/catalog'
 import { clearances, gapText, type Gap } from '../../core/clearance'
-import { CORNERS, EDGES, handleAt, handleCursor, resizeItem, toCm, type Handle } from '../../core/resize'
+import { CORNERS, EDGES, handleAt, handleCursor, fromCm, resizeItem, toCm, type Handle } from '../../core/resize'
 import { inBox, moveItems, snapMove, type Snap } from '../../core/move'
 import { liftRoom, placeRoom, snapRoom, type RoomPart } from '../../core/moveroom'
+import { insideLength, planSizes, sizeText, snapTape, textTurn } from '../../core/measure'
 import { drawnAsSymbol, fixtureSymbol, isFixture, isHung } from '../../core/fixtures'
 import { DEFAULT_WALL_THICKNESS, uid, type FurnitureItem, type Opening, type Project, type Stair, type Vec2, type Wall } from '../../core/types'
 import { onTouch } from '../device'
 import { copyPicked, deletePicked, duplicatePicked, groupPicked, nudgePicked, paste, pickAll, pickedIds, pickPiece, turnPicked, ungroupPicked } from '../arrange'
 import { useStore } from '../store'
 import { PiecesActions } from './PiecesActions'
+import { WallLength } from './WallLength'
 
 type Cam = { s: number; ox: number; oy: number }
 type Drag =
@@ -30,13 +32,16 @@ type Drag =
   | { kind: 'opening'; id: string; wallId: string }
   | { kind: 'stair'; id: string; start: Vec2; path: Vec2[] }
   | { kind: 'stair-point'; id: string; i: number }
+  | { kind: 'tape'; id: string; end: 'a' | 'b' }
   | null
 
 const ACCENT = '#2f6f5e'
 const OTHER = '#2f6fb0'
 const MEASURE = '#1f4e8c'
 const GUIDE = '#d6336c'
+const TAPE = '#b4540a'
 const DEFAULT_STAIR_WIDTH = 0.9
+const sideButton = (on: boolean) => `flex items-center gap-1.5 rounded-xl border border-black/10 p-2 text-sm font-medium shadow ${on ? 'bg-[#2f6f5e] text-white' : 'bg-white hover:bg-[#f1f0ec]'}`
 const pts = (poly: Vec2[]) => poly.map((p) => `${p[0]},${p[1]}`).join(' ')
 
 function bounds(p: Project): [number, number, number, number] | null {
@@ -51,16 +56,22 @@ function bounds(p: Project): [number, number, number, number] | null {
 
 export function PlanEditor() {
   const project = useStore((s) => s.project)!
-  const { selection, tool, showOtherFloor, showFurniture, showImage, showLabels, update, select, setTool, notify } = useStore()
+  const { selection, tool, showOtherFloor, showFurniture, showImage, showLabels, showSizes, toggle, update, select, setTool, notify } = useStore()
   const svgRef = useRef<SVGSVGElement>(null)
   // Zero until measured, so the plan is fitted to the real space and not to a guess.
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [cam, setCam] = useState<Cam>({ s: 40, ox: 40, oy: 40 })
   const [drag, setDrag] = useState<Drag>(null)
   const [cursor, setCursor] = useState<Vec2 | null>(null)
+  /** Whether Shift was down when the pointer last moved. */
+  const [shift, setShift] = useState(false)
   const [draft, setDraft] = useState<Vec2[]>([])
   const [scaleLine, setScaleLine] = useState<[Vec2, Vec2 | null] | null>(null)
   const [scaleInput, setScaleInput] = useState('')
+  /** The first end of a tape measure, while the second is being chosen. */
+  const [tape, setTape] = useState<Vec2 | null>(null)
+  /** The length typed for the wall being drawn, in centimetres. */
+  const [typed, setTyped] = useState('')
   /** Picking several pieces by tapping them, for people without a Shift key. */
   const [several, setSeveral] = useState(false)
   /** The lines that show what a dragged piece meets or lines up with. */
@@ -75,7 +86,7 @@ export function PlanEditor() {
   const clashIds = useMemo(() => new Set(clashes.flatMap((c) => (c.kind === 'furniture' ? [c.a, c.b] : [c.item]))), [clashes])
 
   // A line started with one tool must not carry on in another.
-  useEffect(() => { setDraft([]); setSeveral(false) }, [tool, floorId])
+  useEffect(() => { setDraft([]); setSeveral(false); setTape(null); setTyped('') }, [tool, floorId])
   useEffect(() => { setScaleLine(null); setScaleInput('') }, [floorId])
 
   // Track the editor's size.
@@ -149,6 +160,7 @@ export function PlanEditor() {
   }
 
   const finishDraft = () => {
+    setTyped('')
     if (tool === 'room' && draft.length >= 3) {
       const id = uid('room')
       update((p) => ({ ...p, rooms: [...p.rooms, { id, name: `Room ${p.rooms.length + 1}`, polygon: draft, floor: 'plain', floorColor: FLOOR_FINISHES.plain.color }] }))
@@ -195,12 +207,31 @@ export function PlanEditor() {
       // The middle of the steps never meets a wall end, so only square it.
       const q = squarePoint(p, draft[draft.length - 1] ?? null, e.shiftKey)
       if (!draft.length || dist(q, draft[draft.length - 1]) >= 0.05) setDraft([...draft, q])
+    } else if (tool === 'measure') {
+      const q = snapTape(project, p, tape, snapTol, e.shiftKey)
+      if (!tape) { setTape(q); return }
+      if (dist(q, tape) < 0.02) return
+      update((pr) => ({ ...pr, measures: [...(pr.measures ?? []), { id: uid('tape'), a: tape, b: q }] }))
+      setTape(null)
     } else if (tool === 'scale') {
       // First click starts the line, second click ends it; a third click starts over.
       const q = snapPoint(p, null, true)
       if (!scaleLine || scaleLine[1]) { setScaleLine([q, null]); setScaleInput('') }
       else if (dist(q, scaleLine[0]) > 0.05) setScaleLine([scaleLine[0], q])
     }
+  }
+
+  /** Ends the wall being drawn at the typed inside length, in the direction of the pointer. The walls at both ends take up the rest. */
+  const drawTyped = () => {
+    const a = draft[draft.length - 1], metres = fromCm(typed)
+    if (!a || !cursor || metres == null) return
+    const to = snapOrtho(a, cursor, 8), far = dist(a, to)
+    if (far < 0.05) { notify('Point the way the wall should go, then press Enter.'); return }
+    const k = (metres + DEFAULT_WALL_THICKNESS) / far
+    const b: Vec2 = [Math.round((a[0] + (to[0] - a[0]) * k) * 1000) / 1000, Math.round((a[1] + (to[1] - a[1]) * k) * 1000) / 1000]
+    update((pr) => ({ ...pr, walls: [...pr.walls, { id: uid('wall'), a, b, thickness: DEFAULT_WALL_THICKNESS, height: pr.ceilingHeight }] }))
+    setDraft([a, b])
+    setTyped('')
   }
 
   const onWallDown = (e: React.PointerEvent, w: Wall) => {
@@ -256,6 +287,7 @@ export function PlanEditor() {
   const onMove = (e: React.PointerEvent) => {
     const p = toPlan(e)
     setCursor(p)
+    setShift(e.shiftKey)
     if (!drag) return
     if (drag.kind === 'pan') setCam((c) => ({ ...c, ox: drag.ox + e.clientX - drag.sx, oy: drag.oy + e.clientY - drag.sy }))
     else if (drag.kind === 'floor') {
@@ -319,6 +351,11 @@ export function PlanEditor() {
     } else if (drag.kind === 'stair') {
       const dx = Math.round((p[0] - drag.start[0]) * 100) / 100, dy = Math.round((p[1] - drag.start[1]) * 100) / 100
       if (dx || dy) setStairPath(drag.id, drag.path.map(([x, y]) => [x + dx, y + dy]), `stair:${drag.id}`)
+    } else if (drag.kind === 'tape') {
+      const m = project.measures?.find((x) => x.id === drag.id)
+      if (!m) return
+      const q = snapTape(project, p, m[drag.end === 'a' ? 'b' : 'a'], snapTol, e.shiftKey)
+      update((pr) => ({ ...pr, measures: pr.measures?.map((x) => (x.id === drag.id ? { ...x, [drag.end]: q } : x)) }), `tape:${drag.id}:${drag.end}`)
     } else if (drag.kind === 'stair-point') {
       const path = project.stairs?.find((s) => s.id === drag.id)?.path
       if (!path) return
@@ -354,8 +391,9 @@ export function PlanEditor() {
       if ((e.target as HTMLElement)?.closest('input,textarea,select')) return
       const st = useStore.getState()
       if ((e.key === 'z' || e.key === 'Z') && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.shiftKey ? st.redo() : st.undo(); return }
-      if (e.key === 'Escape') { setSeveral(false); setDraft([]); setScaleLine(null); setScaleInput(''); if (st.tool !== 'select') setTool('select'); else select(null); return }
-      if (e.key === 'Enter') { finishDraft(); return }
+      if (e.key === 'Escape') { if (tape) { setTape(null); return } setSeveral(false); setTyped(''); setDraft([]); setScaleLine(null); setScaleInput(''); if (st.tool !== 'select') setTool('select'); else select(null); return }
+      if (st.tool === 'wall' && draft.length && /^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setTyped((t) => t + e.key); return }
+      if (e.key === 'Enter') { if (st.tool === 'wall' && typed) drawTyped(); else finishDraft(); return }
       if (st.tool === 'move' && e.key.startsWith('Arrow')) {
         e.preventDefault()
         const k = e.shiftKey ? 0.1 : 0.01
@@ -383,6 +421,7 @@ export function PlanEditor() {
           openings: p.openings.filter((o) => o.id !== sel.id && !(sel.type === 'wall' && o.wallId === sel.id)),
           stairs: p.stairs?.filter((s) => s.id !== sel.id),
           rooms: p.rooms.filter((r) => r.id !== sel.id),
+          ...(p.measures ? { measures: p.measures.filter((m) => m.id !== sel.id) } : {}),
         }))
         st.select(null)
       }
@@ -468,6 +507,26 @@ export function PlanEditor() {
     )
   }
 
+  const sizes = useMemo(() => (showSizes ? planSizes(project) : []), [showSizes, project.walls, project.rooms]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** A length with a small tick at each end. Left out where it would crowd the plan, unless it was asked for. */
+  const sizeLine = (key: string, a: Vec2, b: Vec2, color: string, px: number, always = false) => {
+    const text = sizeText(dist(a, b)), w = (text.length * px * 0.58 + 6) * lw, long = dist(a, b)
+    if (!always && long < w * 1.5) return null
+    const d: Vec2 = [(b[0] - a[0]) / long, (b[1] - a[1]) / long], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2
+    // Too short to hold its text: the text goes beside it.
+    const off = long < w + 6 * lw ? px * 1.2 : 0
+    return (
+      <g key={key} pointerEvents="none" stroke={color} strokeWidth={1.25 * lw}>
+        <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
+        {[a, b].map((q, i) => <line key={i} x1={q[0] - d[1] * 4 * lw} y1={q[1] + d[0] * 4 * lw} x2={q[0] + d[1] * 4 * lw} y2={q[1] - d[0] * 4 * lw} />)}
+        <g transform={`translate(${x} ${y}) rotate(${textTurn(a, b)}) translate(0 ${-off * lw})`} stroke="none">
+          <rect x={-w / 2} y={-px * 0.65 * lw} width={w} height={px * 1.3 * lw} rx={2 * lw} fill="#fff" fillOpacity={0.9} />
+          <text fontSize={px * lw} fontWeight={600} textAnchor="middle" dominantBaseline="central" fill={color}>{text}</text>
+        </g>
+      </g>
+    )
+  }
+
   const stairGlyph = (s: Stair, isSel: boolean) => {
     const [x, y] = stairLabelPoint(s)
     return (
@@ -485,6 +544,8 @@ export function PlanEditor() {
   const selWall = sel?.type === 'wall' ? wallById.get(sel.id) : undefined
   const selItem = sel?.type === 'furniture' ? project.furniture.find((f) => f.id === sel.id) : undefined
   const gaps = useMemo(() => (selItem && showFurniture ? clearances(withAllStairs(project), selItem).filter((g) => g.distance >= 0.05) : []), [project.walls, project.openings, project.stairs, project.furniture, selItem, showFurniture]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lastDraft = draft[draft.length - 1]
+  const typedHint = lastDraft && cursor ? String(Math.max(0, Math.round((dist(lastDraft, squarePoint(cursor, lastDraft, shift)) - DEFAULT_WALL_THICKNESS) * 100))) : ''
   const selRoom = sel?.type === 'room' && tool === 'select' ? project.rooms.find((r) => r.id === sel.id) : undefined
   const cursorClass = tool === 'move' ? 'cursor-move' : several ? 'cursor-crosshair' : tool === 'select' ? (drag?.kind === 'pan' ? 'cursor-grabbing' : 'cursor-default') : 'cursor-crosshair'
   const scaleEnd = scaleLine ? scaleLine[1] ?? cursor : null
@@ -553,7 +614,7 @@ export function PlanEditor() {
             <circle key={end} data-grab cx={selWall[end][0]} cy={selWall[end][1]} r={7 * lw} fill="#fff" stroke={ACCENT} strokeWidth={2 * lw} onPointerDown={(e) => onEndDown(e, selWall, end)} style={{ cursor: 'grab' }} />
           ))}
           {selWall && (
-            <text x={(selWall.a[0] + selWall.b[0]) / 2} y={(selWall.a[1] + selWall.b[1]) / 2 - 10 * lw} fontSize={fs} textAnchor="middle" fill={ACCENT} fontWeight={600} pointerEvents="none" style={{ paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3 * lw }}>{wallLength(selWall).toFixed(2)} m</text>
+            <text x={(selWall.a[0] + selWall.b[0]) / 2} y={(selWall.a[1] + selWall.b[1]) / 2 - 10 * lw} fontSize={fs} textAnchor="middle" fill={ACCENT} fontWeight={600} pointerEvents="none" style={{ paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3 * lw }}>{sizeText(insideLength(project, selWall))}</text>
           )}
           {selStair?.path.map((p, i) => (
             <circle key={i} data-grab cx={p[0]} cy={p[1]} r={7 * lw} fill="#fff" stroke={ACCENT} strokeWidth={2 * lw} style={{ cursor: 'grab' }}
@@ -614,6 +675,25 @@ export function PlanEditor() {
               </g>
             )
           })()}
+          {showSizes && sizes.map((s, i) => sizeLine(`size-${i}`, s.a, s.b, MEASURE, s.kind === 'outside' ? 12 : 10.5))}
+          {project.measures?.map((m) => {
+            const isSel = sel?.type === 'measure' && sel.id === m.id
+            return (
+              <g key={m.id} data-grab data-testid="tape" style={{ cursor: tool === 'select' ? 'pointer' : undefined }}
+                onPointerDown={(e) => { if (tool !== 'select' || e.button !== 0) return; e.stopPropagation(); select({ type: 'measure', id: m.id }); useStore.getState().setPanel('plan') }}>
+                <line x1={m.a[0]} y1={m.a[1]} x2={m.b[0]} y2={m.b[1]} stroke="transparent" strokeWidth={(touch ? 24 : 12) * lw} />
+                {sizeLine('line', m.a, m.b, isSel ? ACCENT : TAPE, 12, true)}
+                {isSel && (['a', 'b'] as const).map((end) => (
+                  <circle key={end} cx={m[end][0]} cy={m[end][1]} r={7 * lw} fill="#fff" stroke={ACCENT} strokeWidth={2 * lw} style={{ cursor: 'grab' }}
+                    onPointerDown={(e) => { e.stopPropagation(); setDrag({ kind: 'tape', id: m.id, end }); svgRef.current!.setPointerCapture(e.pointerId) }} />
+                ))}
+              </g>
+            )
+          })}
+          {tool === 'measure' && cursor && (() => {
+            const q = snapTape(project, cursor, tape, snapTol, shift)
+            return <g pointerEvents="none">{tape && dist(tape, q) > 0.02 && sizeLine('draft', tape, q, TAPE, 12, true)}{(tape ? [tape, q] : [q]).map((v, i) => <circle key={i} cx={v[0]} cy={v[1]} r={4 * lw} fill={TAPE} />)}</g>
+          })()}
           {selRoom && drag?.kind !== 'room' && (() => {
             // Below the name and the area, so both can still be read.
             const [x, y0] = labelPoint(selRoom.polygon), y = y0 + 34 * lw, r = (touch ? 18 : 13) * lw
@@ -668,6 +748,21 @@ export function PlanEditor() {
         </div>
       )}
 
+      {selWall && (
+        <div className="absolute bottom-3 left-3 z-10 hidden rounded-xl border border-black/10 bg-white px-2.5 py-1.5 shadow-lg md:block" role="group" aria-label="Length of the selected wall" data-testid="wall-bar">
+          <WallLength key={selWall.id} wall={selWall} small />
+        </div>
+      )}
+
+      {tool === 'wall' && draft.length > 0 && (
+        <form className="absolute bottom-3 left-3 z-10 flex items-center gap-2 rounded-xl border border-black/10 bg-white px-2.5 py-1.5 text-sm shadow-lg" onSubmit={(e) => { e.preventDefault(); drawTyped() }}>
+          <label className="flex items-center gap-1.5 text-xs text-[#4a463f]">Inside length
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} inputMode="decimal" placeholder={typedHint} className="w-20 rounded-md border border-black/15 px-2 py-1 text-sm tabular-nums" data-testid="draw-length" />cm
+          </label>
+          <button disabled={fromCm(typed) == null} className="rounded-md bg-[#2f6f5e] px-3 py-1 font-medium text-white disabled:opacity-40">Draw</button>
+        </form>
+      )}
+
       {(several || picked.length > 1) && showFurniture && (
         <div className={`absolute left-3 right-16 z-10 flex w-fit flex-wrap items-center rounded-xl border border-black/10 bg-white px-2 py-1 shadow-lg ${picked.length === 1 ? 'bottom-3 md:bottom-16' : 'bottom-3'}`} role="group" aria-label="Picked pieces" data-testid="pieces-bar">
           <span className="px-2 text-sm font-semibold">{picked.length ? `${picked.length} picked` : 'Click pieces, or draw a box around them'}</span>
@@ -676,12 +771,18 @@ export function PlanEditor() {
         </div>
       )}
 
-      {showFurniture && project.furniture.length > 1 && tool === 'select' && (
-        <button title="Select several pieces (or hold Shift and drag)" aria-pressed={several} onClick={() => setSeveral(!several)} data-testid="select-several"
-          className={`absolute bottom-32 right-3 z-10 flex items-center gap-1.5 rounded-xl border border-black/10 p-2 text-sm font-medium shadow ${several ? 'bg-[#2f6f5e] text-white' : 'bg-white hover:bg-[#f1f0ec]'}`}>
-          <SquareDashedMousePointer size={16} /><span className="hidden md:inline">Select several</span>
-        </button>
-      )}
+      <div className="absolute bottom-32 right-3 z-10 flex flex-col items-end gap-2">
+        {project.walls.length > 0 && (
+          <button title="Show the size of every room" aria-pressed={showSizes} onClick={() => toggle('showSizes')} data-testid="show-sizes" className={sideButton(showSizes)}>
+            <RulerDimensionLine size={16} /><span className="hidden md:inline">Sizes</span>
+          </button>
+        )}
+        {showFurniture && project.furniture.length > 1 && tool === 'select' && (
+          <button title="Select several pieces (or hold Shift and drag)" aria-pressed={several} onClick={() => setSeveral(!several)} data-testid="select-several" className={sideButton(several)}>
+            <SquareDashedMousePointer size={16} /><span className="hidden md:inline">Select several</span>
+          </button>
+        )}
+      </div>
 
       <div className="absolute bottom-3 right-3 z-10 flex flex-col overflow-hidden rounded-xl border border-black/10 bg-white shadow">
         <button title="Zoom in" className="p-2 hover:bg-black/5" onClick={() => setCam((c) => ({ s: c.s * 1.25, ox: size.w / 2 - ((size.w / 2 - c.ox) * 1.25), oy: size.h / 2 - ((size.h / 2 - c.oy) * 1.25) }))}><Plus size={16} /></button>

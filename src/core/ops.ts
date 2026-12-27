@@ -40,6 +40,7 @@ export function rescaleProject(p: Project, factor: number): Project {
     rooms: p.rooms.map((r) => ({ ...r, polygon: r.polygon.map(f) })),
     openings: p.openings.map((o) => ({ ...o, width: rescaleOpening(o, factor) })),
     stairs: p.stairs?.map((s) => ({ ...s, path: s.path.map(f), width: round(s.width * factor, 0.01) })),
+    ...(p.measures ? { measures: p.measures.map((m) => ({ ...m, a: f(m.a), b: f(m.b) })) } : {}),
     furniture: p.furniture.map((it) => ({ ...it, x: round(it.x * factor), y: round(it.y * factor) })),
     image: p.image ? { ...p.image, scale: p.image.scale * factor, x: p.image.x * factor, y: p.image.y * factor, scaleGuess: false } : undefined,
   }
