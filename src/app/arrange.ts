@@ -1,6 +1,7 @@
 // What people do with the picked pieces or room: copy, paste, turn, group, delete. Shared by the keyboard, the plan and the panels.
 import { openFloorId } from '../core/floors'
-import { labelPoint } from '../core/geometry'
+import { convexOverlap, footprint, labelPoint, pointInPolygon } from '../core/geometry'
+import { isOutdoor } from '../core/walk'
 import { refit, wholeWall } from '../core/curve'
 import { copyItems, copySpot, groupOf, inRoom, isGroup, middle, moveItems, setGroup, turnItems } from '../core/move'
 import { besideHome, copyRoom, placeRoom, roomThere, type RoomPart } from '../core/moveroom'
@@ -145,6 +146,25 @@ export function dropPoint(p: Project, roomId?: string): Vec2 {
   if (!pts.length) return [0, 0]
   const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1])
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
+}
+
+/** Where a new garden piece lands: the picked room, else a garden with space, else next to the home. Never on another piece. */
+export function gardenPoint(p: Project, { w, d }: { w: number; d: number }, roomId?: string): Vec2 {
+  const free = ([x, y]: Vec2) => !p.furniture.some((f) => convexOverlap(footprint({ x, y, w, d, rotation: 0 }), footprint(f), 0.02)), picked = p.rooms.find((r) => r.id === roomId)
+  for (const r of picked ? [picked] : p.rooms.filter((q) => q.polygon.length > 2 && isOutdoor(q))) {
+    const [cx, cy] = labelPoint(r.polygon)
+    // Rings around the middle.
+    for (let ring = 0; ring < 14; ring++) for (let i = 0; i < Math.max(1, ring * 8); i++) {
+      const t = (i / Math.max(1, ring * 8)) * Math.PI * 2, at: Vec2 = [Math.round((cx + Math.cos(t) * ring * 0.5) * 100) / 100, Math.round((cy + Math.sin(t) * ring * 0.5) * 100) / 100]
+      if (footprint({ x: at[0], y: at[1], w, d, rotation: 0 }).every((q) => pointInPolygon(q, r.polygon)) && free(at)) return at
+    }
+    if (picked) return [cx, cy]
+  }
+  const pts: Vec2[] = [...p.walls.flatMap((q) => [q.a, q.b]), ...p.rooms.flatMap((r) => r.polygon)]
+  if (!pts.length) return [0, 0]
+  const x = Math.max(...pts.map((q) => q[0])) + 0.8 + w / 2, top = Math.min(...pts.map((q) => q[1])) + d / 2
+  for (let i = 0; i < 60; i++) { const at: Vec2 = [Math.round((x + Math.floor(i / 20) * 3) * 100) / 100, Math.round((top + (i % 20) * 0.5) * 100) / 100]; if (free(at)) return at }
+  return [x, top]
 }
 
 /** The keys that work on what is picked, on the plan and in 3D. `middle` is where a paste goes. */

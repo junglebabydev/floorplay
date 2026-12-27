@@ -144,6 +144,22 @@ const LINEN = '#efe9dd'
 const PILLOW = '#f6f2ea'
 const STEEL = '#9ea2a6'
 
+/** Numbers that look random but are the same every time, so a piece never changes shape. */
+const scatter = () => { let s = 7; return () => ((s = (s * 9301 + 49297) % 233280) / 233280) }
+
+/** Round leaves between two heights, inside the size of the piece. */
+function crown(k: Kit, w: number, d: number, from: number, to: number, c: string, n: number) {
+  const r = scatter(), shades = [mat(c, 1, 0, { flatShading: true }), mat(tint(c, 0.04), 1, 0, { flatShading: true }), mat(tint(c, -0.04), 1, 0, { flatShading: true })], high = to - from
+  for (let i = 0; i < n; i++) {
+    const size = 0.2 + r() * 0.08, t = i * 2.4, v = (i + 0.5) / n, out = Math.sin(Math.PI * Math.min(0.85, 0.18 + v * 0.75)) * (0.5 - size)
+    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), shades[i % 3])
+    ball.scale.set(size * w, Math.min(size, 0.28) * high, size * d)
+    ball.position.set(Math.cos(t) * out * w, from + high * (0.28 + v * 0.44), Math.sin(t) * out * d)
+    ball.rotation.y = t
+    k.g.add(ball)
+  }
+}
+
 const GENERATORS: Record<FurnitureKind, Gen> = {
   sofa(k, w, d, h, c, a) {
     const fab = mat(c, 0.95), leg = mat(a, 0.5)
@@ -419,6 +435,128 @@ const GENERATORS: Record<FurnitureKind, Gen> = {
   },
   'washing-machine'(k, w, d, h, c, a) { drumMachine(k, w, d, h, c, STEEL, a) },
   dryer(k, w, d, h, c, a) { drumMachine(k, w, d, h, c, a, tint(c, -0.05)) },
+  tree(k, w, d, h, c, a) {
+    const bark = mat(a || '#6b4a32', 0.95), trunk = h * 0.42
+    k.cyl(w * 0.03, w * 0.05, trunk + h * 0.15, bark, 0, 0, 0, 10)
+    for (const [x, z] of [[1, 0.4], [-0.8, 0.7], [0.1, -1]]) k.rod([0, trunk * 0.8, 0], [x * w * 0.18, h * 0.62, z * d * 0.18], w * 0.018, bark)
+    crown(k, w, d, h * 0.36, h, c, 13)
+  },
+  bush(k, w, d, h, c) { crown(k, w, d, 0, h, c, 9) },
+  hedge(k, w, d, h, c) {
+    k.box(w, h * 0.97, d * 0.92, mat(c, 1), 0, 0, 0, Math.min(0.03, d * 0.2))
+    // Tufts of leaves, so it does not look like a painted block.
+    const r = scatter(), n = Math.min(90, Math.round(w * h * 26)), shades = [mat(tint(c, 0.05), 1), mat(tint(c, -0.04), 1)]
+    for (let i = 0; i < n; i++) {
+      const s = 0.05 + r() * 0.05, on = i % 5, x = (r() - 0.5) * (w - s * 2), y = s + r() * (h - s * 2), z = (d / 2 - s) * (i % 2 ? 1 : -1)
+      const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), shades[i % 2])
+      if (on === 0) leaf.position.set(x, h - s, (r() - 0.5) * (d - s * 2))
+      else leaf.position.set(x, y, z)
+      leaf.rotation.set(r() * 3, r() * 3, 0)
+      k.g.add(leaf)
+    }
+  },
+  'flower-bed'(k, w, d, h, c, a) {
+    const edge = Math.min(0.16, h * 0.4), t = 0.035, wood = mat(c, 0.9)
+    for (const s of [-1, 1]) { k.box(w, edge, t, wood, 0, 0, s * (d / 2 - t / 2)); k.box(t, edge, d - t * 2, wood, s * (w / 2 - t / 2), 0, 0) }
+    k.box(w - t * 2, edge * 0.8, d - t * 2, mat('#4b3a2c', 1))
+    const r = scatter(), n = Math.min(60, Math.max(6, Math.round(w * d * 34))), green = mat('#5f8a4c', 0.95), petals = [a || '#d9688a', tint(a || '#d9688a', 0.14), '#f3eee2'].map((x) => mat(x, 0.8))
+    for (let i = 0; i < n; i++) {
+      const x = (r() - 0.5) * (w - t * 2 - 0.12), z = (r() - 0.5) * (d - t * 2 - 0.12), top = edge * 0.8 + (h - edge * 0.8 - 0.04) * (0.55 + r() * 0.45)
+      k.cyl(0.005, 0.007, top - edge * 0.8, green, x, edge * 0.8, z, 5)
+      const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 0), green), flower = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 1), petals[i % 3])
+      leaf.position.set(x, edge * 0.8 + 0.05, z); leaf.scale.y = 0.7
+      flower.position.set(x, top, z); flower.scale.y = 0.6
+      k.g.add(leaf, flower)
+    }
+  },
+  fence(k, w, d, h, c) {
+    const wood = mat(c, 0.85), posts = Math.max(1, Math.round(w / 1.8)), post = Math.min(0.08, d), slats = Math.max(1, Math.round(w / 0.13)), wide = (w / slats) * 0.78
+    for (let i = 0; i <= posts; i++) k.box(post, h, post, wood, -w / 2 + post / 2 + ((w - post) * i) / posts)
+    for (const y of [0.2, 0.75]) k.box(w, 0.06, d * 0.4, wood, 0, h * y, -d * 0.1)
+    for (let i = 0; i < slats; i++) k.box(wide, h * 0.9, d * 0.25, wood, -w / 2 + (w * (i + 0.5)) / slats, h * 0.05, d * 0.25)
+  },
+  pool(k, w, d, h, c, a) {
+    // Seen from above: a stone edge, and water a little lower, darker towards the middle.
+    const rim = Math.min(0.3, w * 0.1, d * 0.1), water = c, stone = mat(a || '#d9d5cb', 0.8)
+    for (const s of [-1, 1]) { k.box(w, h, rim, stone, 0, 0, s * (d / 2 - rim / 2)); k.box(rim, h, d - rim * 2, stone, s * (w / 2 - rim / 2), 0, 0) }
+    const W = w - rim * 2, D = d - rim * 2
+    for (let i = 0; i < 3; i++) k.box(W - i * D * 0.16, h * 0.3 + i * 0.004, D - i * D * 0.16, mat(tint(water, -0.045 * i), 0.08, 0.1))
+    const steel = mat(STEEL, 0.25, 0.9), x = W / 2 - 0.35
+    for (const s of [-1, 1]) { const z = -D / 2, X = x + s * 0.24; k.rod([X, h, z - rim * 0.6], [X, h + 0.7, z - rim * 0.4], 0.02, steel); k.rod([X, h + 0.7, z - rim * 0.4], [X, h + 0.7, z + 0.12], 0.02, steel); k.rod([X, h + 0.7, z + 0.12], [X, h * 0.3, z + 0.16], 0.02, steel) }
+  },
+  parasol(k, w, d, h, c, a) {
+    const pole = mat(a || '#8a6a48', 0.7), cloth = mat(c, 0.9, 0, { side: THREE.DoubleSide }), drop = Math.min(0.55, h * 0.24)
+    k.cyl(0.28, 0.3, 0.07, mat('#8c8a84', 0.9), 0, 0, 0, 24)
+    k.cyl(0.024, 0.024, h, pole, 0, 0)
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.5, drop, 8, 1, true), cloth)
+    roof.scale.set(w / Math.cos(Math.PI / 8) * 0.96, 1, d / Math.cos(Math.PI / 8) * 0.96); roof.position.y = h - drop / 2; roof.rotation.y = Math.PI / 8
+    k.g.add(roof)
+    for (let i = 0; i < 8; i++) { const t = ((i + 0.5) / 8) * Math.PI * 2; k.rod([0, h - drop * 0.9, 0], [Math.cos(t) * w * 0.44, h - drop, Math.sin(t) * d * 0.44], 0.01, pole) }
+  },
+  'sun-lounger'(k, w, d, h, c, a) {
+    const wood = mat(c, 0.7), pad = mat(a || '#f0ece2', 0.95), seat = Math.min(0.34, h * 0.5), flat = d * 0.62
+    for (const s of [-1, 1]) for (const z of [-d * 0.3, d * 0.42]) k.box(0.05, seat, 0.05, wood, s * (w / 2 - 0.04), 0, z)
+    k.box(w, 0.05, d * 0.98, wood, 0, seat - 0.05, 0, 0.01)
+    k.box(w * 0.92, 0.07, flat, pad, 0, seat, d / 2 - flat / 2 - 0.02, 0.03)
+    // The back is raised.
+    const back = new THREE.Group(), long = Math.hypot(d - flat - 0.06, h - seat - 0.08), m = new THREE.Mesh(new RoundedBoxGeometry(w * 0.92, 0.07, long, 2, 0.03), pad), board = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.03, long), wood)
+    m.position.set(0, 0.05, -long / 2); board.position.set(0, 0, -long / 2)
+    back.add(m, board); back.position.set(0, seat, d / 2 - flat); back.rotation.x = Math.atan2(h - seat - 0.08, d - flat - 0.06)
+    k.g.add(back)
+  },
+  'garden-bench'(k, w, d, h, c) {
+    const wood = mat(c, 0.75), seat = Math.min(0.45, h * 0.55)
+    for (const s of [-1, 1]) { const x = s * (w / 2 - 0.04); k.box(0.06, h, 0.06, wood, x, 0, -d / 2 + 0.05); k.box(0.06, seat + 0.2, 0.06, wood, x, 0, d / 2 - 0.05); k.box(0.07, 0.04, d - 0.04, wood, x, seat + 0.2, 0) }
+    for (let i = 0; i < 4; i++) k.box(w - 0.1, 0.03, d * 0.18, wood, 0, seat - 0.03, d / 2 - 0.08 - i * d * 0.22)
+    for (let i = 0; i < 3; i++) k.box(w - 0.12, 0.07, 0.025, wood, 0, seat + 0.1 + (i * (h - seat - 0.18)) / 2, -d / 2 + 0.06)
+  },
+  barbecue(k, w, d, h, c, a) {
+    const steel = mat(a || STEEL, 0.35, 0.7), body = mat(c, 0.45, 0.3), top = h * 0.72, box = w * 0.58
+    k.box(box, top * 0.62, d * 0.8, body, 0, top * 0.12, 0, 0.01)
+    for (const s of [-1, 1]) { k.box((w - box) / 2, 0.03, d * 0.75, steel, s * (box / 2 + (w - box) / 4), top - 0.05); k.cyl(0.05, 0.05, 0.04, mat('#222427', 0.8), s * box * 0.4, 0, 0).rotation.z = Math.PI / 2 }
+    k.box(box, top * 0.24, d * 0.9, steel, 0, top * 0.74, 0, 0.01)
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(d * 0.45, d * 0.45, box, 24, 1, false, 0, Math.PI), body)
+    lid.rotation.z = Math.PI / 2; lid.scale.x = (h - top * 0.98) / (d * 0.45); lid.position.y = top * 0.98
+    k.g.add(lid)
+    k.rod([-box * 0.35, top + 0.08, d * 0.46], [box * 0.35, top + 0.08, d * 0.46], 0.012, steel)
+    for (let i = 0; i < 4; i++) { const knob = k.cyl(0.022, 0.022, 0.03, mat('#222427', 0.6), box * (-0.3 + i * 0.2), top * 0.84, d * 0.46); knob.rotation.x = Math.PI / 2 }
+  },
+  shed(k, w, d, h, c, a) {
+    const wood = mat(c, 0.9), wall = h * 0.78, W = w * 0.94, D = d * 0.9, roof = mat(a || '#5b5a57', 0.95)
+    k.box(W, wall, D, wood)
+    const line = mat(tint(c, -0.07), 0.9)
+    for (let i = 1; i * 0.15 < wall; i++) k.box(W + 0.006, 0.008, D + 0.006, line, 0, i * 0.15)
+    // Two slopes with the ridge from side to side, and the wall below them.
+    const gable = new THREE.Shape([new THREE.Vector2(-D / 2, 0), new THREE.Vector2(D / 2, 0), new THREE.Vector2(0, h - wall - 0.05)])
+    const loft = new THREE.Mesh(new THREE.ExtrudeGeometry(gable, { depth: W, bevelEnabled: false }), wood)
+    loft.rotation.y = Math.PI / 2; loft.position.set(-W / 2, wall, 0)
+    k.g.add(loft)
+    const rise = h - wall - 0.05, long = Math.hypot(d / 2, (rise * d) / D), tilt = Math.atan2(rise, D / 2)
+    for (const s of [-1, 1]) { const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, long), roof); slab.rotation.x = s * tilt; slab.position.set(0, h - 0.025 - (Math.sin(tilt) * long) / 2, s * (Math.cos(tilt) * long) / 2); k.g.add(slab) }
+    const door = Math.min(0.85, W * 0.4), high = Math.min(1.85, wall * 0.95)
+    k.box(door, high, 0.03, mat(tint(c, -0.12), 0.85), -W * 0.18, 0.02, D / 2 + 0.01)
+    k.cyl(0.02, 0.02, 0.05, mat(STEEL, 0.3, 0.8), -W * 0.18 + door * 0.38, high * 0.5, D / 2 + 0.04).rotation.x = Math.PI / 2
+    k.box(W * 0.26, W * 0.22, 0.03, mat('#bcd3da', 0.1, 0.1), W * 0.26, wall * 0.5, D / 2 + 0.01)
+  },
+  car(k, w, d, h, c, a) {
+    // Seen from the side: bonnet towards the front (+z).
+    const paint = mat(c, 0.25, 0.45), dark = mat(a || '#22262b', 0.12, 0.2), clear = h * 0.14, belt = h * 0.6, r = Math.min(h * 0.23, d * 0.08)
+    const slab = (pts: [number, number][], wide: number, m: THREE.Material, bevel: number) => {
+      const s = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)))
+      const o = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: wide - bevel * 2, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 }), m)
+      o.rotation.y = -Math.PI / 2; o.position.x = wide / 2 - bevel
+      k.g.add(o)
+    }
+    const b = 0.05, D = d / 2 - b
+    slab([[-D, clear + b], [D, clear + b], [D, belt * 0.78], [d * 0.24, belt - b], [-D * 0.98, belt - b]], w, paint, b)
+    slab([[-d * 0.42, belt - 0.02], [d * 0.22, belt - 0.02], [d * 0.05, h - 0.08], [-d * 0.3, h - 0.08]], w * 0.86, dark, 0.04)
+    k.box(w * 0.74, 0.05, d * 0.32, paint, 0, h - 0.06, -d * 0.125, 0.02)
+    for (const sx of [-1, 1]) for (const z of [-d * 0.3, d * 0.31]) {
+      const tyre = k.cyl(r, r, 0.2, mat('#1b1c1e', 0.95), sx * (w / 2 - 0.09), 0, z, 22), rim = k.cyl(r * 0.62, r * 0.62, 0.21, mat('#b9bdc1', 0.35, 0.7), sx * (w / 2 - 0.09), 0, z, 14)
+      for (const o of [tyre, rim]) { o.rotation.z = Math.PI / 2; o.position.y = r }
+    }
+    for (const sx of [-1, 1]) { k.box(w * 0.2, 0.09, 0.04, mat('#f3f1e8', 0.2), sx * w * 0.34, belt * 0.66, d / 2 - 0.03, 0.01); k.box(w * 0.16, 0.1, 0.04, mat('#a8322b', 0.3), sx * w * 0.36, belt * 0.72, -d / 2 + 0.03, 0.01) }
+  },
   other(k, w, d, h, c) { k.box(w, h, d, mat(c, 0.7), 0, 0, 0, Math.min(0.03, h / 4)) },
 }
 

@@ -1,5 +1,6 @@
 // Flat views of the walls of a room, as you see them standing inside: doors, windows, what stands against the wall,
 // sockets and switches, and their sizes. Metres, x from the left of the wall, y up from the floor.
+import { slopeOf } from './ceiling'
 import { curvePieces } from './curve'
 import type { Drawing, Prim } from './drawing'
 import { add, dist, dot, footprint, normalize, openingSpan, projectOnSegment, scale, signedArea, sub, wallDir, wallLength, wallNormal } from './geometry'
@@ -7,6 +8,8 @@ import { MARK_KINDS, markSymbol, wrapText } from './marks'
 import { innerOutline, sizeText } from './measure'
 import { inRoom } from './move'
 import { WALL_COLOR, wallPaint } from './paint'
+import { neighbours } from './floors'
+import { ceilingY } from './walk'
 import type { MarkKind, OpeningKind, Project, Room, Vec2 } from './types'
 
 /** Furniture this close to a wall is drawn on it. */
@@ -18,6 +21,8 @@ export interface WallView {
   name: string
   width: number
   height: number
+  /** The line of a sloping ceiling along the wall, from left to right. */
+  ceiling?: Vec2[]
   /** Parts of the side with no wall, such as an open kitchen. */
   open: Box[]
   color: string
@@ -92,6 +97,17 @@ export function wallViews(p: Project, room: Room): WallView[] {
       }
     }
     view.height = Math.max(0, ...solid.map((s) => s.top)) || p.ceilingHeight
+    const slope = slopeOf(room, neighbours(p).above ? ceilingY(p) : Infinity)
+    if (slope) {
+      let along = 0
+      view.ceiling = parts.flatMap(({ a, b }): Vec2[] => {
+        const long = dist(a, b), d = scale(sub(b, a), 1 / (long || 1)), start = along, r = slope.ridge
+        along += long
+        const top = r && Math.abs(d[r.axis]) > 1e-6 ? (r.at - a[r.axis]) / d[r.axis] : -1
+        return [0, ...(top > 0.01 && top < long - 0.01 ? [top] : []), long].map((s): Vec2 => [start + s, slope.at(add(a, scale(d, s)))])
+      })
+      view.height = Math.max(...view.ceiling.map((q) => q[1]))
+    }
     view.color = [...solid].sort((x, y) => y.to - y.from - (x.to - x.from))[0]?.color ?? WALL_COLOR
     let at = 0
     for (const s of [...solid.sort((x, y) => x.from - y.from), { from: width, to: width }]) { if (s.from - at > 0.1) view.open.push({ from: at, to: s.from, bottom: 0, top: view.height }); at = Math.max(at, s.to) }
@@ -119,7 +135,7 @@ export function wallDrawing(v: WallView): Drawing {
     for (const q of [a, b]) prims.push({ t: 'line', layer: 'sizes', a: add(q, tick), b: sub(q, tick) })
     prims.push({ t: 'text', layer: 'sizes', at: scale(add(a, b), 0.5), text: long < 0.4 ? long.toFixed(2) : sizeText(long), size: Math.min(0.11 * big, long * 0.4), ...(tall && { turn: -90 }) })
   }
-  prims.push({ t: 'poly', layer: 'face', closed: true, fill: v.color, pts: box({ from: 0, to: v.width, bottom: 0, top: v.height }) })
+  prims.push({ t: 'poly', layer: 'face', closed: true, fill: v.color, pts: v.ceiling ? [[v.width, 0], [0, 0], ...v.ceiling.map(([x, y]): Vec2 => [x, -y])] : box({ from: 0, to: v.width, bottom: 0, top: v.height }) })
   for (const o of v.open) {
     prims.push({ t: 'poly', layer: 'face', closed: true, fill: '#ffffff', pts: box(o) }, { t: 'text', layer: 'room-text', at: [(o.from + o.to) / 2, -v.height / 2], text: 'No wall here', size: Math.min(0.12, (o.to - o.from) / 7) })
   }
@@ -152,6 +168,10 @@ export function wallDrawing(v: WallView): Drawing {
   if (stops.length > 2) stops.slice(1).forEach((x, i) => size([stops[i], gap], [x, gap]))
   const below = stops.length > 2 ? gap * 2.1 : gap
   size([0, below], [v.width, below])
-  size([-gap * 1.2, 0], [-gap * 1.2, -v.height], true)
-  return { prims, min: [-gap * 1.8, -v.height], max: [v.width + 0.1, below + 0.08 * big] }
+  const [left, right] = v.ceiling ? [v.ceiling[0][1], v.ceiling[v.ceiling.length - 1][1]] : [v.height, v.height]
+  size([-gap * 1.2, 0], [-gap * 1.2, -left], true)
+  if (Math.abs(right - left) > 0.02) size([v.width + gap * 1.2, 0], [v.width + gap * 1.2, -right], true)
+  const peak = v.ceiling?.find((q, i, all) => i > 0 && i < all.length - 1 && q[1] > Math.max(left, right) + 0.02)
+  if (peak) size([peak[0], 0], [peak[0], -peak[1]], true)
+  return { prims, min: [-gap * 1.8, -v.height], max: [v.width + (Math.abs(right - left) > 0.02 ? gap * 1.8 : 0.1), below + 0.08 * big] }
 }

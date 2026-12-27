@@ -2,7 +2,7 @@
 // furniture with names, room names placed in clear space, and a scale bar. Used by View mode.
 // Pure: no DOM, so it can be tested and reused (for example by the in-chat view).
 import { planDrawing, type Prim } from './drawing'
-import { drawnAsSymbol, fixtureSymbol, isHung } from './fixtures'
+import { drawnAsSymbol, fixtureSymbol, planOutline, isHung } from './fixtures'
 import { footprint, labelPoint, pointInPolygon, roomArea, roomAreaText } from './geometry'
 import { MARK_COLOR } from './marks'
 import { stairSteps } from './stairs'
@@ -14,7 +14,7 @@ const FLOOR: Record<string, string> = {
   'large-tile': '#e6e6e2', 'hex-tile': '#e6e6e2', checker: '#e6e6e2', mosaic: '#dde8e8', terrazzo: '#ece9e2', brick: '#e6cdc2', stone: '#dedad2', grass: '#d5e2c4', plain: '#f2f0ea',
 }
 const ACCENT = '#2f5d50'
-const NO_LABEL = new Set(['dining-chair', 'nightstand', 'ottoman', 'high-chair', 'plant', 'floor-lamp'])
+const NO_LABEL = new Set(['dining-chair', 'nightstand', 'ottoman', 'high-chair', 'plant', 'floor-lamp', 'tree', 'bush', 'hedge', 'fence', 'flower-bed'])
 
 const n = (v: number) => (Math.round(v * 1000) / 1000).toString()
 const pts = (ps: Vec2[]) => ps.map(([x, y]) => `${n(x)},${n(y)}`).join(' ')
@@ -85,7 +85,7 @@ export function planSvg(p: Project): PlanSvg {
   const order = [...p.furniture].sort((a, b) => (a.kind === 'rug' ? -1 : 0) - (b.kind === 'rug' ? -1 : 0) || (a.elevation ?? 0) - (b.elevation ?? 0))
   out.push('<g id="furniture">')
   for (const f of order) {
-    const fp = footprint(f)
+    const fp = planOutline(f)
     if (f.kind === 'rug') out.push(`<polygon points="${pts(fp)}" fill="rgba(47,93,80,0.05)" stroke="${ACCENT}" stroke-width="0.018" stroke-dasharray="0.08 0.05"/>`)
     // Cabinets on the wall hang over the counter, so only their outline is drawn, dashed as on an architect's plan.
     else if (isHung(f.kind)) out.push(`<polygon points="${pts(fp)}" fill="none" stroke="${ACCENT}" stroke-width="0.018" stroke-dasharray="0.08 0.05"/>`)

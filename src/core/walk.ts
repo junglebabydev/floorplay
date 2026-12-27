@@ -88,7 +88,7 @@ export function walkBlocks(p: Home, withFurniture = true, joins: Join[] = []): B
   for (const { w, o } of doors) carve(doorway(w, o, DOOR_WALL))
 
   let furniture: Vec2[][] = withFurniture
-    ? p.furniture.filter((f) => f.kind !== 'rug' && f.kind !== 'shower' && !f.elevation && f.h > 0.1).map(footprint)
+    ? p.furniture.filter((f) => f.kind !== 'rug' && f.kind !== 'shower' && f.kind !== 'parasol' && !f.elevation && f.h > 0.1).map(footprint)
     : []
   const loose: Vec2[][] = []
   const loosen = (which: (q: Vec2[]) => boolean) => { loose.push(...furniture.filter(which)); furniture = furniture.filter((q) => !which(q)) }

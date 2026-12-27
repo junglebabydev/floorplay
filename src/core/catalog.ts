@@ -42,10 +42,28 @@ export const FURNITURE_KINDS: Record<FurnitureKind, KindInfo> = {
   'dishwasher': { label: 'Dishwasher', w: 0.6, d: 0.6, h: 0.9, color: '#c9ccce', accent: '#5b5a57' },
   'washing-machine': { label: 'Washer', w: 0.6, d: 0.6, h: 0.85, color: '#f7f7f4', accent: '#3a3d42' },
   'dryer': { label: 'Dryer', w: 0.6, d: 0.6, h: 0.85, color: '#f7f7f4', accent: '#9ea2a6' },
+  'tree': { label: 'Tree', w: 3, d: 3, h: 4.5, color: '#5f8a4c', accent: '#6b4a32' },
+  'bush': { label: 'Bush', w: 1, d: 1, h: 0.9, color: '#577f48' },
+  'hedge': { label: 'Hedge', w: 2, d: 0.6, h: 1.5, color: '#4d7540' },
+  'flower-bed': { label: 'Flower bed', w: 1.6, d: 0.6, h: 0.45, color: '#7a5a42', accent: '#d9688a' },
+  'fence': { label: 'Fence', w: 2, d: 0.08, h: 1.2, color: '#a9855c' },
+  'pool': { label: 'Swimming pool', w: 6, d: 3, h: 0.08, color: '#5fb3c8', accent: '#d9d5cb' },
+  'parasol': { label: 'Parasol', w: 2.7, d: 2.7, h: 2.4, color: '#e9e0cc', accent: '#8a6a48' },
+  'sun-lounger': { label: 'Sun lounger', w: 0.7, d: 1.95, h: 0.85, color: '#a9855c', accent: '#f0ece2' },
+  'garden-bench': { label: 'Garden bench', w: 1.5, d: 0.6, h: 0.85, color: '#a9855c' },
+  'barbecue': { label: 'Barbecue', w: 1.2, d: 0.6, h: 1.1, color: '#2f3134', accent: '#c9ccce' },
+  'shed': { label: 'Garden shed', w: 2.4, d: 1.8, h: 2.3, color: '#9b7a55', accent: '#5b5a57' },
+  'car': { label: 'Car', w: 1.8, d: 4.5, h: 1.5, color: '#8b98a5', accent: '#22262b' },
   'other': { label: 'Other', w: 0.8, d: 0.6, h: 0.8, color: '#b9b4ab' },
 }
 
 export const FURNITURE_KIND_LIST = Object.keys(FURNITURE_KINDS) as FurnitureKind[]
+
+/** Pieces that stand outside the home. */
+export const GARDEN_KINDS: FurnitureKind[] = ['tree', 'bush', 'hedge', 'flower-bed', 'fence', 'pool', 'parasol', 'sun-lounger', 'garden-bench', 'barbecue', 'shed', 'car']
+
+/** Round pieces are drawn round on a plan. Under a crown or a parasol there is room for other things. */
+export const ROUND_KINDS: FurnitureKind[] = ['tree', 'bush', 'parasol'], OVERHEAD_KINDS: FurnitureKind[] = ['tree', 'parasol']
 
 export const FLOOR_FINISHES: Record<FloorFinish, { label: string; color: string }> = {
   marble: { label: 'Marble', color: '#cbbba3' },

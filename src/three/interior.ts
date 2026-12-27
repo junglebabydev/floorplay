@@ -9,64 +9,17 @@ import { joinsOf } from '../core/runs'
 import { bareEnds, splitOutside } from '../core/outside'
 import { WALL_COLOR } from '../core/paint'
 import type { FurnitureItem, Vec2 } from '../core/types'
+import { ceilingOver, slopeOf } from '../core/ceiling'
 import { ceilingY, isOutdoor } from '../core/walk'
+import { ceilingMesh, highWalls } from './ceilings'
 import { buildFurniture, placeFurniture } from './furniture'
 import { buildHome, cutHoles, disposeObject } from './scene'
+import { subdivide } from './slices'
 import { plasterTexture } from './textures'
 import { skirtingBoxes } from './walls'
 
 const CEILING = '#fbfaf7'
 const SKIRTING = '#f4f2ec'
-
-type V = number[] // x, y, z, u, v
-
-/**
- * Cuts a flat-sided geometry into pieces no bigger than `cell`, so light can change across it. Surfaces without
- * picture coordinates get them in metres here.
- */
-function subdivide(geo: THREE.BufferGeometry, cell: number, keepUv: boolean): THREE.BufferGeometry {
-  const src = geo.getIndex() ? geo.toNonIndexed() : geo
-  const pos = src.getAttribute('position'), nor = src.getAttribute('normal'), uv = src.getAttribute('uv')
-  const P: number[] = [], N: number[] = [], T: number[] = []
-  const out = new THREE.BufferGeometry()
-  const groups = src.groups.length ? src.groups : [{ start: 0, count: pos.count, materialIndex: 0 }]
-  for (const g of groups) {
-    const start = P.length / 3
-    for (let i = g.start; i < g.start + g.count; i += 3) {
-      const n = [nor.getX(i), nor.getY(i), nor.getZ(i)]
-      let polys: V[][] = [[0, 1, 2].map((k) => {
-        const x = pos.getX(i + k), y = pos.getY(i + k), z = pos.getZ(i + k)
-        return [x, y, z, ...(keepUv && uv ? [uv.getX(i + k), uv.getY(i + k)] : Math.abs(n[1]) > 0.5 ? [x, z] : [x * -n[2] + z * n[0], y])]
-      })]
-      for (let axis = 0; axis < 3; axis++) polys = polys.flatMap((poly) => {
-        const vals = poly.map((v) => v[axis]), lo = Math.min(...vals), hi = Math.max(...vals)
-        const parts: V[][] = []
-        let rest = poly
-        for (let c = Math.floor(lo / cell + 1e-6) + 1; c * cell < hi - 1e-6 && rest.length >= 3; c++) {
-          const cut = c * cell, below: V[] = [], above: V[] = []
-          rest.forEach((a, k) => {
-            const b = rest[(k + 1) % rest.length], da = a[axis] - cut, db = b[axis] - cut
-            if (da <= 0) below.push(a)
-            if (da >= 0) above.push(a)
-            if ((da < 0 && db > 0) || (da > 0 && db < 0)) { const t = da / (da - db), m = a.map((v, j) => v + (b[j] - v) * t); below.push(m); above.push(m) }
-          })
-          if (below.length >= 3) parts.push(below)
-          rest = above
-        }
-        if (rest.length >= 3) parts.push(rest)
-        return parts
-      })
-      for (const poly of polys) for (let k = 1; k + 1 < poly.length; k++) for (const v of [poly[0], poly[k], poly[k + 1]]) { P.push(v[0], v[1], v[2]); T.push(v[3], v[4]); N.push(...n) }
-    }
-    out.addGroup(start, P.length / 3 - start, g.materialIndex)
-  }
-  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3))
-  out.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2))
-  out.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(P.length).fill(0.8), 3))
-  geo.dispose()
-  return out
-}
 
 /** Brings the light worked out for a surface into the range the screen can show. */
 const tone = (light: number) => Math.min(1.2, 0.02 + 1.75 * (1 - Math.exp(-light * 0.75)))
@@ -91,12 +44,14 @@ export interface Interior {
 }
 
 /** One floor of the house, in its place above or below the ground. */
-export function buildInterior(storey: Storey, opts: { cell: number; furniture: boolean }): Interior {
+export function buildInterior(storey: Storey, opts: { cell: number; furniture: boolean; /** Height of the roof over the ground floor. */ roof?: ((q: Vec2) => number | null) | null }): Interior {
   // Cut up so that every wall is either an outside wall or an inner one.
   const { plan: p, outside } = splitOutside(storey.floor)
   const place: Storey = { ...storey, floor: p }
-  const home = buildHome(p, place)
-  const H = ceilingY(p)
+  const H = ceilingY(p), over = ceilingOver(p, storey.covered), limit = storey.covered ? H : Infinity
+  // Walls beside a high ceiling go up to it. Slopes need points along the wall, also where the light needs none.
+  const high = highWalls(p, storey.covered, Math.min(opts.cell, 0.5), (q) => { const y = opts.roof?.(q); return y == null ? null : y - storey.elevation - 0.01 })
+  const home = buildHome(high ? { ...p, walls: high.walls } : p, high ? { ...place, floor: { ...p, walls: high.walls } } : place)
   const root = new THREE.Group()
   root.position.y = storey.elevation
   root.add(home.root)
@@ -118,7 +73,8 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
   }
 
   for (const o of home.walls.children as THREE.Mesh[]) {
-    o.geometry = subdivide(o.geometry, opts.cell, true)
+    o.geometry = subdivide(o.geometry, high ? Math.min(opts.cell, 0.5) : opts.cell, true)
+    high?.shape(o.geometry)
     o.material = Array.isArray(o.material) ? o.material.map(surface) : surface(o.material)
     lit.push({ mesh: o, key: 'wall' })
   }
@@ -139,6 +95,17 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
   const lampSpots: Vec2[] = []
   for (const r of p.rooms) {
     if (r.polygon.length < 3 || isOutdoor(r)) continue
+    const slope = slopeOf(r, limit)
+    if (slope) {
+      for (const mesh of ceilingMesh(p, r, slope, storey.ceilingHoles, ceilingM)) {
+        mesh.geometry = subdivide(mesh.geometry, opts.cell, true)
+        mesh.userData.ceiling = r.id
+        root.add(mesh)
+        lit.push({ mesh, room: r.polygon, key: `ceiling ${r.id}` })
+      }
+      lampSpots.push(...ceilingLights(r).filter((q) => storey.flights.every((f) => heightOn(f, q) === null)))
+      continue
+    }
     const geo = cutHoles(new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y)))), storey.ceilingHoles).rotateX(Math.PI / 2)
     const mesh = new THREE.Mesh(subdivide(geo, opts.cell, true), ceilingM)
     // Just below the top of the walls, so no sun slips in over them.
@@ -152,13 +119,13 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
   if (lampSpots.length) {
     const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.52, 1.38) }), ring = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 })
     own.push(glow, ring)
-    const place = (geo: THREE.BufferGeometry, m: THREE.Material, y: number) => {
+    const place = (geo: THREE.BufferGeometry, m: THREE.Material, drop: number) => {
       const inst = new THREE.InstancedMesh(geo, m, lampSpots.length)
-      lampSpots.forEach(([x, z], i) => inst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y, z)))
+      lampSpots.forEach(([x, z], i) => inst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, over([x, z]) - drop, z)))
       root.add(inst)
     }
-    place(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 20), ring, H - 0.021)
-    place(new THREE.CylinderGeometry(0.042, 0.042, 0.004, 20), glow, H - 0.028)
+    place(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 20), ring, 0.021)
+    place(new THREE.CylinderGeometry(0.042, 0.042, 0.004, 20), glow, 0.028)
   }
 
   const outer: THREE.Mesh[] = (home.walls.children as THREE.Mesh[]).filter((o) => outside.has(o.userData.wallId))

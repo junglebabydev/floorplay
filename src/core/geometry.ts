@@ -1,3 +1,4 @@
+import { OVERHEAD_KINDS } from './catalog'
 import { stairSteps } from './stairs'
 import type { FurnitureItem, Opening, OpeningKind, Project, Room, Vec2, Wall } from './types'
 
@@ -266,7 +267,7 @@ function solidsOf(p: Pick<Project, 'walls' | 'openings'>) {
 }
 
 function clashesIn(p: Pick<Project, 'walls' | 'openings' | 'stairs' | 'furniture'>): Clash[] {
-  const solid = p.furniture.filter((f) => f.kind !== 'rug' && !f.elevation)
+  const solid = p.furniture.filter((f) => f.kind !== 'rug' && !OVERHEAD_KINDS.includes(f.kind) && !f.elevation)
   const fps = new Map(solid.map((f) => [f.id, shaped(footprint(f))]))
   const out: Clash[] = []
   for (let i = 0; i < solid.length; i++)
