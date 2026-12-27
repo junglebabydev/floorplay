@@ -11,6 +11,7 @@ import { inBox, moveItems, snapMove, type Snap } from '../../core/move'
 import { labelSize, pinch, zoomAt, type PlanView } from '../../core/planview'
 import { MARK_COLOR, MARK_KINDS, markSymbol, snapMark, wrapText } from '../../core/marks'
 import { liftRoom, placeRoom, snapRoom, type RoomPart } from '../../core/moveroom'
+import { bendWall, curveLength, hangAt, keepRound, pickedWall, wallMiddle, wholeWall } from '../../core/curve'
 import { insideLength, planSizes, sizeText, snapTape, textTurn } from '../../core/measure'
 import { drawnAsSymbol, fixtureSymbol, isFixture, isHung } from '../../core/fixtures'
 import { DEFAULT_WALL_THICKNESS, uid, type FurnitureItem, type Opening, type Project, type Stair, type Vec2, type Wall } from '../../core/types'
@@ -36,6 +37,8 @@ type Drag =
   | { kind: 'rotate'; id: string }
   | { kind: 'resize'; item: FurnitureItem; handle: Handle; start: Vec2; gaps: Gap[]; key: string }
   | { kind: 'end'; wallId: string; end: 'a' | 'b'; origin: Vec2; movers: { id: string; end: 'a' | 'b' }[] }
+  /** Bending a wall: `was` is the home before, `a` and `b` its ends. */
+  | { kind: 'bend'; id: string; was: Project; a: Vec2; b: Vec2; key: string }
   | { kind: 'opening'; id: string; wallId: string }
   | { kind: 'stair'; id: string; start: Vec2; path: Vec2[] }
   | { kind: 'stair-point'; id: string; i: number }
@@ -294,7 +297,7 @@ export function PlanEditor() {
     const o: Opening = tool === 'door'
       ? { id: uid('open'), wallId: w.id, kind: 'door', t: pr.t, width: Math.min(0.9, wallLength(w) - 0.1), height: 2.1, sill: 0 }
       : { id: uid('open'), wallId: w.id, kind: 'window', t: pr.t, width: Math.min(1.2, wallLength(w) - 0.1), height: 1.3, sill: 0.9 }
-    update((p) => ({ ...p, openings: [...p.openings, o] }))
+    update((pr) => (w.curve ? hangAt(pr, { ...o, width: tool === 'door' ? 0.9 : 1.2 }, p) : { ...pr, openings: [...pr.openings, o] }))
     select({ type: 'opening', id: o.id })
   }
   /** The wall a finger means, which hides it: the nearest one within reach. */
@@ -307,8 +310,8 @@ export function PlanEditor() {
     e.stopPropagation()
     if (tool === 'door' || tool === 'window') { placeOpening(w, toPlan(e)); return }
     if (tool !== 'select') { onBackgroundDown(e); return }
-    if (byFinger(e)) { startPan(e, () => select({ type: 'wall', id: w.id })); return }
-    select({ type: 'wall', id: w.id })
+    if (byFinger(e)) { startPan(e, () => select({ type: 'wall', id: pickedWall(project.walls, w) })); return }
+    select({ type: 'wall', id: pickedWall(project.walls, w) })
   }
 
   const onRoomDown = (e: React.PointerEvent, id: string) => {
@@ -441,19 +444,26 @@ export function PlanEditor() {
       if (now && (now.w !== box.w || now.d !== box.d)) update((pr) => ({ ...pr, furniture: pr.furniture.map((f) => (f.id === drag.item.id ? { ...f, ...box, sizeSource: 'manual' } : f)) }), drag.key)
     } else if (drag.kind === 'end') {
       const w = wallById.get(drag.wallId)!
-      const other = drag.end === 'a' ? w.b : w.a
+      const own = wholeWall(project.walls, w.id), other = drag.end === 'a' ? own[own.length - 1].b : own[0].a
       let q: Vec2 | null = null, bd = snapTol
       for (const x of project.walls) for (const k of ['a', 'b'] as const) {
-        if (drag.movers.some((m) => m.id === x.id && m.end === k)) continue
+        if (drag.movers.some((m) => m.id === x.id && m.end === k) || (own.length > 1 && own.includes(x))) continue
         const d = dist(p, x[k]); if (d < bd) { bd = d; q = x[k] }
       }
       const np: Vec2 = q ? [...q] as Vec2 : e.shiftKey ? [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100] : snapOrtho(other, [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100], 8)
-      update((pr) => ({ ...pr, walls: pr.walls.map((x) => { const m = drag.movers.filter((mm) => mm.id === x.id); return m.length ? { ...x, ...Object.fromEntries(m.map((mm) => [mm.end, np])) } : x }) }), `end:${drag.wallId}:${drag.end}`)
+      update((pr) => keepRound(pr, { ...pr, walls: pr.walls.map((x) => { const m = drag.movers.filter((mm) => mm.id === x.id); return m.length ? { ...x, ...Object.fromEntries(m.map((mm) => [mm.end, np])) } : x }) }), `end:${drag.wallId}:${drag.end}`)
+    } else if (drag.kind === 'bend') {
+      const { a, b } = drag, long = dist(a, b), n: Vec2 = [(b[1] - a[1]) / long, -(b[0] - a[0]) / long]
+      const out = (p[0] - (a[0] + b[0]) / 2) * n[0] + (p[1] - (a[1] + b[1]) / 2) * n[1]
+      // Close to straight is straight, and close to half a circle is half a circle.
+      const bow = Math.abs(out) < Math.max(pull, long * 0.01) ? 0 : !e.shiftKey && Math.abs(Math.abs(out) - long / 2) < pull ? (Math.sign(out) * long) / 2 : Math.round(out * 100) / 100
+      update(() => bendWall(drag.was, drag.id, bow), drag.key)
     } else if (drag.kind === 'opening') {
       const w = wallById.get(drag.wallId)
       if (!w) return
       const t = projectOnSegment(p, w.a, w.b).t
-      update((pr) => ({ ...pr, openings: pr.openings.map((o) => (o.id === drag.id ? { ...o, t } : o)) }), `open:${drag.id}`)
+      if (w.curve) update((pr) => { const o = pr.openings.find((x) => x.id === drag.id); return o ? hangAt(pr, o, p) : pr }, `open:${drag.id}`)
+      else update((pr) => ({ ...pr, openings: pr.openings.map((o) => (o.id === drag.id ? { ...o, t } : o)) }), `open:${drag.id}`)
     } else if (drag.kind === 'stair') {
       const dx = Math.round((p[0] - drag.start[0]) * 100) / 100, dy = Math.round((p[1] - drag.start[1]) * 100) / 100
       if (dx || dy) setStairPath(drag.id, drag.path.map(([x, y]) => [x + dx, y + dy]), `stair:${drag.id}`)
@@ -632,6 +642,7 @@ export function PlanEditor() {
   const stairDraft: Vec2[] = tool === 'stairs' && draft.length ? [...draft, ...(cursor ? [squarePoint(cursor, draft[draft.length - 1], false)] : [])] : []
 
   const selWall = sel?.type === 'wall' ? wallById.get(sel.id) : undefined
+  const selRow = selWall ? wholeWall(project.walls, selWall.id) : []
   const selItem = sel?.type === 'furniture' ? project.furniture.find((f) => f.id === sel.id) : undefined
   const gaps = useMemo(() => (selItem && showFurniture ? clearances(withAllStairs(project), selItem).filter((g) => g.distance >= 0.05) : []), [project.walls, project.openings, project.stairs, project.furniture, selItem, showFurniture]) // eslint-disable-line react-hooks/exhaustive-deps
   const lastDraft = draft[draft.length - 1]
@@ -654,7 +665,7 @@ export function PlanEditor() {
   const act = useRef({ onItemDown, onWallDown, onRoomDown, onOpeningDown })
   act.current = { onItemDown, onWallDown, onRoomDown, onOpeningDown }
   const overImage = Boolean(img && showImage)
-  const roomPicked = sel?.type === 'room' ? sel.id : null, openingPicked = sel?.type === 'opening' ? sel.id : null, wallPicked = selWall?.id
+  const roomPicked = sel?.type === 'room' ? sel.id : null, openingPicked = sel?.type === 'opening' ? sel.id : null, wallPicked = selRow.map((w) => w.id).join()
   const roomLayer = useMemo(() => project.rooms.map((r) => {
     const isSel = roomPicked === r.id
     return (
@@ -663,7 +674,7 @@ export function PlanEditor() {
     )
   }), [project.rooms, roomPicked, overImage, lw])
   const wallLayer = useMemo(() => project.walls.map((w) => (
-    <polygon key={w.id} points={pts(wallFootprint(w))} fill={wallPicked === w.id ? ACCENT : '#2b2b2b'} fillOpacity={overImage ? 0.75 : 1} stroke={touch ? 'transparent' : 'none'} strokeWidth={18 * lw} onPointerDown={(e) => act.current.onWallDown(e, w)} style={{ cursor: tool === 'door' || tool === 'window' ? 'copy' : undefined }} />
+    <polygon key={w.id} points={pts(wallFootprint(w))} fill={wallPicked.split(',').includes(w.id) ? ACCENT : '#2b2b2b'} fillOpacity={overImage ? 0.75 : 1} stroke={touch ? 'transparent' : 'none'} strokeWidth={18 * lw} onPointerDown={(e) => act.current.onWallDown(e, w)} style={{ cursor: tool === 'door' || tool === 'window' ? 'copy' : undefined }} />
   )), [project.walls, wallPicked, overImage, touch, tool, lw])
   const openingLayer = useMemo(() => project.openings.map(openingGlyph), [project.openings, wallById, openingPicked, touch, tool, lw]) // eslint-disable-line react-hooks/exhaustive-deps
   const furnitureLayer = useMemo(() => showFurniture && [...project.furniture].sort((a, b) => (a.elevation ?? 0) - (b.elevation ?? 0)).map((f) => <Piece key={f.id} f={f} lw={lw} clash={clashIds.has(f.id)} isSel={picked.includes(f.id)} showLabels={showLabels} movable={tool === 'select'} act={act} />), [showFurniture, project.furniture, clashIds, picked, showLabels, tool, lw])
@@ -708,11 +719,22 @@ export function PlanEditor() {
           {openingLayer}
           {furnitureLayer}
           {labelLayer}
-          {selWall && (['a', 'b'] as const).map((end) => (
-            <Grip key={end} at={selWall[end]} lw={lw} touch={touch} testId={`wall-end-${end}`} onDown={(e) => onEndDown(e, selWall, end)} />
-          ))}
+          {selWall && (['a', 'b'] as const).map((end) => {
+            const w = end === 'a' ? selRow[0] : selRow[selRow.length - 1]
+            return <Grip key={end} at={w[end]} lw={lw} touch={touch} testId={`wall-end-${end}`} onDown={(e) => onEndDown(e, w, end)} />
+          })}
+          {selWall && tool === 'select' && dist(selRow[0].a, selRow[selRow.length - 1].b) > 0.5 && (() => {
+            const [x, y] = wallMiddle(selRow), a = selRow[0].a, b = selRow[selRow.length - 1].b, r = (touch ? 9 : 6.5) * lw
+            return (
+              <g data-grab style={{ cursor: 'grab' }} data-testid="wall-bend" onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); setDrag({ kind: 'bend', id: selWall.id, was: project, a, b, key: `bend:${selWall.id}:${Date.now()}` }); svgRef.current!.setPointerCapture(e.pointerId) }}>
+                <title>Drag to bend the wall</title>
+                {touch && <circle cx={x} cy={y} r={22 * lw} fill="transparent" />}
+                <path d={`M${x - r * 1.3} ${y}L${x} ${y - r * 1.3}L${x + r * 1.3} ${y}L${x} ${y + r * 1.3}Z`} fill={ACCENT} stroke="#fff" strokeWidth={2 * lw} />
+              </g>
+            )
+          })()}
           {selWall && (
-            <text x={(selWall.a[0] + selWall.b[0]) / 2} y={(selWall.a[1] + selWall.b[1]) / 2 - 10 * lw} fontSize={fs} textAnchor="middle" fill={ACCENT} fontWeight={600} pointerEvents="none" style={{ paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3 * lw }}>{sizeText(insideLength(project, selWall))}</text>
+            <text x={wallMiddle(selRow)[0]} y={wallMiddle(selRow)[1] - 18 * lw} fontSize={fs} textAnchor="middle" fill={ACCENT} fontWeight={600} pointerEvents="none" style={{ paintOrder: 'stroke', stroke: '#fff', strokeWidth: 3 * lw }}>{sizeText(selRow.length > 1 ? curveLength(selRow) : insideLength(project, selWall))}</text>
           )}
           {selStair?.path.map((p, i) => (
             <Grip key={i} at={p} lw={lw} touch={touch}
@@ -882,7 +904,7 @@ export function PlanEditor() {
         </div>
       )}
 
-      {selWall && (
+      {selWall && selRow.length === 1 && (
         <div className="absolute bottom-3 left-3 z-10 hidden rounded-xl border border-black/10 bg-white px-2.5 py-1.5 shadow-lg md:block" role="group" aria-label="Length of the selected wall" data-testid="wall-bar">
           <WallLength key={selWall.id} wall={selWall} small />
         </div>

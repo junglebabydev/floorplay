@@ -8,9 +8,10 @@ import { normalizeTrace } from '../../core/trace'
 import { guessScale } from '../../core/ops'
 import { STAIR_COLOR, stairSteps } from '../../core/stairs'
 import { isHinged } from '../../core/geometry'
-import type { MarkKind, OpeningKind, PlanMark, Stair, Wall } from '../../core/types'
+import type { MarkKind, OpeningKind, PlanMark, Project, Stair, Wall } from '../../core/types'
 import { doorColor, WALL_COLOR, WALL_SIDES, wallPaint, wallSideNames, type WallSide } from '../../core/paint'
 import { MARK_KINDS, markKinds, markSymbol, NOTE_LENGTH } from '../../core/marks'
+import { bendWall, bowOf, curveLength, refit, wholeWall } from '../../core/curve'
 import { measureLength, sizeText } from '../../core/measure'
 import { SizeInput } from './SizeFields'
 import { WallLength } from './WallLength'
@@ -52,6 +53,20 @@ const MarkIcon = ({ kind }: { kind: MarkKind }) => (
     {markSymbol(kind, [0, 0], 1).map((s, i) => <path key={i} d={`M${s.pts.map((q) => q.join(' ')).join('L')}${s.closed ? 'Z' : ''}`} />)}
   </svg>
 )
+
+/** Takes the number when typing is done, because half of it is another curve. */
+function BowInput({ bow, onDone }: { bow: number; onDone: (metres: number) => void }) {
+  const [text, setText] = useState<string | null>(null)
+  const apply = () => {
+    const cm = text == null || !text.trim() ? NaN : Number(text)
+    setText(null)
+    if (cm >= 0 && Math.abs(cm / 100 - bow) > 0.0005) onDone(cm / 100)
+  }
+  return (
+    <input type="number" inputMode="decimal" min={0} step="any" className={inputCls} value={text ?? Math.round(bow * 100)} onChange={(e) => setText(e.target.value)} onBlur={apply}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setText(null) }} data-testid="wall-bow" />
+  )
+}
 
 const colorCls = 'h-[34px] w-12 cursor-pointer rounded-lg border border-black/12'
 
@@ -114,9 +129,13 @@ export function PlanPanel() {
   }
 
   const selWall = selection?.type === 'wall' ? p.walls.find((w) => w.id === selection.id) : undefined
+  const selRow = selWall ? wholeWall(p.walls, selWall.id) : [], row = new Set(selRow.map((w) => w.id))
   const sideNames = selWall && wallSideNames(selWall, p.rooms)
-  const setWallColor = (patch: Partial<Pick<Wall, `${WallSide}Color` | `${WallSide}Picture`>>, key?: string) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall?.id ? { ...w, ...patch } : w)) }), key)
+  const setWallColor = (patch: Partial<Pick<Wall, `${WallSide}Color` | `${WallSide}Picture`>>, key?: string) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (row.has(w.id) ? { ...w, ...patch } : w)) }), key)
   const selOpening = selection?.type === 'opening' ? p.openings.find((o) => o.id === selection.id) : undefined
+  /** In a curve, a door or window has a straight piece of its own width. */
+  const sized = (pr: Project, wider: boolean) => (wider && selOpening ? refit(pr, selOpening.wallId) : pr)
+  const bend = (bow: number) => selWall && update((pr) => bendWall(pr, selWall.id, bow))
   const selStair = selection?.type === 'stair' ? p.stairs?.find((s) => s.id === selection.id) : undefined
   const selMeasure = selection?.type === 'measure' ? p.measures?.find((m) => m.id === selection.id) : undefined
   const markKind = useStore((s) => s.markKind)
@@ -181,11 +200,19 @@ export function PlanPanel() {
 
       {selWall && (
         <Section title="Selected wall" reveal={selWall.id} aside={<button title="Delete wall" aria-label="Delete wall" className="text-[#b42f2f]" onClick={deleteSelected} data-testid="delete-selected"><Trash2 size={15} /></button>}>
-          <WallLength key={selWall.id} wall={selWall} />
-          <p className="mb-2.5 mt-1 text-xs text-[#8a847a]">From wall face to wall face, as a tape measure shows it. Press Enter. The walls and rooms joined to it follow.</p>
+          {selRow.length > 1 ? <p className="mb-2.5 text-sm">{sizeText(curveLength(selRow))} long, measured along the curve.</p> : <>
+            <WallLength key={selWall.id} wall={selWall} />
+            <p className="mb-2.5 mt-1 text-xs text-[#8a847a]">From wall face to wall face, as a tape measure shows it. Press Enter. The walls and rooms joined to it follow.</p>
+          </>}
+          <div className="mb-2.5 rounded-lg border border-black/10 p-2" data-testid="wall-curve">
+            <Field label="Curve: how far the middle stands out (cm)"><BowInput key={selWall.id} bow={Math.abs(bowOf(selRow))} onDone={(v) => bend(v * (bowOf(selRow) < 0 ? -1 : 1))} /></Field>
+            {selRow.length > 1
+              ? <div className="grid grid-cols-2 gap-2"><Button onClick={() => bend(-bowOf(selRow))} data-testid="wall-bow-flip">Other side</Button><Button onClick={() => bend(0)} data-testid="wall-straight">Make straight</Button></div>
+              : <p className="text-xs text-[#8a847a]">Or drag the diamond in the middle of the wall on the plan.</p>}
+          </div>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Thickness (cm)"><input type="number" className={inputCls} value={Math.round(selWall.thickness * 100)} onChange={(e) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall.id ? { ...w, thickness: Math.max(0.03, +e.target.value / 100) } : w)) }), 'wall-th')} /></Field>
-            <Field label="Height (cm)"><input type="number" className={inputCls} value={Math.round(selWall.height * 100)} onChange={(e) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (w.id === selWall.id ? { ...w, height: Math.max(0.3, +e.target.value / 100) } : w)) }), 'wall-h')} /></Field>
+            <Field label="Thickness (cm)"><input type="number" className={inputCls} value={Math.round(selWall.thickness * 100)} onChange={(e) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (row.has(w.id) ? { ...w, thickness: Math.max(0.03, +e.target.value / 100) } : w)) }), 'wall-th')} /></Field>
+            <Field label="Height (cm)"><input type="number" className={inputCls} value={Math.round(selWall.height * 100)} onChange={(e) => update((pr) => ({ ...pr, walls: pr.walls.map((w) => (row.has(w.id) ? { ...w, height: Math.max(0.3, +e.target.value / 100) } : w)) }), 'wall-h')} /></Field>
           </div>
           <div className={`grid gap-2 ${selWall.leftPicture || selWall.rightPicture ? '' : 'grid-cols-2'}`}>
             {WALL_SIDES.map((side) => (
@@ -237,7 +264,7 @@ export function PlanPanel() {
           <div className="grid grid-cols-3 gap-2">
             {(['width', 'height', 'sill'] as const).map((k) => (
               <Field key={k} label={`${k[0].toUpperCase()}${k.slice(1)} (cm)`}>
-                <input type="number" className={inputCls} value={Math.round(selOpening[k] * 100)} onChange={(e) => update((pr) => ({ ...pr, openings: pr.openings.map((o) => (o.id === selOpening.id ? { ...o, [k]: Math.max(0, +e.target.value / 100) } : o)) }), `op-${k}`)} />
+                <input type="number" className={inputCls} value={Math.round(selOpening[k] * 100)} onChange={(e) => update((pr) => sized({ ...pr, openings: pr.openings.map((o) => (o.id === selOpening.id ? { ...o, [k]: Math.max(0, +e.target.value / 100) } : o)) }, k === 'width'), `op-${k}`)} />
               </Field>
             ))}
           </div>

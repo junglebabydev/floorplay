@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Camera, Copy, Sofa, Trash2 } from 'lucide-react'
+import { Camera, Copy, PanelsTopLeft, Sofa, Trash2 } from 'lucide-react'
 import { prepareImage } from '../../ai/image'
 import { readRoomFinish } from '../../ai/tasks'
 import { aiReady } from '../../ai/hosted'
@@ -61,6 +61,7 @@ export function RoomsPanel() {
           <div className="mb-3 grid grid-cols-2 gap-2">
             <Button onClick={() => duplicateRoom(room.id)} data-testid="copy-room"><Copy size={15} /> Copy room</Button>
             <Button onClick={() => pickInRoom(room.id)} data-testid="pick-in-room"><Sofa size={15} /> Pick furniture</Button>
+            {room.polygon.length > 2 && <Button className="col-span-2" onClick={() => useStore.setState({ wallsOf: room.id })} data-testid="room-walls"><PanelsTopLeft size={15} /> See each wall flat</Button>}
             <p className="col-span-2 text-xs text-[#8a847a]">A copy has the same walls, doors, windows and furniture. To move the room, drag the round handle in its middle on the plan. A wall shared with another room stays.</p>
           </div>
           <Field label="Name"><input className={inputCls} value={room.name} onChange={(e) => update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, name: e.target.value } : r)) }), `rname:${room.id}`)} /></Field>

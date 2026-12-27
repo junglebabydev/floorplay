@@ -25,6 +25,20 @@ export interface Wall {
   /** The person's own picture on one side. The colour of that side is then its average. */
   leftPicture?: SurfacePicture
   rightPicture?: SurfacePicture
+  /** Set on every piece of a curved wall. See curve.ts. */
+  curve?: Curve
+}
+
+/** A curved wall is a row of short straight walls, so everything that works on walls works on it. */
+export interface Curve {
+  /** The same on all its pieces. */
+  id: string
+  /** How round it is: twice the depth of the bow over the distance between its ends. 1 is half a circle. Positive bows to the left, walking from start to end. */
+  bulge: number
+  /** Metres from the start of the curve to this piece, along the wall. */
+  at: number
+  /** How far the left face runs past each end to meet the next piece, over half the thickness. The right face stops that much short. */
+  miter: [a: number, b: number]
 }
 
 export type OpeningKind = 'door' | 'double-door' | 'sliding-door' | 'folding-door' | 'window' | 'opening'

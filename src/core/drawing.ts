@@ -7,10 +7,10 @@ import { planSizes, sizeText, textTurn } from './measure'
 import { stairArrow, stairLabel, stairLabelPoint, stairSteps } from './stairs'
 import type { Opening, Project, Vec2, Wall } from './types'
 
-export type Layer = 'stairs' | 'walls' | 'windows' | 'doors' | 'rooms' | 'room-text' | 'furniture' | 'furniture-text' | 'sizes' | 'marks'
+export type Layer = 'face' | 'stairs' | 'walls' | 'windows' | 'doors' | 'rooms' | 'room-text' | 'furniture' | 'furniture-text' | 'sizes' | 'marks'
 
 export type Prim =
-  | { t: 'poly'; layer: Layer; pts: Vec2[]; closed: boolean }
+  | { t: 'poly'; layer: Layer; pts: Vec2[]; closed: boolean; /** Its own colour instead of the one of the layer. */ fill?: string }
   | { t: 'line'; layer: Layer; a: Vec2; b: Vec2 }
   /** Arc around c from point `from` to point `to`, the short way round. */
   | { t: 'arc'; layer: Layer; c: Vec2; r: number; from: Vec2; to: Vec2 }

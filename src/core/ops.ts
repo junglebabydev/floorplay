@@ -36,7 +36,7 @@ export function rescaleProject(p: Project, factor: number): Project {
   const f = (v: Vec2): Vec2 => [round(v[0] * factor), round(v[1] * factor)]
   return {
     ...p,
-    walls: p.walls.map((w) => ({ ...w, a: f(w.a), b: f(w.b) })),
+    walls: p.walls.map((w) => ({ ...w, a: f(w.a), b: f(w.b), ...(w.curve && { curve: { ...w.curve, at: w.curve.at * factor } }) })),
     rooms: p.rooms.map((r) => ({ ...r, polygon: r.polygon.map(f) })),
     openings: p.openings.map((o) => ({ ...o, width: rescaleOpening(o, factor) })),
     stairs: p.stairs?.map((s) => ({ ...s, path: s.path.map(f), width: round(s.width * factor, 0.01) })),

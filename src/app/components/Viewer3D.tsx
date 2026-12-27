@@ -311,7 +311,7 @@ export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: 
     if (!alone) return
     const onKey = (e: KeyboardEvent) => {
       const st = useStore.getState()
-      if (!st.project || (e.target as HTMLElement).closest('input, textarea, select, [role="dialog"]') || st.viewOpen || st.walkOpen || st.renderOpen || st.settingsOpen || st.addOpen || st.suggestOpen) return
+      if (!st.project || (e.target as HTMLElement).closest('input, textarea, select, [role="dialog"]') || st.viewOpen || st.walkOpen || st.renderOpen || st.settingsOpen || st.addOpen || st.suggestOpen || st.wallsOf) return
       if (e.key === 'Escape') select(null)
       else editKeys(e, centre(st.project)[0].toArray().filter((_, i) => i !== 1) as Vec2)
     }

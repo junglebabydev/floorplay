@@ -5,7 +5,8 @@ import { MARK_COLOR, MARK_KINDS, markInRoom, wrapText } from '../core/marks'
 import { arcAnglesYUp, planDrawing, type Drawing, type Layer } from '../core/drawing'
 import { floorName, floorsOf, openFloor, withAllStairs } from '../core/floors'
 import { toDXF } from '../core/dxf'
-import type { PlanMark, Project } from '../core/types'
+import { wallDrawing, wallViews } from '../core/elevation'
+import type { PlanMark, Project, Room } from '../core/types'
 import { exportGLB } from '../three/scene'
 import { BRAND, WATERMARK } from './brand'
 import { sceneRegistry } from './components/Viewer3D'
@@ -54,6 +55,7 @@ export function dxfFile(p: Project, mark: boolean): File {
 // ---------- Plan drawing on a canvas (for the PDF) ----------
 
 const STYLE: Record<Layer, { stroke?: string; fill?: string; width: number; text?: string }> = {
+  face: { stroke: '#8a847a', fill: '#f1efea', width: 0.012 },
   rooms: { stroke: '#d9d4ca', fill: '#f7f5f0', width: 0.02 },
   stairs: { stroke: '#8a847a', fill: '#ffffff', width: 0.015, text: '#4a463f' },
   walls: { fill: '#2b2b2b', width: 0 },
@@ -65,10 +67,11 @@ const STYLE: Record<Layer, { stroke?: string; fill?: string; width: number; text
   'room-text': { text: '#4a463f', width: 0 },
   'furniture-text': { text: '#1f4a3f', width: 0 },
 }
-const ORDER: Layer[] = ['rooms', 'stairs', 'walls', 'windows', 'doors', 'furniture', 'room-text', 'furniture-text', 'sizes', 'marks']
+const ORDER: Layer[] = ['face', 'rooms', 'stairs', 'walls', 'windows', 'doors', 'furniture', 'room-text', 'furniture-text', 'sizes', 'marks']
 
-export function drawPlan(d: Drawing, maxPx: number): HTMLCanvasElement {
-  const pad = 0.6
+/** `bare` leaves out the scale bar and most of the edge, for drawings with their sizes on them. */
+export function drawPlan(d: Drawing, maxPx: number, bare = false): HTMLCanvasElement {
+  const pad = bare ? 0.12 : 0.6
   const w = d.max[0] - d.min[0] + pad * 2, h = d.max[1] - d.min[1] + pad * 2
   const k = maxPx / Math.max(w, h)
   const c = document.createElement('canvas')
@@ -88,7 +91,7 @@ export function drawPlan(d: Drawing, maxPx: number): HTMLCanvasElement {
         ctx.beginPath()
         q.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
         if (q.closed) ctx.closePath()
-        if (st.fill && (q.closed || layer !== 'marks')) { ctx.fillStyle = st.fill; ctx.fill() }
+        if (st.fill && (q.closed || layer !== 'marks')) { ctx.fillStyle = q.fill ?? st.fill; ctx.fill() }
         if (st.stroke) { ctx.strokeStyle = st.stroke; ctx.stroke() }
       } else if (q.t === 'line') {
         ctx.beginPath(); ctx.moveTo(...q.a); ctx.lineTo(...q.b); ctx.strokeStyle = st.stroke ?? '#2b2b2b'; ctx.stroke()
@@ -116,7 +119,7 @@ export function drawPlan(d: Drawing, maxPx: number): HTMLCanvasElement {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   // Scale bar: 1 m and 5 m ticks.
   const bar = Math.min(5, Math.floor(w / 3))
-  if (bar >= 1) {
+  if (bar >= 1 && !bare) {
     const x0 = 0.4 * k, y0 = c.height - 0.35 * k
     ctx.fillStyle = '#1f1d1a'; ctx.fillRect(x0, y0, bar * k, Math.max(2, k * 0.03))
     for (let i = 0; i <= bar; i++) ctx.fillRect(x0 + i * k - 1, y0 - k * 0.08, 2, k * 0.08)
@@ -145,6 +148,30 @@ function write(doc: jsPDF, text: string, x: number, y: number) {
   // 10 point letters are 3.53 mm.
   const k = 3.53 / px
   doc.addImage(c.toDataURL('image/png'), 'PNG', x, y - px * k, c.width * k, c.height * k)
+}
+
+/** The walls of one room as flat drawings, two on a page. */
+export async function wallsFile(p: Project, room: Room, mark: boolean): Promise<File> {
+  const { jsPDF } = await import('jspdf')
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  const W = 210, H = 297, M = 12, half = (H - M * 2 - 20) / 2, views = wallViews(p, room)
+  views.forEach((v, i) => {
+    if (!(i % 2)) {
+      if (i) doc.addPage()
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(31, 29, 26)
+      write(doc, `${room.name}: walls`, M, M + 4)
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(120)
+      doc.text('Each wall as you see it from inside the room. Sizes in metres.', M, M + 9)
+      doc.text(mark ? `${WATERMARK} · ${BRAND.site}` : p.name.replace(/[^\x20-\x7e\xa0-\xff]/g, ''), M, H - 6)
+      doc.text(new Date().toLocaleDateString(), W - M, H - 6, { align: 'right' })
+    }
+    const top = M + 18 + (i % 2) * half
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(31, 29, 26)
+    doc.text(v.name, M, top)
+    const c = drawPlan(wallDrawing(v), 1500, true), k = Math.min((W - M * 2) / c.width, (half - 10) / c.height)
+    doc.addImage(c.toDataURL('image/png'), 'PNG', M + (W - M * 2 - c.width * k) / 2, top + 3, c.width * k, c.height * k, `wall-${i}`, 'FAST')
+  })
+  return fileOf(doc.output('blob'), `${slug(p.name)}-${slug(room.name)}-walls.pdf`, 'application/pdf')
 }
 
 export async function pdfFile(p: Project, mark: boolean): Promise<File> {
