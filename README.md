@@ -2,7 +2,7 @@
 
 **See your new home in 3D before you move in.** Upload a floor plan, add your own furniture from photos, and find out what fits.
 
-Floorimate is a free, open-source web app. It runs in your browser with your own AI key, and needs no account. A free Google AI Studio key is enough to start.
+Floorimate is a free, open-source web app. Sign in with Google and the AI is included, up to a free limit per person. Or use it without an account, with your own AI key: a free Google AI Studio key is enough to start.
 
 **Open it:** https://junglebabydev.github.io/floorplay/ · **Try the sample:** https://junglebabydev.github.io/floorplay/app/?sample=1
 
@@ -69,7 +69,7 @@ To redeploy on every push to `main`, someone with admin rights on the repo adds 
 
 Locally: `pnpm mcp` runs it on Node at `http://localhost:3001/mcp`, `pnpm mcp:dev` in the Workers runtime, `pnpm mcp:smoke <url>` calls it like a chat host, and `pnpm mcp:host` opens a test chat that renders the 3D view.
 
-## Accounts and AI without a key (built, switched off)
+## Accounts and AI without a key (set up your own copy)
 
 With a Supabase project connected, the app gets a **Sign in** button (Google), saves homes to the person's account, runs the AI with our key within limits, and lets people delete their account and data. A person's own AI key still works and is never sent to our server. Without the values in step 7, none of this shows and nothing reaches a server.
 
@@ -89,7 +89,7 @@ With a Supabase project connected, the app gets a **Sign in** button (Google), s
    insert into model_budget (monthly_usd) values (20);
    ```
 5. Try it on your computer first: put `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` (the publishable key) and `VITE_CONTACT_EMAIL` in `.env.local`, then `pnpm dev`.
-6. In the Google Cloud console, Google Auth Platform, Audience: press **Publish app**. While it says Testing, only the test users you list can sign in.
+6. Sign in once with a Google account that is not on your test user list. Floorimate asks Google only for name, email and profile picture, and [Google lets anyone sign in to such apps](https://support.google.com/cloud/answer/15549945) while the app still says Testing. If it refuses, complete the Branding page and press **Publish app** under Audience.
 7. To open it to everyone, read `privacy/index.html`, set the real limits (step 4), then fill in the three values in `.env.production` and push to `main`. They are all public. The landing page then switches to its accounts text and links to the privacy page. The build stops if the contact email is missing. To switch it all off again, empty the values. To stop only the AI, run `update ai_budget set monthly_usd = 0;`.
 
 Each account holds up to 100 MB of pictures and 30 homes (`supabase/migrations`). If the AI says it has a problem on our side, look at the logs of the `ai` function in Supabase.
@@ -125,7 +125,7 @@ Plans need a strong model; photos do not. Seven open models took over 5 minutes 
 
 Costs are from November 2026. Google doubles the price of Gemini 3.8 Flash on January 1, 2027 ([pricing](https://ai.google.dev/gemini-api/docs/pricing)), so a plan then costs about $0.046 and a furnished home about 6 US cents.
 
-**Privacy.** Keys are stored only in your browser (localStorage), and so are projects (IndexedDB) unless you sign in to an account, where that is switched on. With your own key, AI requests go directly from your browser to the provider you chose. On Google's free tier, Google may use what you send to improve its products, and people may review it. Keys with billing are not used that way. ([Google's terms](https://ai.google.dev/gemini-api/terms)) Use **Forget keys** on a shared computer.
+**Privacy.** Keys are stored only in your browser (localStorage), and so are projects (IndexedDB) unless you sign in to an account. With your own key, AI requests go directly from your browser to the provider you chose. On Google's free tier, Google may use what you send to improve its products, and people may review it. Keys with billing are not used that way. ([Google's terms](https://ai.google.dev/gemini-api/terms)) Use **Forget keys** on a shared computer.
 
 **Want to use your ChatGPT or Claude subscription instead of a key?** Use Floorimate inside ChatGPT or Claude (above). In the web app itself, subscriptions cannot be used: Anthropic does not allow Claude subscriptions in third-party apps, and OpenAI's Sign in with ChatGPT is limited to partner apps.
 
