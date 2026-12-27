@@ -170,6 +170,8 @@ We ran Floorimate's real prompts against 23 models on OpenRouter: a real 3-bedro
 
 Plans need a strong model; photos do not. Seven open models took over 5 minutes or failed on the plan, and the free OpenRouter endpoints were rate-limited. For renders, OpenRouter has no open-source image models; Gemini image models (the evals ran before `gemini-nano-banana-3` came out) kept the layout and used the furniture photos. One plan was tested, so treat the plan scores as a guide.
 
+In December 2026 Gemini 3.8 Flash read 11 more plans (printed, scanned with handwriting, and a phone photo), five of them several times. Walls and rooms came out well on all of them. It still misses or adds a few doors and windows on crowded plans, and two reads of the same plan can differ, so check them after an import.
+
 Costs are from November 2026. Google doubles the price of Gemini 3.8 Flash on January 1, 2027 ([pricing](https://ai.google.dev/gemini-api/docs/pricing)), so a plan then costs about $0.046 and a furnished home about 6 US cents.
 
 **Privacy.** Keys are stored only in your browser (localStorage), and so are projects (IndexedDB) unless you sign in to an account. With your own key, AI requests go directly from your browser to the provider you chose. On Google's free tier, Google may use what you send to improve its products, and people may review it. Keys with billing are not used that way. ([Google's terms](https://ai.google.dev/gemini-api/terms)) Use **Forget keys** on a shared computer.
