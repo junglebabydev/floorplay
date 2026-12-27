@@ -17,8 +17,8 @@ export function floorName(f: { name?: string; level: number }): string {
 
 /** The open floor on its own, as it is kept while another one is open. */
 function openFloorOf(p: Project): Floor {
-  const { ceilingHeight, image, walls, openings, stairs, rooms, furniture } = p
-  return { id: openFloorId(p), name: p.floor?.name, level: p.floor?.level ?? 0, ceilingHeight, image, walls, openings, stairs, rooms, furniture }
+  const { ceilingHeight, image, walls, openings, stairs, rooms, furniture, measures } = p
+  return { id: openFloorId(p), name: p.floor?.name, level: p.floor?.level ?? 0, ceilingHeight, image, walls, openings, stairs, rooms, furniture, ...(measures ? { measures } : {}) }
 }
 
 /** Every floor, from the lowest up. */
@@ -28,7 +28,7 @@ function withFloors(p: Project, floors: Floor[], openId: string): Project {
   const { id, name, level, ...plan } = floors.find((f) => f.id === openId)!
   const rest = floors.filter((f) => f.id !== openId)
   // A home that is back to one floor is saved just as it was before there were floors.
-  return { ...p, image: undefined, stairs: undefined, ...plan, floor: rest.length || name ? { id, name, level } : undefined, otherFloors: rest.length ? rest : undefined }
+  return { ...p, image: undefined, stairs: undefined, measures: undefined, ...plan, floor: rest.length || name ? { id, name, level } : undefined, otherFloors: rest.length ? rest : undefined }
 }
 
 /** The same home with another floor open. */
@@ -100,6 +100,7 @@ export function shiftFloor(p: Project, [dx, dy]: Vec2): Project {
     walls: p.walls.map((w) => ({ ...w, a: f(w.a), b: f(w.b) })),
     rooms: p.rooms.map((r) => ({ ...r, polygon: r.polygon.map(f) })),
     stairs: p.stairs?.map((s) => ({ ...s, path: s.path.map(f) })),
+    ...(p.measures ? { measures: p.measures.map((m) => ({ ...m, a: f(m.a), b: f(m.b) })) } : {}),
     furniture: p.furniture.map((it) => ({ ...it, x: round(it.x + dx), y: round(it.y + dy) })),
     image: p.image && { ...p.image, x: p.image.x + dx, y: p.image.y + dy },
   }

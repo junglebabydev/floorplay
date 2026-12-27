@@ -1,18 +1,19 @@
 // A 2D drawing of a plan as simple primitives (polygons, lines, arcs, text) in plan metres.
 // Shared by the CAD (DXF) and PDF exports so both show the same thing.
-import { add, foldingPanels, labelPoint, lerp, openingSpan, roomAreaText, scale, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
+import { add, dist, foldingPanels, labelPoint, lerp, normalize, openingSpan, roomAreaText, scale, sub, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
 import { fixtureSymbol, isHung } from './fixtures'
+import { planSizes, sizeText, textTurn } from './measure'
 import { stairArrow, stairLabel, stairLabelPoint, stairSteps } from './stairs'
 import type { Opening, Project, Vec2, Wall } from './types'
 
-export type Layer = 'stairs' | 'walls' | 'windows' | 'doors' | 'rooms' | 'room-text' | 'furniture' | 'furniture-text'
+export type Layer = 'stairs' | 'walls' | 'windows' | 'doors' | 'rooms' | 'room-text' | 'furniture' | 'furniture-text' | 'sizes'
 
 export type Prim =
   | { t: 'poly'; layer: Layer; pts: Vec2[]; closed: boolean }
   | { t: 'line'; layer: Layer; a: Vec2; b: Vec2 }
   /** Arc around c from point `from` to point `to`, the short way round. */
   | { t: 'arc'; layer: Layer; c: Vec2; r: number; from: Vec2; to: Vec2 }
-  | { t: 'text'; layer: Layer; at: Vec2; text: string; size: number }
+  | { t: 'text'; layer: Layer; at: Vec2; text: string; size: number; /** Degrees, clockwise. */ turn?: number }
 
 export interface Drawing { prims: Prim[]; min: Vec2; max: Vec2 }
 
@@ -65,6 +66,8 @@ export interface DrawingOptions {
   furniture?: boolean
   /** Label furniture with numbers (for a list beside the plan) instead of names. */
   numbered?: boolean
+  /** Write the size of every room, of the whole home, of doors and windows, and the tape measures. */
+  sizes?: boolean
 }
 
 export function planDrawing(p: Project, opts: DrawingOptions = {}): Drawing {
@@ -96,6 +99,23 @@ export function planDrawing(p: Project, opts: DrawingOptions = {}): Drawing {
       const at = f.kind === 'rug' || isHung(f.kind) ? lerp([f.x, f.y], fp[0], 0.72) : ([f.x, f.y] as Vec2)
       prims.push({ t: 'text', layer: 'furniture-text', at, text: label, size: f.kind === 'rug' ? Math.min(size, 0.14) : size })
     })
+  }
+  if (opts.sizes) {
+    const line = (a: Vec2, b: Vec2, text: string, size: number) => {
+      const d = normalize(sub(b, a)), tick: Vec2 = [-d[1] * 0.06, d[0] * 0.06]
+      prims.push({ t: 'line', layer: 'sizes', a, b })
+      for (const q of [a, b]) prims.push({ t: 'line', layer: 'sizes', a: add(q, tick), b: sub(q, tick) })
+      prims.push({ t: 'text', layer: 'sizes', at: scale(add(a, b), 0.5), text, size, turn: textTurn(a, b) })
+    }
+    for (const s of planSizes(p)) line(s.a, s.b, sizeText(s.metres), s.kind === 'outside' ? 0.22 : Math.min(0.17, s.metres * 0.2))
+    for (const m of p.measures ?? []) line(m.a, m.b, sizeText(dist(m.a, m.b)), 0.17)
+    // Doors and windows by their width, in the wall.
+    for (const o of p.openings) {
+      const w = p.walls.find((x) => x.id === o.wallId)
+      if (!w) continue
+      const at = lerp(w.a, w.b, o.t)
+      prims.push({ t: 'text', layer: 'sizes', at, text: String(Math.round(o.width * 100)), size: Math.min(0.14, w.thickness * 0.9), turn: textTurn(w.a, w.b) })
+    }
   }
   const xs: number[] = [], ys: number[] = []
   for (const q of prims) {
