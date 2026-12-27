@@ -34,3 +34,19 @@ export async function prepareImage(file: Blob, opts: { maxSide?: number; keepPng
 export async function thumbnail(file: Blob, side = 480): Promise<string> {
   return (await prepareImage(file, { maxSide: side })).dataUrl
 }
+
+/** The part of a prepared picture inside `box` (0 to 1) with a little around it, as a small JPEG data URL. */
+export async function cropImage(image: PreparedImage, box: { x: number; y: number; w: number; h: number }, side = 480): Promise<string> {
+  const picture = new Image()
+  picture.src = image.dataUrl
+  await picture.decode()
+  const W = picture.naturalWidth, H = picture.naturalHeight, pad = 0.06
+  const x0 = Math.max(0, box.x - pad) * W, y0 = Math.max(0, box.y - pad) * H
+  const w = Math.min(1, box.x + box.w + pad) * W - x0, h = Math.min(1, box.y + box.h + pad) * H - y0
+  const k = Math.min(1, side / Math.max(w, h))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(w * k))
+  canvas.height = Math.max(1, Math.round(h * k))
+  canvas.getContext('2d')!.drawImage(picture, x0, y0, w, h, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/jpeg', 0.85)
+}

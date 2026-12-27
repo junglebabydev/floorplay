@@ -6,7 +6,7 @@ import { canRender, isConfigured, type AISettings } from './providers'
 export type HostedRequest =
   | { job: 'trace'; image: ImageInput; hint: string }
   | { job: 'furniture'; images: ImageInput[]; hint: string; rooms: string[] }
-  | { job: 'finishes'; images: ImageInput[]; rooms: string[] }
+  | { job: 'finishes'; images: ImageInput[]; rooms: string[]; sizes?: string[] }
   | { job: 'room'; image: ImageInput; room: string }
   | { job: 'render'; view: ImageInput; refs: { image: ImageInput; name: string }[]; floor?: string }
 

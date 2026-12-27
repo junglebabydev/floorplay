@@ -5,9 +5,8 @@ import type { Report, StepId, StepStatus } from '../pipeline'
 const LABELS: Record<StepId, string> = {
   open: 'Opening your floor plan',
   trace: 'Finding the walls, doors and rooms, then building them in 3D',
-  finishes: 'Matching the floors and walls to your photos',
+  finishes: 'Looking at the floors, walls and furniture in your home',
   furniture: 'Working out what each piece is and its size',
-  arrange: 'Putting the furniture in the rooms',
 }
 
 export type ProgressMap = Partial<Record<StepId, { status: StepStatus; detail?: string }>>

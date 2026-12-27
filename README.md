@@ -14,7 +14,7 @@ Start with one picture:
 
 1. **Floor plan.** Upload a PDF, a brochure page, a photo of a printed plan or a screenshot (a PDF with several pages asks which one) and press **Show it in 3D**. Floorimate traces the walls, doors, windows and rooms, scaled from printed dimensions or room areas, and opens the home in 2D and 3D.
 2. **Your furniture** (optional). Press **Add furniture and photos** and add one photo per piece, with the product name if you know it. Floorimate identifies each piece and its size (published dimensions when it recognises the product), then arranges the pieces: rugs and tables in the middle, chairs around the table, everything else against a wall facing into the room, clear of doors and each other.
-3. **Photos and videos of the home** (optional, same screen). Floorimate matches each room's floor and wall colours. Videos are sampled into still frames in the browser.
+3. **A video or photos of the home** (optional, same screen). Film a slow walk through the home. Floorimate picks up to 12 clear stills in the browser (the video never leaves the device) and reads each room's floor, wall colour and furniture from them, in one AI request. You check what was found before it goes in. Room sizes always come from the floor plan, and furniture sizes from a video are estimates.
 
 No furniture yet? **Suggest a layout** offers up to three furnished layouts for each empty living room, dining room, bedroom and study. It works on your device, without AI or a key. Every piece has a common real size, doors stay clear, and there is a path at least 60 cm wide to every door and piece. Rooms that already have furniture are left alone.
 

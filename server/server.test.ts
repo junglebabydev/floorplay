@@ -37,6 +37,14 @@ describe('AI without a key', () => {
     expect(d.release).not.toHaveBeenCalled()
   })
 
+  it('reads all pictures of a home as one photo job, booked at its own cost', async () => {
+    const f = provider(() => gemini({ rooms: [], furniture: [], notes: '' })), d = deps()
+    const res = await handleAI(post({ job: 'finishes', images: Array(12).fill(IMAGE), rooms: ['Living'], sizes: ['Living: 4 x 5 m'] }), d)
+    expect((await res.json()).result).toEqual({ rooms: [], furniture: [], notes: '' })
+    expect(d.reserve).toHaveBeenCalledWith('ann', 'photo', expect.any(String), 0.03)
+    expect(JSON.stringify(f.mock.calls[0][1])).toContain('Living: 4 x 5 m')
+  })
+
   it.each([
     ['nobody signed in', post(TRACE, ''), {}, 401],
     ['a bad token', post(TRACE, 'bad'), {}, 401],

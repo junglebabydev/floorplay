@@ -168,6 +168,17 @@ describe('answer handling', () => {
       { name: 'Living', floor: 'plain', floorColor: '#cbbba3', wallColor: '#eeeeee' },
     ])
     expect(f.notes).toMatch(/Bedrooms/)
+    expect(f.furniture).toEqual([])
+  })
+
+  it('keeps furniture seen in the home within bounds', () => {
+    const { furniture: [a, b] } = validateFinishes({ furniture: [
+      { kind: 'sofa', name: 'Sofa', width_cm: 9000, count: 500, room: 'Garage', image: 2, x1: 800, y1: 900, x2: 200, y2: -50 },
+      { kind: 'dining-chair', count: 'lots', image: 9, x1: 0, y1: 0, x2: 500, y2: 500 },
+    ] }, ['Living'], 3)
+    expect(a).toMatchObject({ w: 6, count: 12, room: '', image: 1, box: { x: 0.2, y: 0, w: 0.6, h: 0.9 } })
+    expect(b).toMatchObject({ count: 1 })
+    expect(b.image ?? b.box).toBeUndefined()
   })
 
   it('puts the plan room names into the furniture schema', () => {
