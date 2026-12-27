@@ -6,3 +6,6 @@
 
 html, body, #root { height: 100%; }
 body { margin: 0; background: #f6f5f2; -webkit-font-smoothing: antialiased; }
+
+/* An iPhone zooms the whole page in when a box with smaller letters is tapped. */
+@media (pointer: coarse) { input:not([type="checkbox"], [type="range"], [type="color"]), select, textarea { font-size: 16px !important; } }

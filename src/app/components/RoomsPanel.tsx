@@ -57,7 +57,7 @@ export function RoomsPanel() {
       </Section>
 
       {room && (
-        <Section title="Selected room" aside={<button title="Delete room" className="text-[#b42f2f]" onClick={() => { update((pr) => ({ ...pr, rooms: pr.rooms.filter((r) => r.id !== room.id) })); select(null) }}><Trash2 size={15} /></button>}>
+        <Section title="Selected room" reveal={room.id} aside={<button title="Delete room" className="text-[#b42f2f]" onClick={() => { update((pr) => ({ ...pr, rooms: pr.rooms.filter((r) => r.id !== room.id) })); select(null) }}><Trash2 size={15} /></button>}>
           <div className="mb-3 grid grid-cols-2 gap-2">
             <Button onClick={() => duplicateRoom(room.id)} data-testid="copy-room"><Copy size={15} /> Copy room</Button>
             <Button onClick={() => pickInRoom(room.id)} data-testid="pick-in-room"><Sofa size={15} /> Pick furniture</Button>

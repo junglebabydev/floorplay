@@ -1,3 +1,4 @@
+import { narrow } from './device'
 import { create } from 'zustand'
 import { del, get, set } from 'idb-keyval'
 import { defaultAISettings, type AISettings } from '../ai/providers'
@@ -115,7 +116,8 @@ export const useStore = create<State>((setState, getState) => ({
   cloudHomes: [],
   selection: null,
   tool: 'select',
-  view: 'split',
+  // A phone has no room for the plan, the 3D view and the tools together.
+  view: narrow() ? '2d' : 'split',
   panel: 'plan',
   showFurniture: true,
   cutWalls: true,
@@ -178,11 +180,11 @@ export const useStore = create<State>((setState, getState) => ({
     if (!s.project || !s.future.length) return
     setState({ project: s.future[0], future: s.future.slice(1), past: [...s.past, s.project], selection: null, lastEditKey: null, toast: s.toast?.undo ? null : s.toast })
   },
-  // A picked piece shows its settings, wherever it was picked.
+  // What is picked shows its settings, wherever it was picked.
   select: (s) => {
     // Several pieces that turn out to be one piece, or none, are picked as such.
     const selection: Selection = s?.type !== 'pieces' || s.ids.length > 1 ? s : s.ids.length ? { type: 'furniture', id: s.ids[0] } : null
-    setState(selection?.type === 'furniture' || selection?.type === 'pieces' ? { selection, panel: 'furniture' } : { selection })
+    setState(selection ? { selection, panel: selection.type === 'furniture' || selection.type === 'pieces' ? 'furniture' : selection.type === 'room' ? 'rooms' : 'plan' } : { selection })
   },
   setTool: (tool) => setState({ tool, selection: tool === 'select' ? getState().selection : null }),
   setView: (view) => setState({ view }),

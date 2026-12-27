@@ -60,7 +60,20 @@ export function clearances(p: Home, item: FurnitureItem): Gap[] {
     // Off the middle at the front, where the turning handle is.
     const line = side === 'front' ? half * 0.5 : 0
     let best: Gap | undefined
+    const ux = rotate([1, 0], -deg), uy = rotate([0, 1], -deg)
+    /** Off to one side, or behind: true for nearly everything in a big home, so it is checked first and cheaply. */
+    const aside = (poly: Vec2[]) => {
+      let lo = Infinity, hi = -Infinity, far = -Infinity
+      for (const [px, py] of poly) {
+        const dx = px - item.x, dy = py - item.y, x = dx * ux[0] + dy * uy[0], y = dx * ux[1] + dy * uy[1]
+        if (x < lo) lo = x
+        if (x > hi) hi = x
+        if (y > far) far = y
+      }
+      return hi < EDGE - half || lo > half - EDGE || far <= edge + EDGE / 2
+    }
     for (const t of things) {
+      if (aside(t.poly)) continue
       const seen = slice(t.poly.map((q) => rotate(sub(q, [item.x, item.y]), -deg)), -half + EDGE, half - EDGE)
       if (!seen.length || Math.max(...seen.map((q) => q[1])) <= edge + EDGE / 2) continue
       const near = Math.min(...seen.map((q) => q[1])), distance = Math.max(0, near - edge)

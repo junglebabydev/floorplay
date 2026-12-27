@@ -5,10 +5,10 @@ import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/OrbitControls.js'
 import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Clapperboard, Footprints, Layers, X } from 'lucide-react'
 import { storeyHeight, storeysOf, wholePlan, withAllStairs, type Storey } from '../../core/floors'
-import { labelPoint, roomAreaText } from '../../core/geometry'
+import { labelPoint, polygonArea, roomAreaText } from '../../core/geometry'
 import { joinsOf } from '../../core/runs'
 import type { Project, Stair, Vec2 } from '../../core/types'
-import { buildHome, disposeObject, groundGeometry } from '../../three/scene'
+import { buildStillHome, disposeObject, groundGeometry } from '../../three/scene'
 import { buildFurniture, placeFurniture } from '../../three/furniture'
 import { modelLoaded } from '../../three/modelstore'
 import { useStore } from '../store'
@@ -68,9 +68,9 @@ export function Home() {
   const house = useHouse()
   const modelsReady = useStore((s) => s.modelsReady) // also counts the person's own pictures
   const { walls, openings, stairs, rooms, ceilingHeight, otherFloors } = project
-  const home = useMemo(() => (house ? buildHome(project, house.open) : buildHome(withAllStairs(project))), [house, walls, openings, stairs, rooms, ceilingHeight, otherFloors, modelsReady]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { sceneRegistry.home = home.root; return () => disposeObject(home.root) }, [home])
-  return <primitive object={home.root} />
+  const home = useMemo(() => (house ? buildStillHome(project, house.open) : buildStillHome(withAllStairs(project))), [house, walls, openings, stairs, rooms, ceilingHeight, otherFloors, modelsReady]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { sceneRegistry.home = home; return () => disposeObject(home) }, [home])
+  return <primitive object={home} />
 }
 
 /** The floors above and below it, when the whole house is shown. */
@@ -84,7 +84,7 @@ export function OtherFloors() {
       if (s === house!.open) continue
       const one = new THREE.Group()
       one.position.y = s.elevation - house!.open.elevation
-      one.add(buildHome(s.floor, s).root)
+      one.add(buildStillHome(s.floor, s))
       if (show) for (const it of s.floor.furniture) { const f = buildFurniture(it, joinsOf(it, s.floor.furniture)); placeFurniture(f, it); one.add(f) }
       g.add(one)
     }
@@ -161,19 +161,25 @@ export function Furniture() {
 
 type LabelRefs = React.MutableRefObject<Map<string, HTMLDivElement>>
 
-/** Projects room label anchors to the screen each frame and moves plain DOM labels to match. */
+/** Projects room label anchors to the screen each frame and moves plain DOM labels to match. Where labels would cover each other, the biggest room keeps its own. */
 function LabelProjector({ els }: { els: LabelRefs }) {
   const rooms = useStore((s) => s.project!.rooms)
-  const anchors = useMemo(() => rooms.map((r) => { const [x, y] = labelPoint(r.polygon); return { id: r.id, p: new THREE.Vector3(x, 0.3, y) } }), [rooms])
+  const anchors = useMemo(() => [...rooms].sort((a, b) => polygonArea(b.polygon) - polygonArea(a.polygon)).map((r) => { const [x, y] = labelPoint(r.polygon); return { id: r.id, p: new THREE.Vector3(x, 0.3, y), wide: 0 } }), [rooms])
   const v = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera, size }) => {
+    const taken: [x: number, y: number, half: number][] = []
     for (const a of anchors) {
       const el = els.current.get(a.id)
       if (!el) continue
       v.copy(a.p).project(camera)
-      const visible = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05
+      const x = (v.x * 0.5 + 0.5) * size.width, y = (-v.y * 0.5 + 0.5) * size.height, half = (a.wide || 100) / 2
+      const visible = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && !taken.some(([tx, ty, th]) => Math.abs(tx - x) < th + half && Math.abs(ty - y) < 20)
       el.style.display = visible ? '' : 'none'
-      if (visible) el.style.transform = `translate(${(v.x * 0.5 + 0.5) * size.width}px, ${(-v.y * 0.5 + 0.5) * size.height}px) translate(-50%, -50%)`
+      if (!visible) continue
+      // Its width only has to be measured once.
+      a.wide ||= el.offsetWidth
+      taken.push([x, y, a.wide / 2])
+      el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`
     }
   })
   return null
@@ -194,6 +200,14 @@ function LabelOverlay({ els }: { els: LabelRefs }) {
   )
 }
 
+/** Draws the shadows again only when the home changes, and not on every frame: that is half of the drawing. `also` is anything else that needs a new picture. */
+export function StillShadows({ also }: { also?: unknown }) {
+  const { gl, invalidate } = useThree()
+  const project = useStore((s) => s.project), { showFurniture, allFloors, modelsReady } = useStore()
+  useEffect(() => { gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; invalidate() }, [gl, invalidate, project, showFurniture, allFloors, modelsReady, also])
+  return null
+}
+
 function Clipping() {
   const cut = useStore((s) => s.cutWalls)
   const top = useHouse()?.top ?? 0
@@ -208,7 +222,7 @@ function Clipping() {
 function CameraRig({ mode }: { mode: 'orbit' | 'top' }) {
   const project = useStore((s) => s.project)!
   const view = useStore((s) => s.view)
-  const { camera, controls, size } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null; size: { width: number; height: number } }
+  const { camera, controls, size, invalidate } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls: OrbitControlsImpl | null; invalidate: () => void; size: { width: number; height: number } }
   const house = useHouse()
   const key = `${project.id}|${project.walls.length > 0}|${mode}|${view}|${project.image?.scale}|${house?.bottom}|${house?.top}`
   useEffect(() => {
@@ -226,6 +240,7 @@ function CameraRig({ mode }: { mode: 'orbit' | 'top' }) {
       camera.position.copy(c).addScaledVector(dir, distance)
     }
     if (controls) { controls.target.copy(c); controls.update() } else camera.lookAt(c)
+    invalidate()
   }, [key, controls]) // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
@@ -240,7 +255,7 @@ export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: 
   const labelEls = useRef(new Map<string, HTMLDivElement>())
   return (
     <div className="relative h-full w-full bg-gradient-to-b from-[#eef0ef] to-[#e4e1da]" data-testid="viewer-3d">
-      <Canvas shadows camera={{ fov: 45, near: 0.05, far: 400, position: [-8, 12, 14] }} gl={{ preserveDrawingBuffer: true, antialias: true }} onPointerMissed={() => select(null)}>
+      <Canvas shadows frameloop="demand" camera={{ fov: 45, near: 0.05, far: 400, position: [-8, 12, 14] }} gl={{ preserveDrawingBuffer: true, antialias: true }} onPointerMissed={() => select(null)}>
         <hemisphereLight args={['#ffffff', '#b9a58f', 1.1]} />
         <directionalLight position={[-10, 18, 9]} intensity={2} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.02}>
           <orthographicCamera attach="shadow-camera" args={[-20, 20, 20, -20, 0.5, 80]} />
@@ -251,6 +266,7 @@ export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: 
         <Furniture />
         <LabelProjector els={labelEls} />
         <Clipping />
+        <StillShadows also={`${cutWalls} ${showLabels} ${mode}`} />
         <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI * 0.495} />
         <CameraRig mode={mode} />
         <Registrar />

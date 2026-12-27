@@ -1,6 +1,6 @@
 // Floors of a home in the editor: the bar to switch and add them, and the settings of the open one.
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Layers, Move, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Layers, Move, Plus, Redo2, Trash2, Undo2 } from 'lucide-react'
 import { addFloor, copyLayout, floorName, floorsOf, lineUp, MAX_FLOORS, neighbours, openFloorId, removeFloor, renameFloor, stairsMiss, type NewFloor } from '../../core/floors'
 import { useStore } from '../store'
 import { Button, Callout, Field, inputCls, Section } from './ui'
@@ -57,6 +57,19 @@ export function FloorBar() {
           )}
         </div>
       )}
+      <PhoneUndo />
+    </div>
+  )
+}
+
+/** On a phone the top bar has no room for these. */
+function PhoneUndo() {
+  const { undo, redo, past, future } = useStore()
+  const cls = 'rounded-md p-2 active:bg-black/5 disabled:opacity-30'
+  return (
+    <div className="-my-1 ml-auto flex flex-none sm:hidden">
+      <button aria-label="Undo" disabled={!past.length} onClick={undo} className={cls} data-testid="phone-undo"><Undo2 size={17} /></button>
+      <button aria-label="Redo" disabled={!future.length} onClick={redo} className={cls} data-testid="phone-redo"><Redo2 size={17} /></button>
     </div>
   )
 }

@@ -3,6 +3,7 @@ import { Box, Clapperboard, Eye, ChevronDown, Columns2, Crown, Download, FileTex
 import { isConfigured, PROVIDERS } from '../ai/providers'
 import { emptyProject, uid } from '../core/types'
 import { readProjectFile, saveProjectFile } from './files'
+import { narrow } from './device'
 import { decodeProject } from './share'
 import { useStore, type Panel } from './store'
 import { PlanEditor } from './components/PlanEditor'
@@ -30,6 +31,17 @@ import { startVersions, useVersions } from './versions'
 import { runAction, stopVideo } from './actions'
 import { PRO, isPro } from './pro'
 
+/** Follows the width of the screen, which changes when a phone is turned. */
+function useNarrow() {
+  const [is, set] = useState(narrow)
+  useEffect(() => {
+    const on = () => set(narrow())
+    addEventListener('resize', on)
+    return () => removeEventListener('resize', on)
+  }, [])
+  return is
+}
+
 function useOpenFile() {
   const { setProject, notify } = useStore()
   return async (file: File) => {
@@ -37,8 +49,8 @@ function useOpenFile() {
   }
 }
 
-function TopBar() {
-  const { project, update, undo, redo, past, future, view, setView, ai, openSettings, recent, openRecent, setProject, license, openPro } = useStore()
+function TopBar({ view }: { view: string }) {
+  const { project, update, undo, redo, past, future, setView, ai, openSettings, recent, openRecent, setProject, license, openPro } = useStore()
   const [menu, setMenu] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const openFile = useOpenFile()
@@ -90,7 +102,7 @@ function TopBar() {
         </button>
         <div className="flex rounded-lg border border-black/10 bg-[#f4f3ef] p-0.5" role="tablist">
           {([['2d', <MapIcon key="a" size={14} />, '2D'], ['split', <Columns2 key="b" size={14} />, 'Both'], ['3d', <Box key="c" size={14} />, '3D']] as const).map(([v, icon, label]) => (
-            <button key={v} onClick={() => setView(v)} data-testid={`view-${v}`} className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${view === v ? 'bg-white shadow-sm' : 'text-[#6b665e]'}`}>{icon}<span className="hidden md:inline">{label}</span></button>
+            <button key={v} onClick={() => setView(v)} data-testid={`view-${v}`} className={`${v === 'split' ? 'hidden md:flex' : 'flex'} items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${view === v ? 'bg-white shadow-sm' : 'text-[#6b665e]'}`}>{icon}<span className="hidden md:inline">{label}</span></button>
           ))}
         </div>
         <Button variant={connected ? 'secondary' : 'primary'} onClick={() => openSettings(true)} data-testid="open-settings">
@@ -113,16 +125,19 @@ function MenuItem({ icon, children, onClick, pro, testId }: { icon?: React.React
 }
 
 function Sidebar() {
-  const { panel, setPanel } = useStore()
+  const { panel, setPanel, selection } = useStore()
+  // On a phone, tapping the open tab folds the panel away, which leaves more room for the plan.
+  const [shut, setShut] = useState(false)
+  useEffect(() => setShut(false), [panel, selection])
   const tabs: [Panel, string, React.ReactNode][] = [['plan', 'Plan', <MapIcon key="p" size={15} />], ['rooms', 'Rooms', <LayoutTemplate key="r" size={15} />], ['furniture', 'Furniture', <Sofa key="f" size={15} />]]
   return (
-    <aside className="flex w-full flex-none flex-col border-black/8 bg-[#fbfaf8] md:w-[320px] md:border-r">
+    <aside className="flex min-h-0 w-full flex-1 flex-col border-black/8 bg-[#fbfaf8] md:w-[320px] md:border-r">
       <div className="flex border-b border-black/8">
         {tabs.map(([id, label, icon]) => (
-          <button key={id} onClick={() => setPanel(id)} data-testid={`tab-${id}`} className={`flex flex-1 items-center justify-center gap-1.5 border-b-2 py-2.5 text-sm font-medium ${panel === id ? 'border-[#2f6f5e] text-[#1f1d1a]' : 'border-transparent text-[#8a847a] hover:text-[#1f1d1a]'}`}>{icon}{label}</button>
+          <button key={id} onClick={() => { setShut(panel === id && !shut); setPanel(id) }} data-testid={`tab-${id}`} aria-expanded={panel === id && !shut} className={`flex flex-1 items-center justify-center gap-1.5 border-b-2 py-2.5 text-sm font-medium ${panel === id ? 'border-[#2f6f5e] text-[#1f1d1a]' : 'border-transparent text-[#8a847a] hover:text-[#1f1d1a]'}`}>{icon}{label}{panel === id && <ChevronDown size={14} className={`md:hidden ${shut ? 'rotate-180' : ''}`} />}</button>
         ))}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className={`min-h-0 flex-1 overflow-y-auto ${shut ? 'hidden md:block' : ''}`}>
         {panel === 'plan' && <PlanPanel />}
         {panel === 'rooms' && <RoomsPanel />}
         {panel === 'furniture' && <FurniturePanel />}
@@ -159,7 +174,8 @@ function Toast() {
 }
 
 export function App() {
-  const { project, view, settingsOpen, addOpen, suggestOpen, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
+  const { project, view: wanted, settingsOpen, addOpen, suggestOpen, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
+  const small = useNarrow(), view = small && wanted === 'split' ? '2d' : wanted
   const libraryOpen = useLibrary((s) => s.open)
   const versionsOpen = useVersions((s) => s.open)
   useFirstGuide()
@@ -185,10 +201,10 @@ export function App() {
     <div className="flex h-full flex-col text-[#1f1d1a]">
       {project && walkOpen ? <WalkMode /> : project && viewOpen ? <ViewMode /> : project ? (
         <>
-          <TopBar />
+          <TopBar view={view} />
           <NextStep />
           <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
-            <div className="max-h-[45vh] min-h-0 overflow-hidden md:max-h-none"><Sidebar /></div>
+            <div className="flex max-h-[42dvh] min-h-0 flex-none flex-col overflow-hidden md:max-h-none"><Sidebar /></div>
             <main className="flex min-h-0 min-w-0 flex-1 flex-col">
               <FloorBar />
               <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Search, Sofa, X } from 'lucide-react'
 import { create } from 'zustand'
 import { LIBRARY_CREDIT, libraryColors, libraryItem, libraryModel, loadLibrary, lookAlike, searchLibrary, type LibraryPiece } from '../../core/library'
+import type { FurnitureItem } from '../../core/types'
 import { FURNITURE_KINDS } from '../../core/catalog'
 import { editPiece } from '../../core/pieces'
 import { uid } from '../../core/types'
@@ -95,12 +96,19 @@ export function Library() {
   )
 }
 
+/** The closest real piece only depends on the piece itself, so moving another one does not search again. */
+const closest = new WeakMap<FurnitureItem, LibraryPiece | null>()
+const closestTo = (f: FurnitureItem, all: LibraryPiece[]) => {
+  if (!closest.has(f)) closest.set(f, lookAlike(f, all) ?? null)
+  return closest.get(f)
+}
+
 /** Gives every simple shape on this floor the look of the closest real piece. Sizes and places stay. */
 export function LookReal() {
   const { project, update, notify } = useStore()
   const [all, setAll] = useState<LibraryPiece[] | null>(null)
   useEffect(() => { loadLibrary().then(setAll, () => {}) }, [])
-  const found = useMemo(() => (all ? project!.furniture.flatMap((f) => { const l = f.model ? undefined : lookAlike(f, all); return l ? [{ id: f.id, l }] : [] }) : []), [project, all])
+  const found = useMemo(() => (all ? project!.furniture.flatMap((f) => { const l = f.model ? null : closestTo(f, all); return l ? [{ id: f.id, l }] : [] }) : []), [project, all])
   if (!found.length) return null
   const run = () => {
     const looks = new Map(found.map(({ id, l }) => [id, libraryModel(l)]))

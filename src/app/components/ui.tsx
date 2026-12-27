@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
 export function Button({ variant = 'secondary', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger' }) {
   const styles = {
@@ -10,9 +10,12 @@ export function Button({ variant = 'secondary', className = '', ...props }: Butt
   return <button {...props} className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`} />
 }
 
-export function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
+/** `reveal` scrolls the section into view, and again whenever its value changes: use the id of the picked thing. */
+export function Section({ title, children, aside, reveal }: { title: string; children: ReactNode; aside?: ReactNode; reveal?: string }) {
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => { if (reveal) root.current?.scrollIntoView({ block: 'start' }) }, [reveal])
   return (
-    <section className="border-b border-black/8 px-4 py-4">
+    <section ref={root} className="border-b border-black/8 px-4 py-4">
       <div className="mb-2.5 flex items-center justify-between">
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#6b665e]">{title}</h3>
         {aside}
