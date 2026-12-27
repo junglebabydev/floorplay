@@ -1,7 +1,7 @@
 // Places furniture into rooms automatically: rugs and tables in the middle, dining chairs around
 // the table, everything else with its back to a wall, facing into the room, clear of walls,
 // doors and other pieces. People adjust from there.
-import { add, convexOverlap, dist, doorSwingZone, footprint, labelPoint, pointInPolygon, polygonArea, scale, sub, wallFootprint, wallPieces } from './geometry'
+import { add, boxesApart, convexOverlap, dist, doorSwingZone, footprint, labelPoint, pointInPolygon, polygonArea, scale, sub, wallFootprint, wallPieces } from './geometry'
 import { stairSteps } from './stairs'
 import type { FurnitureItem, FurnitureKind, Project, Room, Vec2 } from './types'
 
@@ -44,6 +44,7 @@ function findRoom(rooms: Room[], name: string | undefined, kind: FurnitureKind):
 /** `ok` can turn down a spot for reasons of its own, on top of the checks made here. */
 export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'stairs' | 'rooms'>, inputs: ArrangeInput[], existing: FurnitureItem[] = [], ok: (it: FurnitureItem) => boolean = () => true): ArrangeResult {
   const placed: FurnitureItem[] = [...existing]
+  const shapes = existing.map((f) => footprint(f))
   const unplaced: string[] = []
   const wallShapes = p.walls.flatMap((w) => wallPieces(w, p.openings).filter((pc) => pc.bottom < 0.05).map((pc) => wallFootprint(w, pc.from, pc.to)))
   const steps = (p.stairs ?? []).flatMap(stairSteps)
@@ -52,15 +53,17 @@ export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'stairs
   // A cabinet on the wall can hang above a counter, but not where a tall fridge stands.
   const sameHeight = (a: FurnitureItem, b: FurnitureItem) => (a.elevation ?? 0) + 0.02 < (b.elevation ?? 0) + b.h && (b.elevation ?? 0) + 0.02 < (a.elevation ?? 0) + a.h
 
+  // What stands in or around the room a piece goes in. Hundreds of spots are tried per piece, so the rest of the home is left out.
+  let near = { walls: wallShapes, steps, doors: doorZones, placed: [] as { item: FurnitureItem; shape: Vec2[] }[] }
   const fits = (it: FurnitureItem, room: Room | undefined): boolean => {
     const fp = footprint(it)
     if (room && !fp.every((c) => pointInPolygon(c, room.polygon))) return false
     if (!ok(it)) return false
     if (it.kind === 'rug') return true
-    if (wallShapes.some((s) => convexOverlap(fp, s, 0.01))) return false
-    if (steps.some((s) => convexOverlap(fp, s, 0.02))) return false
-    if (doorZones.some((z) => convexOverlap(fp, z, 0.02))) return false
-    return !placed.some((o) => o.kind !== 'rug' && sameHeight(it, o) && convexOverlap(fp, footprint(o), 0.01))
+    if (near.walls.some((s) => convexOverlap(fp, s, 0.01))) return false
+    if (near.steps.some((s) => convexOverlap(fp, s, 0.02))) return false
+    if (near.doors.some((z) => convexOverlap(fp, z, 0.02))) return false
+    return !near.placed.some((o) => sameHeight(it, o.item) && convexOverlap(fp, o.shape, 0.01))
   }
 
   // Rugs first, then large pieces, so the big things get the best walls.
@@ -70,6 +73,11 @@ export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'stairs
 
   for (const { item, room: roomName, spots } of order) {
     const room = findRoom(p.rooms, roomName, item.kind)
+    const around = (s: Vec2[]) => !room || !boxesApart(s, room.polygon)
+    near = {
+      walls: wallShapes.filter(around), steps: steps.filter(around), doors: doorZones.filter(around),
+      placed: placed.map((o, i) => ({ item: o, shape: shapes[i] })).filter((o) => o.item.kind !== 'rug' && around(o.shape)),
+    }
     const base = { ...item, x: 0, y: 0, rotation: 0 } as FurnitureItem
     let done: FurnitureItem | null = null
 
@@ -140,6 +148,7 @@ export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'stairs
       unplaced.push(item.name)
     }
     placed.push({ ...done, x: Math.round(done.x * 100) / 100, y: Math.round(done.y * 100) / 100, rotation: Math.round(done.rotation) })
+    shapes.push(footprint(placed[placed.length - 1]))
   }
   return { items: placed.slice(existing.length), unplaced }
 }

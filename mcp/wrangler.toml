@@ -1,4 +1,4 @@
-# Floorimate MCP server on Cloudflare Workers (free plan is enough).
+# Floorimate MCP server on Cloudflare Workers.
 # Deploy: pnpm mcp:deploy  (or the "Deploy MCP server" GitHub Action)
 name = "floorimate-mcp"
 main = "worker.ts"
@@ -6,12 +6,17 @@ compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 
 [build]
-command = "pnpm build:mcp"
+command = "npm run build:mcp"
 
 [[rules]]
 type = "Text"
 globs = ["**/*.html"]
 fallthrough = true
 
+# Errors only. The privacy page (pages.ts) says we do not log requests.
 [observability]
 enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false

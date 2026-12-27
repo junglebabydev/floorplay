@@ -6,6 +6,7 @@ import { useApp } from '@modelcontextprotocol/ext-apps/react'
 import { Box, ExternalLink, LayoutTemplate, Map as MapIcon, Maximize2, Minimize2 } from 'lucide-react'
 import { findClashes, pointInPolygon } from '../../src/core/geometry'
 import type { Project } from '../../src/core/types'
+import { onTouch } from '../../src/app/device'
 import { shareUrl } from '../../src/app/share'
 import { disableAutosave, useStore } from '../../src/app/store'
 import { Viewer3D } from '../../src/app/components/Viewer3D'
@@ -23,7 +24,7 @@ pieces: ${p.furniture.length}
 clashes: ${clashes.length}
 ---
 The person rearranged the furniture in the Floorimate view. Current layout:
-${p.furniture.map((f) => `- ${f.name}: ${roomOf(f.x, f.y)}, at (${f.x.toFixed(2)}, ${f.y.toFixed(2)}) m, facing ${Math.round(f.rotation)}°`).join('\n')}`
+${p.furniture.map((f) => `- ${f.name} (${Math.round(f.w * 100)}×${Math.round(f.d * 100)} cm): ${roomOf(f.x, f.y)}, at (${f.x.toFixed(2)}, ${f.y.toFixed(2)}) m, facing ${Math.round(f.rotation)}°`).join('\n')}`
 }
 
 function Floorimate({ app }: { app: App }) {
@@ -88,15 +89,15 @@ function Floorimate({ app }: { app: App }) {
         </button>
       </header>
       <main className="min-h-0 flex-1">{view === '3d' ? <Viewer3D /> : <PlanEditor />}</main>
-      {view === 'plan' && <footer className="flex-none border-t border-black/8 px-3 py-1.5 text-[11px] text-[#6b665e]">Drag furniture to move it, drag the green handle to turn it. R rotates 90°.</footer>}
+      {view === 'plan' && <footer className="flex-none border-t border-black/8 px-3 py-1.5 text-[11px] text-[#6b665e]">Drag furniture to move it, drag the green handle to turn it.{onTouch() ? '' : ' R rotates 90°.'}</footer>}
     </div>
   )
 }
 
 function Root() {
   const { app, error } = useApp({
-    appInfo: { name: 'Floorimate', version: '0.2.0' },
-    capabilities: {},
+    appInfo: { name: 'Floorimate', version: '0.3.0' },
+    capabilities: { availableDisplayModes: ['inline', 'fullscreen'] },
     onAppCreated: (a) => {
       a.ontoolresult = async (result) => {
         const p = (result.structuredContent as { project?: Project } | undefined)?.project

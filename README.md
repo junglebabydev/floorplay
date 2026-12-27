@@ -40,21 +40,26 @@ Floorimate is also an **MCP App**: add it as a connector and the chat model does
 
 Connector URL: `https://floorimate-mcp.<your-subdomain>.workers.dev/mcp` (see Hosting the MCP server below).
 
-- **Claude** (claude.ai or the desktop app): Settings → Connectors → Add custom connector, paste the URL. Custom connectors need a paid Claude plan.
-- **ChatGPT**: Settings → Apps & Connectors → Advanced settings → turn on Developer mode, then Create, paste the URL, no authentication. Which plans can add custom apps varies; check OpenAI's help pages.
+- **Claude**: Customize, Connectors, Add custom connector, paste the URL, no sign-in. Works on every plan; the free plan allows one custom connector. On Team and Enterprise an owner adds it.
+- **ChatGPT** (on the web): Plugins, the plus button, Add custom MCP server, paste the URL, no authentication. OpenAI lists this for Business, Enterprise and Edu workspaces only. For other plans, Floorimate has to be published in OpenAI's plugin directory first.
 
-Then, in a chat: attach your floor plan and say "show this in 3D with Floorimate". Add furniture photos or a walkthrough video to furnish it.
+Then, in a chat: attach your floor plan and say "show this in 3D with Floorimate". Add photos of your furniture to furnish it.
 
 The server is stateless and read-only: it receives the traced plan from the chat model, computes the scale, walls and furniture layout, and returns them. It stores nothing.
 
 ### Hosting the MCP server
 
-The server (`mcp/`) runs on Cloudflare Workers; the free plan is enough.
+The server (`mcp/`) runs on Cloudflare Workers. Start on the free plan. It allows about 10 ms of computing per request, and a large, fully furnished home needs about that much, so if big homes fail with error 1102, move to Workers Paid (from $5 a month).
 
-1. Create a free Cloudflare account and open **Workers & Pages** once so it gives you a `workers.dev` subdomain.
-2. Create an API token with the **Edit Cloudflare Workers** template, and note your Account ID.
-3. In this repo on GitHub: Settings → Secrets and variables → Actions, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-4. Run the **Deploy MCP server** workflow (or push to `main`). It deploys to `https://floorimate-mcp.<your-subdomain>.workers.dev`.
+From your own computer, with no GitHub settings to change:
+
+1. Create a free [Cloudflare](https://dash.cloudflare.com/sign-up) account.
+2. In this folder, after `pnpm install`, run `pnpm mcp:deploy`. The first time, it opens the browser to sign in to Cloudflare and asks you to pick a `workers.dev` name. That name becomes part of the address, so pick one you want to keep.
+3. It prints the address. Add `/mcp` to it and check it with `pnpm mcp:smoke <address>/mcp`.
+
+To redeploy on every push to `main`, someone with admin rights on the repo adds the secrets `CLOUDFLARE_API_TOKEN` (made from the **Edit Cloudflare Workers** template) and `CLOUDFLARE_ACCOUNT_ID` under Settings, Secrets and variables, Actions. Until then the **Deploy MCP server** workflow does nothing.
+
+`mcp/LISTING.md` has the text and answers for submitting it to the Claude and ChatGPT directories. The privacy page they ask for is at `<address>/privacy`.
 
 Locally: `pnpm mcp` runs it on Node at `http://localhost:3001/mcp`, `pnpm mcp:dev` in the Workers runtime, `pnpm mcp:smoke <url>` calls it like a chat host, and `pnpm mcp:host` opens a test chat that renders the 3D view.
 
