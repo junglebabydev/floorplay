@@ -2,11 +2,12 @@
 // Shared by the CAD (DXF) and PDF exports so both show the same thing.
 import { add, dist, foldingPanels, labelPoint, lerp, normalize, openingSpan, roomAreaText, scale, sub, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
 import { fixtureSymbol, isHung } from './fixtures'
+import { MARK_KINDS, markSymbol, wrapText } from './marks'
 import { planSizes, sizeText, textTurn } from './measure'
 import { stairArrow, stairLabel, stairLabelPoint, stairSteps } from './stairs'
 import type { Opening, Project, Vec2, Wall } from './types'
 
-export type Layer = 'stairs' | 'walls' | 'windows' | 'doors' | 'rooms' | 'room-text' | 'furniture' | 'furniture-text' | 'sizes'
+export type Layer = 'stairs' | 'walls' | 'windows' | 'doors' | 'rooms' | 'room-text' | 'furniture' | 'furniture-text' | 'sizes' | 'marks'
 
 export type Prim =
   | { t: 'poly'; layer: Layer; pts: Vec2[]; closed: boolean }
@@ -64,10 +65,14 @@ function wallPrims(w: Wall, openings: Opening[]): Prim[] {
 
 export interface DrawingOptions {
   furniture?: boolean
+  /** Leave out the names of the furniture. */
+  unnamed?: boolean
   /** Label furniture with numbers (for a list beside the plan) instead of names. */
   numbered?: boolean
   /** Write the size of every room, of the whole home, of doors and windows, and the tape measures. */
   sizes?: boolean
+  /** Notes and markers with their text beside them, or numbered for a list beside the plan. Left out when not given. */
+  marks?: 'text' | 'numbers'
 }
 
 export function planDrawing(p: Project, opts: DrawingOptions = {}): Drawing {
@@ -92,6 +97,7 @@ export function planDrawing(p: Project, opts: DrawingOptions = {}): Drawing {
       const fp = footprint(f)
       prims.push({ t: 'poly', layer: 'furniture', pts: fp, closed: true })
       for (const s of fixtureSymbol(f)) prims.push({ t: 'poly', layer: 'furniture', ...s })
+      if (opts.unnamed) return
       const label = opts.numbered ? String(i + 1) : f.name
       const size = opts.numbered ? Math.min(0.24, Math.max(0.12, Math.min(f.w, f.d) * 0.45)) : Math.min(0.14, Math.max(0.07, f.w / Math.max(6, f.name.length) * 1.4))
       // Rugs sit under other pieces, so their label goes near a corner instead of the middle.
@@ -117,6 +123,12 @@ export function planDrawing(p: Project, opts: DrawingOptions = {}): Drawing {
       prims.push({ t: 'text', layer: 'sizes', at, text: String(Math.round(o.width * 100)), size: Math.min(0.14, w.thickness * 0.9), turn: textTurn(w.a, w.b) })
     }
   }
+  if (opts.marks) (p.marks ?? []).forEach((m, i) => {
+    const r = 0.13
+    for (const s of markSymbol(m.kind, m.at, r)) prims.push({ t: 'poly', layer: 'marks', ...s })
+    const words = opts.marks === 'numbers' ? [String(i + 1)] : [...wrapText(m.text ?? '', 28), ...(m.height != null && MARK_KINDS[m.kind].height != null ? [`${Math.round(m.height * 100)} cm`] : [])]
+    words.forEach((text, k) => prims.push({ t: 'text', layer: 'marks', at: [m.at[0], m.at[1] + r + 0.13 + k * 0.17], text, size: opts.marks === 'numbers' ? 0.18 : 0.13 }))
+  })
   const xs: number[] = [], ys: number[] = []
   for (const q of prims) {
     const pts = q.t === 'poly' ? q.pts : q.t === 'line' ? [q.a, q.b] : q.t === 'arc' ? [q.from, q.to, q.c] : [q.at]

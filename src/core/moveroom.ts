@@ -3,10 +3,11 @@
 // lands on walls that are already there, they become one wall again.
 import { add, dist, dot, labelPoint, lerp, pointInPolygon, sub, wallDir, wallLength, wallNormal } from './geometry'
 import { copyItems, inRoom, type Snap } from './move'
+import { markInRoom } from './marks'
 import { stairLabelPoint } from './stairs'
-import { uid, type FurnitureItem, type Opening, type Project, type Room, type Stair, type Vec2, type Wall } from './types'
+import { uid, type FurnitureItem, type Opening, type PlanMark, type Project, type Room, type Stair, type Vec2, type Wall } from './types'
 
-export interface RoomPart { room: Room; walls: Wall[]; openings: Opening[]; furniture: FurnitureItem[]; stairs: Stair[] }
+export interface RoomPart { room: Room; walls: Wall[]; openings: Opening[]; furniture: FurnitureItem[]; stairs: Stair[]; marks?: PlanMark[] }
 type Span = [from: number, to: number]
 
 /** Room outlines follow the middle or the face of a wall, give or take this much. */
@@ -68,6 +69,7 @@ export function copyRoom(p: Project, room: Room): RoomPart {
     openings: parts.flatMap((c) => c.openings.map((o) => ({ ...o, id: uid('open') }))),
     furniture: copyItems(inRoom(p, room)),
     stairs: [],
+    marks: p.marks?.filter((m) => markInRoom(m, room.polygon)).map((m) => ({ ...m, id: uid('mark') })),
   }
 }
 
@@ -85,9 +87,10 @@ export function liftRoom(p: Project, room: Room): { rest: Project; part: RoomPar
     rest: {
       ...p, rooms: others, walls: p.walls.filter((w) => !gone.has(w.id)), openings: p.openings.filter((o) => !gone.has(o.wallId)),
       furniture: p.furniture.filter((f) => !furniture.includes(f)), stairs: p.stairs?.filter((s) => !stairs.includes(s)),
+      ...(p.marks ? { marks: p.marks.filter((m) => !markInRoom(m, room.polygon)) } : {}),
     },
     part: {
-      room, furniture, stairs, walls: [...goes, ...shared],
+      room, furniture, stairs, marks: p.marks?.filter((m) => markInRoom(m, room.polygon)), walls: [...goes, ...shared],
       openings: [...p.openings.filter((o) => gone.has(o.wallId)), ...copy.openings.filter((o) => shared.some((w) => w.id === o.wallId))],
     },
   }
@@ -124,6 +127,7 @@ export function placeRoom(rest: Project, part: RoomPart, by: Vec2): Project {
     ...rest, walls, openings,
     rooms: [...rest.rooms, { ...part.room, polygon: part.room.polygon.map(go) }],
     furniture: [...rest.furniture, ...part.furniture.map((f) => { const [x, y] = go([f.x, f.y]); return { ...f, x, y } })],
+    ...(part.marks?.length ? { marks: [...(rest.marks ?? []), ...part.marks.map((m) => ({ ...m, at: go(m.at) }))] } : {}),
     ...(rest.stairs || stairs.length ? { stairs: [...(rest.stairs ?? []), ...stairs] } : {}),
   }
 }

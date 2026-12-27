@@ -1,6 +1,7 @@
 // Homes with more than one floor: adding, opening and removing floors, lining them up, and the stairs that join them.
 // The open floor lives at the top level of the project and the others in `otherFloors` (see types.ts).
 import { dist, dot, lerp, normalize, pointInPolygon, polygonCentroid, projectOnSegment, round, sub, wallDir, wallLength } from './geometry'
+import { checkedMarks } from './marks'
 import { SLAB, stairOutline, stairSteps, stairWidth, stepsOf, validStairPath } from './stairs'
 import { DEFAULT_CEILING, uid, type Floor, type Project, type Stair, type SurfacePicture, type Vec2, type Wall } from './types'
 
@@ -17,8 +18,8 @@ export function floorName(f: { name?: string; level: number }): string {
 
 /** The open floor on its own, as it is kept while another one is open. */
 function openFloorOf(p: Project): Floor {
-  const { ceilingHeight, image, walls, openings, stairs, rooms, furniture, measures } = p
-  return { id: openFloorId(p), name: p.floor?.name, level: p.floor?.level ?? 0, ceilingHeight, image, walls, openings, stairs, rooms, furniture, ...(measures ? { measures } : {}) }
+  const { ceilingHeight, image, walls, openings, stairs, rooms, furniture, measures, marks } = p
+  return { id: openFloorId(p), name: p.floor?.name, level: p.floor?.level ?? 0, ceilingHeight, image, walls, openings, stairs, rooms, furniture, ...(measures ? { measures } : {}), ...(marks ? { marks } : {}) }
 }
 
 /** Every floor, from the lowest up. */
@@ -28,7 +29,7 @@ function withFloors(p: Project, floors: Floor[], openId: string): Project {
   const { id, name, level, ...plan } = floors.find((f) => f.id === openId)!
   const rest = floors.filter((f) => f.id !== openId)
   // A home that is back to one floor is saved just as it was before there were floors.
-  return { ...p, image: undefined, stairs: undefined, measures: undefined, ...plan, floor: rest.length || name ? { id, name, level } : undefined, otherFloors: rest.length ? rest : undefined }
+  return { ...p, image: undefined, stairs: undefined, measures: undefined, marks: undefined, ...plan, floor: rest.length || name ? { id, name, level } : undefined, otherFloors: rest.length ? rest : undefined }
 }
 
 /** The same home with another floor open. */
@@ -101,6 +102,7 @@ export function shiftFloor(p: Project, [dx, dy]: Vec2): Project {
     rooms: p.rooms.map((r) => ({ ...r, polygon: r.polygon.map(f) })),
     stairs: p.stairs?.map((s) => ({ ...s, path: s.path.map(f) })),
     ...(p.measures ? { measures: p.measures.map((m) => ({ ...m, a: f(m.a), b: f(m.b) })) } : {}),
+    ...(p.marks ? { marks: p.marks.map((m) => ({ ...m, at: f(m.at) })) } : {}),
     furniture: p.furniture.map((it) => ({ ...it, x: round(it.x + dx), y: round(it.y + dy) })),
     image: p.image && { ...p.image, x: p.image.x + dx, y: p.image.y + dy },
   }
@@ -326,7 +328,8 @@ const list = (v: unknown): boolean => Array.isArray(v)
 /** A home from a file or link. Throws `wrong` when it is something else, and drops floors that are not usable. */
 export function checkedProject(data: unknown, wrong: string): Project {
   const p = checkedFloors(data, wrong)
-  return { ...checkedPictures(p), ...(p.otherFloors && { otherFloors: p.otherFloors.map(checkedPictures) }) }
+  const clean = <T extends Floor | Project>(f: T): T => { const { marks, ...rest } = checkedPictures(f), ok = checkedMarks(marks); return { ...rest, ...(ok ? { marks: ok } : {}) } as T }
+  return { ...clean(p), ...(p.otherFloors && { otherFloors: p.otherFloors.map(clean) }) }
 }
 
 /** A picture from a file or link is used only when it is inside the home itself, so opening one never calls another site. */

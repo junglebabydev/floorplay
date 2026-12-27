@@ -12,6 +12,7 @@ const LAYERS: Record<Layer, { name: string; color: number }> = {
   'room-text': { name: 'ROOM-TEXT', color: 7 },
   furniture: { name: 'FURNITURE', color: 3 },
   sizes: { name: 'SIZES', color: 5 },
+  marks: { name: 'MARKERS', color: 6 },
   'furniture-text': { name: 'FURNITURE-TEXT', color: 3 },
 }
 

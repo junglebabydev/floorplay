@@ -72,6 +72,7 @@ export function deleteSelected() {
     openings: p.openings.filter((o) => o.id !== sel.id && !(sel.type === 'wall' && o.wallId === sel.id)),
     stairs: p.stairs?.filter((s) => s.id !== sel.id),
     rooms: p.rooms.filter((r) => r.id !== sel.id),
+    ...(p.marks ? { marks: p.marks.filter((m) => m.id !== sel.id) } : {}),
     ...(p.measures ? { measures: p.measures.filter((m) => m.id !== sel.id) } : {}),
   }))
   select(null)

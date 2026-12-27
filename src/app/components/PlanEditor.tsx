@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Maximize, Minus, Move, Plus, RulerDimensionLine, SquareDashedMousePointer, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, MapPin, Maximize, Minus, Move, Plus, RulerDimensionLine, SquareDashedMousePointer, X } from 'lucide-react'
 import { dist, findClashes, foldingPanels, footprint, labelPoint, openingSpan, projectOnSegment, roomAreaText, snapOrtho, wallDir, wallFootprint, wallLength, wallNormal } from '../../core/geometry'
 import { floorName, lineUp, neighbours, openFloorId, shiftFloor, withAllStairs, borrowedStairs } from '../../core/floors'
 import { parseLength, rescaleProject, scaleIsGuess } from '../../core/ops'
@@ -9,6 +9,7 @@ import { clearances, gapText, type Gap } from '../../core/clearance'
 import { CORNERS, EDGES, handleAt, handleCursor, fromCm, resizeItem, toCm, type Handle } from '../../core/resize'
 import { inBox, moveItems, snapMove, type Snap } from '../../core/move'
 import { labelSize, pinch, zoomAt, type PlanView } from '../../core/planview'
+import { MARK_COLOR, MARK_KINDS, markSymbol, snapMark, wrapText } from '../../core/marks'
 import { liftRoom, placeRoom, snapRoom, type RoomPart } from '../../core/moveroom'
 import { insideLength, planSizes, sizeText, snapTape, textTurn } from '../../core/measure'
 import { drawnAsSymbol, fixtureSymbol, isFixture, isHung } from '../../core/fixtures'
@@ -38,6 +39,7 @@ type Drag =
   | { kind: 'opening'; id: string; wallId: string }
   | { kind: 'stair'; id: string; start: Vec2; path: Vec2[] }
   | { kind: 'stair-point'; id: string; i: number }
+  | { kind: 'mark'; id: string; start: Vec2; at: Vec2 }
   | { kind: 'tape'; id: string; end: 'a' | 'b' }
   | null
 
@@ -88,7 +90,7 @@ const Piece = memo(function Piece({ f, lw, clash, isSel, showLabels, movable, ac
 
 export function PlanEditor() {
   const project = useStore((s) => s.project)!
-  const { selection, tool, showOtherFloor, showFurniture, showImage, showLabels, showSizes, toggle, update, select, setTool, notify } = useStore()
+  const { selection, tool, showOtherFloor, showFurniture, showImage, showLabels, showSizes, showMarks, markKind, toggle, update, select, setTool, notify } = useStore()
   const svgRef = useRef<SVGSVGElement>(null)
   // Zero until measured, so the plan is fitted to the real space and not to a guess.
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -166,6 +168,8 @@ export function PlanEditor() {
   /** How close a dragged piece or room comes before it snaps: a few pixels, but never far in the home. */
   const pull = Math.max(0.03, Math.min(0.1, 10 / cam.s))
   /** A click with a slightly unsteady hand is not a drag. */
+  /** Markers go to a wall this close. */
+  const markTol = Math.max(0.15, Math.min(0.5, (touch ? 28 : 18) / cam.s))
   const still = (a: Vec2, b: Vec2) => dist(a, b) * cam.s < (touch ? 8 : 4)
 
   /** Snap a point to wall ends, then square it to the previous point unless Shift is held. */
@@ -250,6 +254,13 @@ export function PlanEditor() {
       // The middle of the steps never meets a wall end, so only square it.
       const q = squarePoint(p, draft[draft.length - 1] ?? null, free)
       if (!draft.length || dist(q, draft[draft.length - 1]) >= 0.05) setDraft([...draft, q])
+    } else if (tool === 'mark') {
+      const { height } = MARK_KINDS[markKind], id = uid('mark')
+      const at = free ? p : snapMark(project, markKind, p, markTol)
+      update((pr) => ({ ...pr, marks: [...(pr.marks ?? []), { id, kind: markKind, at, ...(height != null ? { height } : {}) }] }))
+      if (!showMarks) toggle('showMarks')
+      // A note is nothing without its words. The others often come in numbers, so the tool stays.
+      if (markKind === 'note') { setTool('select'); select({ type: 'mark', id }) }
     } else if (tool === 'measure') {
       const q = snapTape(project, p, tape, snapTol, free)
       if (!tape) { setTape(q); return }
@@ -446,6 +457,10 @@ export function PlanEditor() {
     } else if (drag.kind === 'stair') {
       const dx = Math.round((p[0] - drag.start[0]) * 100) / 100, dy = Math.round((p[1] - drag.start[1]) * 100) / 100
       if (dx || dy) setStairPath(drag.id, drag.path.map(([x, y]) => [x + dx, y + dy]), `stair:${drag.id}`)
+    } else if (drag.kind === 'mark') {
+      if (still(p, drag.start) && project.marks?.find((m) => m.id === drag.id)?.at === drag.at) return
+      const to: Vec2 = [drag.at[0] + p[0] - drag.start[0], drag.at[1] + p[1] - drag.start[1]]
+      update((pr) => ({ ...pr, marks: pr.marks?.map((m) => (m.id === drag.id ? { ...m, at: e.shiftKey ? to : snapMark(pr, m.kind, to, markTol, m.id) } : m)) }), `mark:${drag.id}`)
     } else if (drag.kind === 'tape') {
       const m = project.measures?.find((x) => x.id === drag.id)
       if (!m) return
@@ -649,6 +664,7 @@ export function PlanEditor() {
   /** Where a point would land if the finger went up now. */
   const aimAt = drag?.kind !== 'aim' || !cursor ? null
     : tool === 'measure' ? snapTape(project, cursor, tape, snapTol, false)
+    : tool === 'mark' ? snapMark(project, markKind, cursor, markTol)
     : tool === 'stairs' ? squarePoint(cursor, lastDraft ?? null, false)
     : tool === 'door' || tool === 'window' ? (() => { const w = wallNear(cursor); return w ? projectOnSegment(cursor, w.a, w.b).point : cursor })()
     : snapPoint(cursor, tool === 'scale' ? null : lastDraft ?? null, tool === 'scale')
@@ -795,6 +811,34 @@ export function PlanEditor() {
               </g>
             )
           })}
+          {showMarks && project.marks?.map((m) => {
+            const isSel = sel?.type === 'mark' && sel.id === m.id, r = Math.max(9 * lw, 0.07), px = 11
+            const words = m.text ? wrapText(m.text, 24, 4) : m.kind === 'note' && !isSel ? ['Empty note'] : []
+            const wide = Math.max(0, ...words.map((l) => l.length)) * px * 0.58 + 8
+            return (
+              <g key={m.id} data-grab data-testid="mark" data-kind={m.kind} style={{ cursor: tool === 'select' ? 'move' : undefined }}
+                onPointerDown={(e) => {
+                  if (tool !== 'select' || e.button !== 0) return
+                  e.stopPropagation()
+                  const pick = () => select({ type: 'mark', id: m.id })
+                  if (byFinger(e) && !isSel) { startPan(e, pick); return }
+                  pick()
+                  setDrag({ kind: 'mark', id: m.id, start: toPlan(e), at: m.at })
+                  svgRef.current!.setPointerCapture(e.pointerId)
+                }}>
+                <title>{[MARK_KINDS[m.kind].label, m.text].filter(Boolean).join(': ')}</title>
+                {touch && <circle cx={m.at[0]} cy={m.at[1]} r={Math.max(r, 20 * lw)} fill="transparent" />}
+                {markSymbol(m.kind, m.at, r).map((s, i) => <path key={i} d={`M${s.pts.map((q) => q.join(' ')).join('L')}${s.closed ? 'Z' : ''}`} fill={!i ? (isSel ? '#ead9f3' : '#fff') : 'none'} stroke={MARK_COLOR} strokeWidth={(!i && isSel ? 2.5 : 1.4) * lw} strokeLinecap="round" />)}
+                {words.length > 0 && (
+                  <g transform={`translate(${m.at[0]} ${m.at[1] + r + 3 * lw})`}>
+                    <rect x={(-wide / 2) * lw} y={0} width={wide * lw} height={(words.length * px * 1.25 + 4) * lw} rx={3 * lw} fill="#fff" fillOpacity={0.92} stroke={MARK_COLOR} strokeWidth={(isSel ? 1.25 : 0.5) * lw} />
+                    {words.map((l, i) => <text key={i} y={((i + 0.95) * px * 1.25 + 1) * lw} fontSize={px * lw} fontWeight={600} textAnchor="middle" fill="#4d2363">{l}</text>)}
+                  </g>
+                )}
+              </g>
+            )
+          })}
+          {tool === 'mark' && cursor && drag?.kind !== 'pinch' && markSymbol(markKind, shift ? cursor : snapMark(project, markKind, cursor, markTol), Math.max(9 * lw, 0.07)).map((s, i) => <path key={i} pointerEvents="none" d={`M${s.pts.map((q) => q.join(' ')).join('L')}${s.closed ? 'Z' : ''}`} fill={i ? 'none' : '#fff'} fillOpacity={0.7} stroke={MARK_COLOR} strokeWidth={1.4 * lw} />)}
           {tool === 'measure' && cursor && (() => {
             const q = snapTape(project, cursor, tape, snapTol, shift)
             return <g pointerEvents="none">{tape && dist(tape, q) > 0.02 && sizeLine('draft', tape, q, TAPE, 12, true)}{(tape ? [tape, q] : [q]).map((v, i) => <circle key={i} cx={v[0]} cy={v[1]} r={4 * lw} fill={TAPE} />)}</g>
@@ -900,6 +944,11 @@ export function PlanEditor() {
         {project.walls.length > 0 && (
           <button title="Show the size of every room" aria-pressed={showSizes} onClick={() => toggle('showSizes')} data-testid="show-sizes" className={sideButton(showSizes)}>
             <RulerDimensionLine size={16} /><span className="hidden md:inline">Sizes</span>
+          </button>
+        )}
+        {Boolean(project.marks?.length) && (
+          <button title="Show notes and markers" aria-label="Show notes and markers" aria-pressed={showMarks} onClick={() => toggle('showMarks')} data-testid="show-marks" className={sideButton(showMarks)}>
+            <MapPin size={16} /><span className="hidden md:inline">Markers</span>
           </button>
         )}
         {showFurniture && project.furniture.length > 1 && tool === 'select' && (

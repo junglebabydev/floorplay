@@ -1,9 +1,11 @@
 // Image, PDF and CAD exports. Free exports carry the "Made with Floorimate" mark.
 import { pointInPolygon } from '../core/geometry'
+import type { jsPDF } from 'jspdf'
+import { MARK_COLOR, MARK_KINDS, markInRoom, wrapText } from '../core/marks'
 import { arcAnglesYUp, planDrawing, type Drawing, type Layer } from '../core/drawing'
 import { floorName, floorsOf, openFloor, withAllStairs } from '../core/floors'
 import { toDXF } from '../core/dxf'
-import type { Project } from '../core/types'
+import type { PlanMark, Project } from '../core/types'
 import { exportGLB } from '../three/scene'
 import { BRAND, WATERMARK } from './brand'
 import { sceneRegistry } from './components/Viewer3D'
@@ -45,7 +47,7 @@ export async function imageFile(p: Project, mark: boolean): Promise<File> {
 export function dxfFile(p: Project, mark: boolean): File {
   // One drawing is one floor.
   const title = p.otherFloors?.length ? `${p.name} - ${floorName(p.floor!)}` : p.name
-  const dxf = toDXF(planDrawing(withAllStairs(p), { furniture: true }), { title, note: mark ? `${WATERMARK} - ${BRAND.site}` : undefined })
+  const dxf = toDXF(planDrawing(withAllStairs(p), { furniture: true, marks: 'text' }), { title, note: mark ? `${WATERMARK} - ${BRAND.site}` : undefined })
   return fileOf(dxf, `${slug(title)}.dxf`, 'application/dxf')
 }
 
@@ -59,10 +61,11 @@ const STYLE: Record<Layer, { stroke?: string; fill?: string; width: number; text
   doors: { stroke: '#2b2b2b', width: 0.018 },
   furniture: { stroke: '#2f6f5e', fill: 'rgba(47,111,94,0.12)', width: 0.022 },
   sizes: { stroke: '#1f4e8c', width: 0.012, text: '#1f4e8c' },
+  marks: { stroke: MARK_COLOR, fill: '#ffffff', width: 0.016, text: MARK_COLOR },
   'room-text': { text: '#4a463f', width: 0 },
   'furniture-text': { text: '#1f4a3f', width: 0 },
 }
-const ORDER: Layer[] = ['rooms', 'stairs', 'walls', 'windows', 'doors', 'furniture', 'room-text', 'furniture-text', 'sizes']
+const ORDER: Layer[] = ['rooms', 'stairs', 'walls', 'windows', 'doors', 'furniture', 'room-text', 'furniture-text', 'sizes', 'marks']
 
 export function drawPlan(d: Drawing, maxPx: number): HTMLCanvasElement {
   const pad = 0.6
@@ -85,7 +88,7 @@ export function drawPlan(d: Drawing, maxPx: number): HTMLCanvasElement {
         ctx.beginPath()
         q.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
         if (q.closed) ctx.closePath()
-        if (st.fill) { ctx.fillStyle = st.fill; ctx.fill() }
+        if (st.fill && (q.closed || layer !== 'marks')) { ctx.fillStyle = st.fill; ctx.fill() }
         if (st.stroke) { ctx.strokeStyle = st.stroke; ctx.stroke() }
       } else if (q.t === 'line') {
         ctx.beginPath(); ctx.moveTo(...q.a); ctx.lineTo(...q.b); ctx.strokeStyle = st.stroke ?? '#2b2b2b'; ctx.stroke()
@@ -104,7 +107,7 @@ export function drawPlan(d: Drawing, maxPx: number): HTMLCanvasElement {
         ctx.translate(...q.at)
         ctx.rotate(((q.turn ?? 0) * Math.PI) / 180)
         // A size sits on its line, so it gets a clear background.
-        if (layer === 'sizes') { const half = ctx.measureText(text).width / 2 + q.size * 0.25; ctx.fillStyle = '#ffffff'; ctx.fillRect(-half, -q.size * 0.6, half * 2, q.size * 1.2); ctx.fillStyle = st.text! }
+        if (layer === 'sizes' || layer === 'marks') { const half = ctx.measureText(text).width / 2 + q.size * 0.25; ctx.fillStyle = '#ffffff'; ctx.fillRect(-half, -q.size * 0.6, half * 2, q.size * 1.2); ctx.fillStyle = st.text! }
         ctx.fillText(text, 0, 0)
         ctx.restore()
       }
@@ -127,6 +130,21 @@ export function drawPlan(d: Drawing, maxPx: number): HTMLCanvasElement {
 
 export function roomOf(p: Project, x: number, y: number) {
   return p.rooms.find((r) => pointInPolygon([x, y], r.polygon))?.name ?? '-'
+}
+
+const markRoom = (p: Project, m: PlanMark) => p.rooms.find((r) => markInRoom(m, r.polygon))?.name ?? '-'
+
+/** Text in a PDF. The built-in letters are only Western ones, so anything else is put in as a picture. */
+function write(doc: jsPDF, text: string, x: number, y: number) {
+  if (/^[\x20-\x7e\xa0-\xff]*$/.test(text)) { doc.text(text, x, y); return }
+  const c = document.createElement('canvas'), ctx = c.getContext('2d')!, px = 40, font = `${px}px Helvetica, Arial, sans-serif`
+  ctx.font = font
+  c.width = Math.ceil(ctx.measureText(text).width) + 4; c.height = px * 1.4
+  ctx.font = font; ctx.fillStyle = '#1f1d1a'; ctx.textBaseline = 'alphabetic'
+  ctx.fillText(text, 0, px)
+  // 10 point letters are 3.53 mm.
+  const k = 3.53 / px
+  doc.addImage(c.toDataURL('image/png'), 'PNG', x, y - px * k, c.width * k, c.height * k)
 }
 
 export async function pdfFile(p: Project, mark: boolean): Promise<File> {
@@ -171,6 +189,38 @@ export async function pdfFile(p: Project, mark: boolean): Promise<File> {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(93, 88, 80)
       doc.text('Rooms are measured inside, from wall to wall, in metres. The outer lines are the whole home. Numbers in the walls are door and window widths in centimetres.', M, M + 10)
       picture(planDrawing(withAllStairs(here), { furniture: false, sizes: true }), `sizes-${n}`)
+      footer()
+    }
+    // Notes and markers, numbered on a plan of their own and listed after it.
+    const marks = here.marks ?? []
+    if (marks.length) {
+      const name = floors.length > 1 ? `Notes and markers: ${floorName(floor)}` : 'Notes and markers'
+      doc.addPage()
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(31, 29, 26)
+      doc.text(name, M, M + 4)
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(93, 88, 80)
+      doc.text('Numbered here and listed on the next page. Heights are above the floor.', M, M + 10)
+      picture(planDrawing(withAllStairs(here), { furniture: true, unnamed: true, marks: 'numbers' }), `marks-${n}`)
+      footer()
+      const at = [M, M + 12, M + 50, M + 102, M + 128]
+      let y = H
+      marks.forEach((m, i) => {
+        const lines = wrapText(m.text ?? '', 70)
+        if (y + lines.length * 5 > H - 16) {
+          if (i) footer()
+          doc.addPage()
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(93, 88, 80)
+          y = M + 6
+          ;['#', 'What', 'Room', 'Height', 'Note'].forEach((t, k) => doc.text(t, at[k], y))
+          y += 3; doc.setDrawColor(220); doc.line(M, y, W - M, y); y += 5; ink()
+        }
+        doc.text(String(i + 1), at[0], y)
+        doc.text(MARK_KINDS[m.kind].label, at[1], y)
+        write(doc, wrapText(markRoom(here, m), 24, 1)[0] ?? '-', at[2], y)
+        doc.text(m.height != null && MARK_KINDS[m.kind].height != null ? `${Math.round(m.height * 100)} cm` : '-', at[3], y)
+        lines.forEach((l, k) => write(doc, l, at[4], y + k * 5))
+        y += Math.max(1, lines.length) * 5 + 1.6
+      })
       footer()
     }
     if (!count && floors.length > 1) return

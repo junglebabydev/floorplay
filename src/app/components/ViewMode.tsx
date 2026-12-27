@@ -150,6 +150,8 @@ const cardButton = 'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bor
 export function ViewMode() {
   const project = useStore((s) => s.project)!
   const showFurniture = useStore((s) => s.showFurniture)
+  const showMarks = useStore((s) => s.showMarks)
+  const hasMarks = Boolean(project.marks?.length)
   const toggle = useStore((s) => s.toggle)
   const showFloor = useStore((s) => s.showFloor)
   const floors = useMemo(() => floorsOf(project), [project]), openId = openFloorId(project)
@@ -232,7 +234,8 @@ export function ViewMode() {
     const svg = content.current?.querySelector('svg')
     svg?.querySelector<SVGGElement>('#furniture')?.setAttribute('display', showFurniture ? 'inline' : 'none')
     svg?.querySelector<SVGGElement>('#room-labels')?.setAttribute('display', names ? 'inline' : 'none')
-  }, [mode, plan, showFurniture, names])
+    svg?.querySelector<SVGGElement>('#marks')?.setAttribute('display', showMarks ? 'inline' : 'none')
+  }, [mode, plan, drawn, showFurniture, names, showMarks])
   const pointers = useRef(new Map<number, [number, number]>())
   const pinch = useRef<{ d: number; mx: number; my: number } | null>(null)
   const onPointerDown = (e: React.PointerEvent) => { (e.target as Element).setPointerCapture?.(e.pointerId); pointers.current.set(e.pointerId, [e.clientX, e.clientY]) }
@@ -347,9 +350,10 @@ export function ViewMode() {
             <Choice label="Original plan" on={plan === 'original'} onClick={() => setPlan('original')} testId="view-plan-original" />
           </div>
         ) : null}
-        <div className={`grid gap-1.5 sm:gap-2 ${mode === '3d' && !house ? 'grid-cols-3' : 'grid-cols-2'}`} role="group" aria-label="Show or hide">
+        <div className={`grid gap-1.5 sm:gap-2 ${(mode === '3d' ? !house : hasMarks) ? 'grid-cols-3' : 'grid-cols-2'}`} role="group" aria-label="Show or hide">
           <Switch label="Furniture" on={showFurniture} onClick={() => toggle('showFurniture')} testId="view-furniture" />
           {!(house && mode === '3d') && <Switch label="Room names" on={names} onClick={() => setNames(!names)} testId="view-names" />}
+          {mode === '2d' && hasMarks && <Switch label="Markers" on={showMarks} onClick={() => toggle('showMarks')} testId="view-marks" />}
           {mode === '3d' && <Switch label="Low walls" on={lowWalls} onClick={() => setLowWalls(!lowWalls)} testId="view-walls" />}
         </div>
       </nav>
