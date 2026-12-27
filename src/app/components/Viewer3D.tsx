@@ -6,6 +6,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/O
 import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Clapperboard, Footprints, Layers, X } from 'lucide-react'
 import { storeyHeight, storeysOf, wholePlan, withAllStairs, type Storey } from '../../core/floors'
 import { labelPoint, roomAreaText } from '../../core/geometry'
+import { joinsOf } from '../../core/runs'
 import type { Project, Stair, Vec2 } from '../../core/types'
 import { buildHome, disposeObject, groundGeometry } from '../../three/scene'
 import { buildFurniture, placeFurniture } from '../../three/furniture'
@@ -79,7 +80,7 @@ export function OtherFloors() {
       const one = new THREE.Group()
       one.position.y = s.elevation - house!.open.elevation
       one.add(buildHome(s.floor, s).root)
-      if (show) for (const it of s.floor.furniture) { const f = buildFurniture(it); placeFurniture(f, it); one.add(f) }
+      if (show) for (const it of s.floor.furniture) { const f = buildFurniture(it, joinsOf(it, s.floor.furniture)); placeFurniture(f, it); one.add(f) }
       g.add(one)
     }
     return g
@@ -120,11 +121,12 @@ export function Furniture() {
     const seen = new Set<string>()
     for (const it of items) {
       seen.add(it.id)
-      const key = `${it.kind}|${it.w}|${it.d}|${it.h}|${it.color}|${it.accent}|${it.elevation ?? 0}|${it.model && modelLoaded(it.model.id) ? `${it.model.id} ${it.model.turn}` : ''}`
+      const joins = joinsOf(it, items)
+      const key = `${it.kind}|${it.w}|${it.d}|${it.h}|${it.color}|${it.accent}|${it.elevation ?? 0}|${it.model && modelLoaded(it.model.id) ? `${it.model.id} ${it.model.turn}` : ''}|${joins ? JSON.stringify(joins) : ''}`
       let entry = cache.current.get(it.id)
       if (!entry || entry.key !== key) {
         if (entry) { group.remove(entry.obj); disposeObject(entry.obj) }
-        entry = { key, obj: buildFurniture(it) }
+        entry = { key, obj: buildFurniture(it, joins) }
         cache.current.set(it.id, entry)
         group.add(entry.obj)
       }

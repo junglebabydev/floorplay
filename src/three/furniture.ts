@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { FurnitureItem, FurnitureKind } from '../core/types'
 import { FURNITURE_KINDS } from '../core/catalog'
+import type { Joins } from '../core/runs'
 import { modelObject } from './modelstore'
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>()
@@ -66,21 +67,60 @@ class Kit {
 
 const PANEL = '#17181b'
 
-/** A kitchen base unit: plinth, body, doors with bar handles and a worktop. Returns the height of the underside of the worktop. */
-function baseUnit(k: Kit, w: number, d: number, h: number, c: string, a: string, o: { doors?: boolean; hole?: { w: number; d: number; r: number; z: number } } = {}): number {
-  const body = mat(c, 0.5), top = mat(a, 0.3), dark = mat('#6f6d69', 0.7), steel = mat(STEEL, 0.3, 0.8)
-  const plinth = Math.min(0.1, h * 0.12), slab = Math.min(0.035, h * 0.05), under = h - slab, well = o.hole ? Math.min(0.2, (under - plinth) / 2) : 0
-  k.box(w, plinth, Math.max(0.05, d - 0.06), dark, 0, 0, -0.03)
-  k.box(w, under - plinth - well, d - 0.03, body, 0, plinth, -0.015)
-  if (o.hole) { k.hollow(w, well, d - 0.03, { ...o.hole, z: o.hole.z + 0.015 }, 0.002, body, under - well); k.hollow(w, slab, d, o.hole, 0.002, top, under) }
-  else k.box(w, slab, d, top, 0, under, 0, 0.004)
-  if (o.doors === false) return under
-  const n = Math.max(1, Math.round(w / 0.5)), dw = w / n
-  for (let i = 0; i < n; i++) {
-    const x = -w / 2 + dw * (i + 0.5)
-    k.box(dw - 0.006, under - plinth - 0.01, 0.016, mat(tint(c, 0.02), 0.45), x, plinth + 0.005, d / 2 - 0.022)
-    k.box(dw * 0.5, 0.012, 0.014, steel, x, under - 0.07, d / 2 - 0.008)
+/** The worktop reaches this far over the doors. */
+const OVERHANG = 0.02
+
+/** The front of a kitchen unit: flat doors, or drawers, with a dark line between them and slim bar handles. */
+function fronts(k: Kit, x0: number, x1: number, y0: number, y1: number, z: number, c: string, drawers: boolean) {
+  const n = drawers ? 1 : Math.max(1, Math.round((x1 - x0) / 0.5)), dw = (x1 - x0) / n, face = mat(tint(c, 0.02), 0.42), steel = mat(STEEL, 0.3, 0.8), slit = 0.003
+  if (x1 - x0 < 0.02) return
+  if (drawers) {
+    // One shallow drawer over two deep ones.
+    const h = y1 - y0, parts = [[0, 0.39], [0.39, 0.78], [0.78, 1]]
+    for (const [a, b] of parts) {
+      k.box(dw - slit, h * (b - a) - slit, 0.018, face, (x0 + x1) / 2, y0 + h * a, z - 0.009)
+      k.box(Math.min(0.5, dw * 0.6), 0.01, 0.014, steel, (x0 + x1) / 2, y0 + h * b - 0.05, z + 0.007)
+    }
+    return
   }
+  for (let i = 0; i < n; i++) {
+    const x = x0 + dw * (i + 0.5)
+    k.box(dw - slit, y1 - y0 - slit, 0.018, face, x, y0, z - 0.009)
+    if (dw > 0.2) k.box(Math.min(0.3, dw * 0.5), 0.01, 0.014, steel, x, y1 - 0.05, z + 0.007)
+  }
+}
+
+/**
+ * A kitchen base unit: plinth, body, fronts and a worktop, joined to the units beside it. Returns the height of the
+ * underside of the worktop.
+ */
+function baseUnit(k: Kit, w: number, d: number, h: number, c: string, a: string, o: { front?: 'doors' | 'drawers' | 'none'; hole?: { w: number; d: number; r: number; z: number }; joins?: Joins } = {}): number {
+  const body = mat(c, 0.5), top = mat(a, 0.28), dark = mat('#3b3a38', 0.8), inside = mat(tint(c, -0.04), 0.6)
+  const plinth = Math.min(0.1, h * 0.12), slab = Math.min(0.035, h * 0.05), under = h - slab, well = o.hole ? Math.min(0.2, (under - plinth) / 2) : 0
+  const { left = false, right = false, covered } = o.joins ?? {}, z = d / 2 - OVERHANG
+  // A run that turns the corner keeps its kick board back from the other one's floor.
+  k.box(w, plinth, Math.max(0.05, d - 0.08), dark, 0, 0, -0.04)
+  const set = -(OVERHANG + 0.02) / 2
+  k.box(w - 0.004, under - plinth - well, d - OVERHANG - 0.02, inside, 0, plinth, set)
+  const side = 0.018
+  // Finished sides, only where they can be seen.
+  if (!left) k.box(side, under - plinth, d - OVERHANG - 0.001, body, -w / 2 + side / 2, plinth, -OVERHANG / 2)
+  if (!right) k.box(side, under - plinth, d - OVERHANG - 0.001, body, w / 2 - side / 2, plinth, -OVERHANG / 2)
+  const edge = left || right || covered ? 0 : 0.004
+  if (o.hole) { k.hollow(w - 0.004, well, d - OVERHANG - 0.02, { ...o.hole, z: o.hole.z - set }, 0.001, inside, under - well).position.z = set; k.hollow(w, slab, d, o.hole, 0.001, top, under) }
+  // Reaches a hair into its neighbours, so no line shows between them.
+  else { const l = left ? 0.003 : 0, r = right ? 0.003 : 0; k.box(w + l + r, slab, d, top, (r - l) / 2, under, 0, edge) }
+  if (o.joins?.hangs) {
+    // Tiles from the worktop up to the cabinets.
+    k.box(w, o.joins.hangs - h, 0.008, mat('#efece5', 0.25), 0, h, -d / 2 + 0.004)
+  } else if (o.joins) k.box(w, 0.06, 0.012, top, 0, h, -d / 2 + 0.006)
+  // In a corner the second wall is at this unit's end.
+  if (covered && !left && covered[0] < -w / 2 + 0.01) k.box(0.012, 0.06, d, top, -w / 2 + 0.006, h, 0)
+  if (covered && !right && covered[1] > w / 2 - 0.01) k.box(0.012, 0.06, d, top, w / 2 - 0.006, h, 0)
+  if (o.front === 'none') return under
+  // No doors where another run stands in front.
+  const open: [number, number][] = covered ? [[-w / 2, covered[0]], [covered[1], w / 2]] : [[-w / 2, w / 2]]
+  for (const [p, q] of open) fronts(k, p, q, plinth + 0.003, under - 0.004, z, c, o.front === 'drawers' && q - p > 0.35 && q - p < 1)
   return under
 }
 
@@ -96,7 +136,7 @@ function drumMachine(k: Kit, w: number, d: number, h: number, c: string, a: stri
   k.box(w * 0.22, h * 0.05, 0.01, mat(PANEL, 0.2), w * 0.28, h * 0.88, z + 0.002)
 }
 
-type Gen = (k: Kit, w: number, d: number, h: number, c: string, a: string, item: FurnitureItem) => void
+type Gen = (k: Kit, w: number, d: number, h: number, c: string, a: string, item: FurnitureItem, joins?: Joins) => void
 
 const BLACK = '#141416'
 const LINEN = '#efe9dd'
@@ -318,10 +358,10 @@ const GENERATORS: Record<FurnitureKind, Gen> = {
     const [x, , z] = at(small * 0.32, 0)
     k.cyl(0.025, 0.025, 0.004, steel, x, floor, z)
   },
-  'kitchen-counter'(k, w, d, h, c, a) { baseUnit(k, w, d, h, c, a) },
-  'kitchen-sink'(k, w, d, h, c, a) {
+  'kitchen-counter'(k, w, d, h, c, a, _item, joins) { baseUnit(k, w, d, h, c, a, { front: 'drawers', joins }) },
+  'kitchen-sink'(k, w, d, h, c, a, _item, joins) {
     const steel = mat('#85898d', 0.4, 0.7), bw = Math.min(w * 0.7, 0.6), bd = d * 0.6, z = d * 0.06
-    const under = baseUnit(k, w, d, h, c, a, { hole: { w: bw, d: bd, r: 0.05, z } }), deep = Math.min(0.17, under * 0.3)
+    const under = baseUnit(k, w, d, h, c, a, { hole: { w: bw, d: bd, r: 0.05, z }, joins }), deep = Math.min(0.17, under * 0.3)
     k.hollow(bw + 0.004, h - under + deep - 0.004, bd + 0.004, { w: bw - 0.02, d: bd - 0.02, r: 0.04 }, 0.05, steel, under - deep).position.z = z
     k.box(bw, 0.006, bd, steel, 0, under - deep, z, 0.002)
     k.cyl(0.035, 0.035, 0.004, mat(PANEL, 0.4), 0, under - deep + 0.006, z, 18)
@@ -329,20 +369,30 @@ const GENERATORS: Record<FurnitureKind, Gen> = {
     k.rod([0, h + 0.275, -d * 0.36], [0, h + 0.275, -d * 0.06], 0.012, steel)
     k.rod([0, h + 0.275, -d * 0.06], [0, h + 0.2, -d * 0.06], 0.012, steel)
   },
-  hob(k, w, d, h, c, a) {
+  hob(k, w, d, h, c, a, _item, joins) {
     const steel = mat(STEEL, 0.3, 0.8), black = mat(PANEL, 0.12, 0.1)
-    const under = baseUnit(k, w, d, h, c, a, { doors: false }), z = d / 2 - 0.02
+    const under = baseUnit(k, w, d, h, c, a, { front: 'none', joins }), z = d / 2 - OVERHANG - 0.01
     k.box(w * 0.98, under * 0.72, 0.022, black, 0, under * 0.15, z, 0.004)
     k.box(w * 0.98, under * 0.11, 0.02, steel, 0, under * 0.885, z)
-    k.box(w * 0.7, 0.018, 0.02, steel, 0, under * 0.8, d / 2 + 0.012)
-    for (let i = 0; i < 4; i++) { const o = k.cyl(0.018, 0.018, 0.02, black, (i - 1.5) * w * 0.17, under * 0.93, d / 2 - 0.005, 16); o.rotation.x = Math.PI / 2 }
+    k.box(w * 0.7, 0.018, 0.02, steel, 0, under * 0.8, z + 0.022)
+    for (let i = 0; i < 4; i++) { const o = k.cyl(0.018, 0.018, 0.02, black, (i - 1.5) * w * 0.17, under * 0.93, z + 0.012, 16); o.rotation.x = Math.PI / 2 }
     k.box(w * 0.94, 0.008, d * 0.86, black, 0, h, 0, 0.003)
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.cyl(Math.min(w, d) * (sx === sz ? 0.16 : 0.12), Math.min(w, d) * (sx === sz ? 0.16 : 0.12), 0.002, mat('#4a4b50', 0.5), sx * w * 0.22, h + 0.008, sz * d * 0.21, 28)
   },
-  'wall-cabinet'(k, w, d, h, c, a) {
+  'wall-cabinet'(k, w, d, h, c) {
     k.box(w, h, d - 0.018, mat(c, 0.5), 0, 0, -0.009)
+    // Opened by the lower edge, so there are no handles to break the row.
     const n = Math.max(1, Math.round(w / 0.45)), dw = w / n
-    for (let i = 0; i < n; i++) { const x = -w / 2 + dw * (i + 0.5); k.box(dw - 0.006, h - 0.006, 0.016, mat(tint(c, 0.02), 0.45), x, 0.003, d / 2 - 0.01); k.box(dw * 0.4, 0.012, 0.014, mat(a, 0.3, 0.6), x, 0.04, d / 2 + 0.005) }
+    for (let i = 0; i < n; i++) k.box(dw - 0.003, h + 0.012, 0.018, mat(tint(c, 0.02), 0.42), -w / 2 + dw * (i + 0.5), -0.012, d / 2 - 0.009)
+    k.box(w - 0.04, 0.006, 0.02, mat('#fff4dd', 0.6, 0, { emissive: '#ffe9c0', emissiveIntensity: 0.5 }), 0, -0.006, 0)
+  },
+  'cooker-hood'(k, w, d, h, c, a) {
+    // A flat hood with a chimney up to the top of the cabinets.
+    const steel = mat(c, 0.3, 0.6), canopy = Math.min(0.06, h * 0.2)
+    k.box(w, canopy, d, steel, 0, 0, 0, 0.004)
+    k.box(w * 0.86, 0.006, d * 0.7, mat(a, 0.5), 0, -0.003, 0)
+    k.box(w * 0.42, h - canopy, d * 0.55, steel, 0, canopy, -d * 0.225)
+    k.box(w * 0.3, 0.012, 0.004, mat(a, 0.3), 0, canopy * 0.4, d / 2)
   },
   'kitchen-island'(k, w, d, h, c, a) {
     // Doors on the front; the worktop reaches over the back, for stools.
@@ -360,24 +410,25 @@ const GENERATORS: Record<FurnitureKind, Gen> = {
     k.box(0.02, split * 0.5, 0.025, handle, -w / 2 + 0.06, split * 0.42, d / 2 + 0.008, 0.005)
     k.box(0.02, (h - split) * 0.45, 0.025, handle, -w / 2 + 0.06, split + 0.08, d / 2 + 0.008, 0.005)
   },
-  dishwasher(k, w, d, h, c, a) {
-    const under = baseUnit(k, w, d, h, c, a, { doors: false })
-    k.box(w - 0.006, under - 0.11, 0.02, mat(tint(c, 0.03), 0.35, 0.35), 0, 0.105, d / 2 - 0.02)
-    k.box(w - 0.006, 0.06, 0.004, mat(PANEL, 0.2), 0, under - 0.066, d / 2 - 0.009)
-    k.box(w * 0.7, 0.016, 0.022, mat(STEEL, 0.3, 0.8), 0, under - 0.12, d / 2 + 0.004)
+  dishwasher(k, w, d, h, c, a, _item, joins) {
+    const under = baseUnit(k, w, d, h, c, a, { front: 'none', joins }), z = d / 2 - OVERHANG
+    k.box(w - 0.006, under - 0.11, 0.02, mat(tint(c, 0.03), 0.35, 0.35), 0, 0.105, z - 0.01)
+    k.box(w - 0.006, 0.06, 0.004, mat(PANEL, 0.2), 0, under - 0.066, z + 0.001)
+    k.box(w * 0.7, 0.016, 0.022, mat(STEEL, 0.3, 0.8), 0, under - 0.12, z + 0.008)
   },
   'washing-machine'(k, w, d, h, c, a) { drumMachine(k, w, d, h, c, STEEL, a) },
   dryer(k, w, d, h, c, a) { drumMachine(k, w, d, h, c, a, tint(c, -0.05)) },
   other(k, w, d, h, c) { k.box(w, h, d, mat(c, 0.7), 0, 0, 0, Math.min(0.03, h / 4)) },
 }
 
-export function buildFurniture(item: FurnitureItem): THREE.Group {
+/** `joins` is how a kitchen piece meets the others (joinsOf), so they are drawn as one kitchen. */
+export function buildFurniture(item: FurnitureItem, joins?: Joins): THREE.Group {
   const kit = new Kit()
   const def = FURNITURE_KINDS[item.kind] ?? FURNITURE_KINDS.other
   const gen = GENERATORS[item.kind] ?? GENERATORS.other
   const real = modelObject(item)
   if (real) kit.g.add(real)
-  else gen(kit, item.w, item.d, item.h, item.color || def.color, item.accent || def.accent || def.color, item)
+  else gen(kit, item.w, item.d, item.h, item.color || def.color, item.accent || def.accent || def.color, item, joins)
   kit.g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = item.kind !== 'rug' && !((o as THREE.Mesh).material as THREE.Material).transparent; o.receiveShadow = true } })
   kit.g.userData.itemId = item.id
   return kit.g

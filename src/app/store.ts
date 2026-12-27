@@ -40,7 +40,7 @@ interface State {
   /** Adding home photos and furniture to the open home. */
   addOpen: boolean
   /** Choosing suggested furniture for the empty rooms of the open home. */
-  suggestOpen: boolean
+  suggestOpen: boolean | 'kitchen'
   license: License | null
   /** Open Pro dialog, with the feature that sent the person there (if any). */
   proOpen: { feature?: ProFeature } | null

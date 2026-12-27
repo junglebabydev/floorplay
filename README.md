@@ -16,7 +16,7 @@ Start with one picture:
 2. **Your furniture** (optional). Press **Add furniture and photos** and add one photo per piece, with the product name if you know it. Floorimate identifies each piece and its size (published dimensions when it recognises the product), then arranges the pieces: rugs and tables in the middle, chairs around the table, everything else against a wall facing into the room, clear of doors and each other.
 3. **Photos and videos of the home** (optional, same screen). Floorimate matches each room's floor and wall colours. Videos are sampled into still frames in the browser.
 
-No furniture yet? **Suggest a layout** offers up to three furnished layouts for each empty living room, dining room, bedroom and study. It works on your device, without AI or a key. Every piece has a common real size, doors stay clear, and there is a path at least 60 cm wide to every door and piece. Rooms that already have furniture are left alone.
+No furniture yet? **Suggest a layout** offers up to three furnished layouts for each empty living room, dining room, bedroom, study and kitchen. It works on your device, without AI or a key. Every piece has a common real size, doors stay clear, and there is a path at least 60 cm wide to every door and piece. Kitchens come as one wall, L, U, two walls or with an island, with cabinets hung above; mark where the water pipe is and the sink goes there. Rooms that already have furniture are left alone.
 
 The first visit shows a furnished sample home to look around, with no key needed. The first upload asks once for an AI key, on the same screen.
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { convexOverlap, doorSwingZone, findClashes, footprint, openingSpan, pointInPolygon, rotate, wallFootprint } from './geometry'
+import { onNearestWall, PIPE_REACH } from './kitchen'
 import { RoomSpace, WALKWAY } from './roomspace'
+import { joinsOf } from './runs'
 import { sampleProject } from './sample'
 import { guessUse, layoutText, ROOM_USES, roomsToFurnish, suggestLayouts, type Layout, type RoomUse } from './suggest'
 import type { FurnitureItem, Opening, Project, Room, Vec2, Wall } from './types'
@@ -72,7 +74,7 @@ describe('suggested layouts', () => {
 
   it('furnishes every room of the sample home, clear of doors and with room to walk', () => {
     const rooms = roomsToFurnish(sample).empty.filter((r) => r.use)
-    expect(rooms.map((r) => r.room.name)).toEqual(['Living / Dining', 'Bedroom 2', 'Bedroom 3', 'Master Bedroom', 'Study'])
+    expect(rooms.map((r) => r.room.name)).toEqual(['Living / Dining', 'Kitchen', 'Bedroom 2', 'Bedroom 3', 'Master Bedroom', 'Study'])
     for (const { room, use } of rooms) {
       const layouts = suggestLayouts(sample, room, use!)
       expect(layouts.length).toBeGreaterThanOrEqual(2)
@@ -135,11 +137,84 @@ describe('suggested layouts', () => {
   })
 })
 
+describe('suggested kitchens', () => {
+  const near = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1])
+
+  it('always has a sink, a hob and a fridge, with worktop beside the hob', () => {
+    for (const [w, d, deg] of [[1.8, 3, 0], [2.4, 2.4, 0], [3, 3, 30], [3.8, 4.2, 90], [6, 5, 0]] as const) {
+      const home = box(w, d, 'Kitchen', deg), layouts = suggestLayouts(home, home.rooms[0], 'kitchen')
+      expect(layouts.length).toBeGreaterThanOrEqual(2)
+      for (const l of layouts) {
+        check(home, home.rooms[0], l)
+        for (const k of ['kitchen-sink', 'hob', 'fridge']) expect(l.items.filter((i) => i.kind === k)).toHaveLength(1)
+        const hob = l.items.find((i) => i.kind === 'hob')!, joins = joinsOf(hob, l.items)!
+        expect(joins.left && joins.right).toBe(true)
+      }
+    }
+  })
+
+  it('hangs cabinets over the worktop, never over the hob or a window', () => {
+    const home = box(3.8, 4.2, 'Kitchen')
+    for (const l of suggestLayouts(home, home.rooms[0], 'kitchen')) {
+      const low = l.items.filter((i) => !i.elevation && i.kind !== 'fridge')
+      for (const c of l.items.filter((i) => i.kind === 'wall-cabinet')) {
+        expect(c.elevation).toBeGreaterThan(1.3)
+        expect(low.some((i) => i.kind !== 'hob' && convexOverlap(footprint(c), footprint(i), 0.05))).toBe(true)
+        expect(low.some((i) => i.kind === 'hob' && convexOverlap(footprint(c), footprint(i), 0.02))).toBe(false)
+        expect(convexOverlap(footprint(c), wallFootprint({ ...home.walls[2], thickness: 0.6 }, ...openingSpan(home.walls[2], home.openings[1])), 0.02)).toBe(false)
+      }
+    }
+  })
+
+  it('keeps the sink at the water pipe', () => {
+    const home = box(3.8, 4.2, 'Kitchen'), space = new RoomSpace(home, home.rooms[0])
+    const pipe = onNearestWall(space, [0.4, 2.5])!
+    expect(pipe[0]).toBeCloseTo(0.075, 2)
+    const layouts = suggestLayouts(home, home.rooms[0], 'kitchen', pipe)
+    expect(layouts.length).toBeGreaterThan(0)
+    for (const l of layouts) { const s = l.items.find((i) => i.kind === 'kitchen-sink')!; expect(near([s.x - 0.3, s.y], pipe)).toBeLessThanOrEqual(PIPE_REACH + 0.05) }
+  })
+
+  it('counts a kitchen with kitchen pieces as furnished', () => {
+    const home = box(3.8, 4.2, 'Kitchen'), [l] = suggestLayouts(home, home.rooms[0], 'kitchen')
+    expect(roomsToFurnish(home).empty[0].use).toBe('kitchen')
+    expect(roomsToFurnish({ ...home, furniture: l.items }).furnished).toHaveLength(1)
+    expect(layoutText(l.items)).toMatch(/m of worktop, sink, hob and oven, fridge/)
+  })
+})
+
+describe('joined kitchen pieces', () => {
+  const at = (id: string, x: number, y: number, rotation = 0, extra: Partial<FurnitureItem> = {}): FurnitureItem => ({ id, kind: 'kitchen-counter', name: id, w: 1, d: 0.6, h: 0.9, color: '#fff', x, y, rotation, ...extra })
+
+  it('joins neighbours in a row, and lets go when one moves away', () => {
+    const a = at('a', 0, 0), b = at('b', 1, 0)
+    expect(joinsOf(a, [a, b])).toMatchObject({ left: false, right: true })
+    expect(joinsOf(b, [a, b])).toMatchObject({ left: true, right: false })
+    expect(joinsOf(a, [a, { ...b, x: 1.1 }])).toMatchObject({ left: false, right: false })
+    expect(joinsOf(a, [a, { ...b, h: 0.7 }])).toMatchObject({ left: false, right: false })
+  })
+
+  it('turns a corner: one worktop, and no doors behind the other run', () => {
+    // A row along the top, and one down the left side that stands against its front.
+    const a = at('a', 0, 0), b = at('b', -0.2, 0.8, 270)
+    const ja = joinsOf(a, [a, b])!, jb = joinsOf(b, [a, b])!
+    expect(ja.covered![0]).toBeCloseTo(-0.5)
+    expect(ja.covered![1]).toBeCloseTo(0.1)
+    expect(jb.left !== jb.right).toBe(true)
+  })
+
+  it('puts tiles up to the cabinets that hang above, and leaves other furniture alone', () => {
+    const a = at('a', 0, 0), c = at('c', 0, -0.125, 0, { kind: 'wall-cabinet', d: 0.35, h: 0.7, elevation: 1.45 })
+    expect(joinsOf(a, [a, c])!.hangs).toBe(1.45)
+    expect(joinsOf({ ...a, kind: 'sofa' }, [a, c])).toBeUndefined()
+  })
+})
+
 describe('which rooms', () => {
   it('reads what a room is for from its name', () => {
     const use = (n: string) => guessUse(named(n))
-    expect(['Living / Dining', 'Living', 'Dining', 'Bedroom 2', 'Master Bedroom', 'Kids room', 'Nursery', 'Study', 'BR 3'].map(use)).toEqual(['living-dining', 'living', 'dining', 'bedroom', 'bedroom', 'kids', 'baby', 'study', 'bedroom'])
-    expect(['Kitchen', 'Master Bath', 'WC', 'Balcony', 'Household shelter', 'Hallway', 'Walk-in wardrobe', 'Room 7'].map(use)).toEqual(Array(8).fill(null))
+    expect(['Living / Dining', 'Living', 'Dining', 'Bedroom 2', 'Master Bedroom', 'Kids room', 'Nursery', 'Study', 'BR 3', 'Wet kitchen'].map(use)).toEqual(['living-dining', 'living', 'dining', 'bedroom', 'bedroom', 'kids', 'baby', 'study', 'bedroom', 'kitchen'])
+    expect(['Pantry', 'Master Bath', 'WC', 'Balcony', 'Household shelter', 'Hallway', 'Walk-in wardrobe', 'Room 7'].map(use)).toEqual(Array(8).fill(null))
   })
 
   it('leaves furnished rooms alone, whatever they have', () => {

@@ -2,6 +2,7 @@ import { Component, useEffect, useMemo, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { homeBounds } from '../../core/cameras'
+import { joinsOf } from '../../core/runs'
 import { sampleProject } from '../../core/sample'
 import { buildFurniture, placeFurniture } from '../../three/furniture'
 import { buildHome, disposeObject } from '../../three/scene'
@@ -14,7 +15,7 @@ function Sample({ turn }: { turn: boolean }) {
     const p = sampleProject()
     const root = new THREE.Group()
     root.add(buildHome(p).root)
-    for (const f of p.furniture) { const o = buildFurniture(f); placeFurniture(o, f); root.add(o) }
+    for (const f of p.furniture) { const o = buildFurniture(f, joinsOf(f, p.furniture)); placeFurniture(o, f); root.add(o) }
     const { centre: [cx, cy], span } = homeBounds(p)
     return { root, cx, cy, span }
   }, [])
