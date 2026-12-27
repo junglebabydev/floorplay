@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { convexOverlap, findClashes, footprint, labelPoint, pointInPolygon, polygonArea, roomAreaText, wallPieces } from './geometry'
+import { convexOverlap, dist, findClashes, footprint, labelPoint, pointInPolygon, polygonArea, roomAreaText, wallPieces } from './geometry'
 import { estimateScale, normalizeTrace, type TraceResult } from './trace'
 import { rescaleProject } from './ops'
 import { sampleProject } from './sample'
@@ -113,6 +113,48 @@ describe('trace normalisation', () => {
     expect(n.openings).toHaveLength(2)
     expect(n.openings.find((o) => o.kind === 'door')!.wallId).toBe(n.walls[2].id)
     expect(n.rooms[0].floor).toBe('parquet')
+  })
+
+  const sized = { ...box, dimensions: [{ x1: 100, y1: 950, x2: 900, y2: 950, metres: 8 }] }
+
+  it('keeps a narrow sliding door narrow, and every opening inside its wall', () => {
+    const n = normalizeTrace({ ...sized, openings: [
+      { kind: 'sliding-door', x1: 600, y1: 900, x2: 670, y2: 900 },
+      { kind: 'window', x1: 840, y1: 100, x2: 960, y2: 100 },
+    ] }, W, H)
+    expect(n.openings[0].width).toBeCloseTo(0.7)
+    for (const o of n.openings) {
+      const w = n.walls.find((x) => x.id === o.wallId)!, half = o.width / 2 / dist(w.a, w.b)
+      expect(o.t - half).toBeGreaterThanOrEqual(-1e-6)
+      expect(o.t + half).toBeLessThanOrEqual(1 + 1e-6)
+    }
+  })
+
+  it('runs a wall on through a door it stops at, but adds no slanted wall', () => {
+    const split = [...box.walls.slice(0, 4), { x1: 500, y1: 100, x2: 500, y2: 400, exterior: false }, { x1: 500, y1: 520, x2: 500, y2: 900, exterior: false }]
+    const n = normalizeTrace({ ...sized, walls: split, openings: [{ kind: 'door', x1: 500, y1: 400, x2: 500, y2: 520 }] }, W, H)
+    expect(n.walls).toHaveLength(7)
+    expect(n.openings[0].wallId).toBe(n.walls[6].id)
+    expect(n.walls[6].a).toEqual(n.walls[4].b)
+    expect(n.walls[6].b).toEqual(n.walls[5].a)
+    const leaf = normalizeTrace({ ...sized, openings: [{ kind: 'door', x1: 500, y1: 780, x2: 600, y2: 900 }] }, W, H)
+    expect(leaf.walls).toHaveLength(5)
+  })
+
+  it('takes the scale from single doors when no size is printed', () => {
+    const doors = [{ kind: 'door' as const, x1: 200, y1: 900, x2: 285, y2: 900 }, { kind: 'door' as const, x1: 600, y1: 900, x2: 685, y2: 900 }]
+    const { scale, source } = estimateScale({ ...box, rooms: [], openings: doors }, W, H)
+    expect(source).toBe('guess')
+    expect(scale).toBeCloseTo(0.01)
+    expect(estimateScale({ ...box, rooms: [], openings: doors.slice(1) }, W, H).scale).toBeCloseTo(14 / 802)
+  })
+
+  it('warns when the printed sizes do not match the drawing', () => {
+    const across = { x1: 100, y1: 950, x2: 900, y2: 950, metres: 8 }
+    const down = (metres: number) => ({ x1: 950, y1: 100, x2: 950, y2: 900, metres })
+    const warned = (metres: number) => normalizeTrace({ ...box, dimensions: [across, down(metres)] }, W, H).warnings.some((w) => w.includes('do not match how it is drawn'))
+    expect(warned(6.4)).toBe(false)
+    expect(warned(8)).toBe(true)
   })
 
   it('warns when the scale is a guess', () => {
