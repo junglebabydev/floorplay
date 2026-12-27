@@ -20,7 +20,8 @@ export async function encodeProject(p: Project): Promise<string> {
     walls: f.walls.map(({ leftPicture: _l, rightPicture: _r, ...w }) => w),
     furniture: f.furniture.map(({ photo: _photo, model, ...it }) => (model && fromLibrary(model.id) ? { ...it, model } : it)),
   })
-  const lean: Project = { ...plain(p), otherFloors: p.otherFloors?.map(plain) }
+  // Which city it is in stays with the person. North does not give that away.
+  const lean: Project = { ...plain(p), ...(p.sun && { sun: { north: p.sun.north } }), otherFloors: p.otherFloors?.map(plain) }
   const stream = new Blob([JSON.stringify(lean)]).stream().pipeThrough(new CompressionStream('deflate-raw'))
   return toB64url(new Uint8Array(await new Response(stream).arrayBuffer()))
 }

@@ -96,6 +96,12 @@ describe('home files', () => {
     expect(() => checkedProject({ version: 1 }, 'not a home')).toThrow('not a home')
   })
 
+  it('keeps a good place for the sun, and drops a broken one', () => {
+    const home = emptyProject()
+    expect(checkedProject({ ...home, sun: { city: 'London', north: 90 } }, 'no').sun).toEqual({ city: 'London', north: 90 })
+    expect(checkedProject({ ...home, sun: { city: 5, north: 'up' } }, 'no').sun).toEqual({ north: 0 })
+  })
+
   it('keeps every floor, and drops broken ones', () => {
     const p = JSON.parse(JSON.stringify(house()))
     expect(floorsOf(checkedProject(p, 'no')).map((f) => f.id)).toEqual(floorsOf(p).map((f) => f.id))

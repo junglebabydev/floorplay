@@ -253,6 +253,8 @@ export function buildHome(plan: Pick<Project, 'walls' | 'openings' | 'stairs' | 
 /** The same for a view where doors stand still: far fewer shapes to draw. */
 export function buildStillHome(...args: Parameters<typeof buildHome>): THREE.Group {
   const home = buildHome(...args)
+  // Glass lets the sun through.
+  home.openings.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && (m.material as THREE.Material).transparent) m.castShadow = false })
   for (const g of [home.walls, home.openings, home.stairs]) flatten(g)
   return home.root
 }

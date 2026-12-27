@@ -3,6 +3,7 @@
 import { dist, dot, lerp, normalize, pointInPolygon, polygonCentroid, projectOnSegment, round, sub, wallDir, wallLength } from './geometry'
 import { checkedMarks } from './marks'
 import { SLAB, stairOutline, stairSteps, stairWidth, stepsOf, validStairPath } from './stairs'
+import { PLACES } from './sun'
 import { DEFAULT_CEILING, uid, type Floor, type Project, type Stair, type SurfacePicture, type Vec2, type Wall } from './types'
 
 export const MAX_FLOORS = 6
@@ -329,7 +330,8 @@ const list = (v: unknown): boolean => Array.isArray(v)
 export function checkedProject(data: unknown, wrong: string): Project {
   const p = checkedFloors(data, wrong)
   const clean = <T extends Floor | Project>(f: T): T => { const { marks, ...rest } = checkedPictures(f), ok = checkedMarks(marks); return { ...rest, ...(ok ? { marks: ok } : {}) } as T }
-  return { ...clean(p), ...(p.otherFloors && { otherFloors: p.otherFloors.map(clean) }) }
+  const { sun, ...home } = clean(p)
+  return { ...home, ...(sun && typeof sun === 'object' && { sun: { ...(PLACES.some((x) => x.name === sun.city) && { city: sun.city }), north: Number.isFinite(sun.north) ? ((sun.north! % 360) + 360) % 360 : 0 } }), ...(p.otherFloors && { otherFloors: p.otherFloors.map(clean) }) }
 }
 
 /** A picture from a file or link is used only when it is inside the home itself, so opening one never calls another site. */

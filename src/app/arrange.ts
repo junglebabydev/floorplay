@@ -142,3 +142,26 @@ export function dropPoint(p: Project, roomId?: string): Vec2 {
   const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1])
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
 }
+
+/** The keys that work on what is picked, on the plan and in 3D. `middle` is where a paste goes. */
+export function editKeys(e: KeyboardEvent, middle: Vec2) {
+  const st = state(), key = e.key.toLowerCase(), done = (did: void | boolean) => { if (did !== false) e.preventDefault() }
+  if (e.metaKey || e.ctrlKey) {
+    if (key === 'z') done(e.shiftKey ? st.redo() : st.undo())
+    else if (key === 'c' && !getSelection()?.toString()) done(copyPicked())
+    else if (key === 'v') done(paste(middle))
+    else if (key === 'd') done(duplicatePicked())
+    else if (key === 'a') done(pickAll())
+    else if (key === 'g') done(e.shiftKey ? ungroupPicked() : groupPicked())
+    return
+  }
+  const sel = st.selection
+  if (!sel || !st.project) return
+  if (e.key === 'Delete' || e.key === 'Backspace') { done(deleteSelected()); return }
+  if (sel.type !== 'furniture' && sel.type !== 'pieces') return
+  if (key === 'r') turnPicked(e.shiftKey ? 15 : 90)
+  if (e.key.startsWith('Arrow')) {
+    const k = e.shiftKey ? 0.1 : 0.01
+    done(nudgePicked({ ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }[e.key] as Vec2))
+  }
+}

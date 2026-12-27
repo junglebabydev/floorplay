@@ -181,6 +181,8 @@ export interface Project {
   furniture: FurnitureItem[]
   measures?: Measure[]
   marks?: PlanMark[]
+  /** For real sunlight: a city from `PLACES`, and where north is, in degrees clockwise from the top of the plan. */
+  sun?: { city?: string; north?: number }
   /** Which floor is open. Missing on homes with one floor. */
   floor?: Pick<Floor, 'id' | 'name' | 'level'>
   otherFloors?: Floor[]
