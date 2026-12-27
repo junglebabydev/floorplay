@@ -38,10 +38,10 @@ function Floorimate({ app }: { app: App }) {
     app.onhostcontextchanged = (c) => setCtx((prev) => ({ ...prev, ...c }))
   }, [app])
 
-  // Tell the model when the person moves furniture, so follow-up questions use the new layout.
+  // Tell the model when the person moves or resizes furniture, so follow-up questions use the new layout.
   useEffect(() => {
     if (!project) return
-    const sig = JSON.stringify(project.furniture.map((f) => [f.id, f.x, f.y, f.rotation]))
+    const sig = JSON.stringify(project.furniture.map((f) => [f.id, f.x, f.y, f.rotation, f.w, f.d]))
     if (!lastSent.current) { lastSent.current = sig; return }
     if (sig === lastSent.current) return
     const t = setTimeout(() => {
@@ -89,7 +89,7 @@ function Floorimate({ app }: { app: App }) {
         </button>
       </header>
       <main className="min-h-0 flex-1">{view === '3d' ? <Viewer3D /> : <PlanEditor />}</main>
-      {view === 'plan' && <footer className="flex-none border-t border-black/8 px-3 py-1.5 text-[11px] text-[#6b665e]">Drag furniture to move it, drag the green handle to turn it.{onTouch() ? '' : ' R rotates 90°.'}</footer>}
+      {view === 'plan' && <footer className="flex-none border-t border-black/8 px-3 py-1.5 text-[11px] text-[#6b665e]">Drag furniture to move it. Select a piece, then drag its white squares to resize it or the green handle to turn it.{onTouch() ? '' : ' R rotates 90°.'}</footer>}
     </div>
   )
 }

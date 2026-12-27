@@ -5,9 +5,11 @@ import { floorName, lineUp, neighbours, openFloorId, shiftFloor, withAllStairs, 
 import { parseLength, rescaleProject, scaleIsGuess } from '../../core/ops'
 import { stairArrow, stairLabel, stairLabelPoint, stairOutline, stairSteps, validStairPath } from '../../core/stairs'
 import { FLOOR_FINISHES } from '../../core/catalog'
-import { clearances, gapText } from '../../core/clearance'
+import { clearances, gapText, type Gap } from '../../core/clearance'
+import { CORNERS, EDGES, handleAt, handleCursor, resizeItem, toCm, type Handle } from '../../core/resize'
 import { drawnAsSymbol, fixtureSymbol, isFixture } from '../../core/fixtures'
 import { DEFAULT_WALL_THICKNESS, uid, type FurnitureItem, type Opening, type Project, type Stair, type Vec2, type Wall } from '../../core/types'
+import { onTouch } from '../device'
 import { useStore } from '../store'
 
 type Cam = { s: number; ox: number; oy: number }
@@ -16,6 +18,7 @@ type Drag =
   | { kind: 'floor'; start: Vec2; done: Vec2; key: string }
   | { kind: 'item'; id: string; start: Vec2; ix: number; iy: number }
   | { kind: 'rotate'; id: string }
+  | { kind: 'resize'; item: FurnitureItem; handle: Handle; start: Vec2; gaps: Gap[]; key: string }
   | { kind: 'end'; wallId: string; end: 'a' | 'b'; origin: Vec2; movers: { id: string; end: 'a' | 'b' }[] }
   | { kind: 'opening'; id: string; wallId: string }
   | { kind: 'stair'; id: string; start: Vec2; path: Vec2[] }
@@ -235,6 +238,10 @@ export function PlanEditor() {
       if (!e.shiftKey) deg = Math.round(deg / 15) * 15
       deg = ((deg % 360) + 360) % 360
       update((pr) => ({ ...pr, furniture: pr.furniture.map((f) => (f.id === drag.id ? { ...f, rotation: deg } : f)) }), `rot:${drag.id}`)
+    } else if (drag.kind === 'resize') {
+      const box = resizeItem(drag.item, drag.handle, drag.start, p, e.shiftKey ? [] : drag.gaps)
+      const now = project.furniture.find((f) => f.id === drag.item.id)
+      if (now && (now.w !== box.w || now.d !== box.d)) update((pr) => ({ ...pr, furniture: pr.furniture.map((f) => (f.id === drag.item.id ? { ...f, ...box, sizeSource: 'manual' } : f)) }), drag.key)
     } else if (drag.kind === 'end') {
       const w = wallById.get(drag.wallId)!
       const other = drag.end === 'a' ? w.b : w.a
@@ -338,6 +345,7 @@ export function PlanEditor() {
 
   // ---------- rendering ----------
   const sel = selection
+  const touch = onTouch()
   const lw = 1 / cam.s // one screen pixel in plan units
   const fs = 12 / cam.s
   const img = project.image
@@ -504,6 +512,27 @@ export function PlanEditor() {
               <g>
                 <line x1={selItem.x} y1={selItem.y} x2={hx} y2={hy} stroke={ACCENT} strokeWidth={lw} />
                 <circle cx={hx} cy={hy} r={7 * lw} fill={ACCENT} stroke="#fff" strokeWidth={2 * lw} style={{ cursor: 'grab' }} onPointerDown={(e) => { e.stopPropagation(); setDrag({ kind: 'rotate', id: selItem.id }); svgRef.current!.setPointerCapture(e.pointerId) }} />
+                {/* Edges only where there is room for them, so a small piece can still be picked up in the middle. */}
+                {[...EDGES.filter(([x]) => (x ? selItem.d : selItem.w) * cam.s >= (touch ? 40 : 24)), ...CORNERS].map((h) => {
+                  const corner = h[0] !== 0 && h[1] !== 0
+                  const [x, y] = handleAt(selItem, h, corner ? (touch ? 8 : 4) * lw : 0)
+                  return (
+                    <g key={h.join()} style={{ cursor: handleCursor(h, selItem.rotation) }} data-testid={`resize-${h.join()}`}
+                      onPointerDown={(e) => { if (tool !== 'select' || e.button !== 0) return; e.stopPropagation(); setDrag({ kind: 'resize', item: selItem, handle: h, start: toPlan(e), gaps: clearances(withAllStairs(project), selItem), key: `size:${selItem.id}:${Date.now()}` }); svgRef.current!.setPointerCapture(e.pointerId) }}>
+                      <circle cx={x} cy={y} r={(touch ? 14 : 8) * lw} fill="transparent" />
+                      <rect x={x - 4.5 * lw} y={y - 4.5 * lw} width={9 * lw} height={9 * lw} rx={2 * lw} fill="#fff" stroke={ACCENT} strokeWidth={1.75 * lw} />
+                    </g>
+                  )
+                })}
+                {drag?.kind === 'resize' && (() => {
+                  const text = `${toCm(selItem.w)} × ${toCm(selItem.d)} cm`, w = (text.length * 7 + 14) * lw, h = 22 * lw
+                  return (
+                    <g pointerEvents="none" data-testid="resize-size">
+                      <rect x={selItem.x - w / 2} y={selItem.y - h / 2} width={w} height={h} rx={5 * lw} fill={ACCENT} />
+                      <text x={selItem.x} y={selItem.y} fontSize={12.5 * lw} fontWeight={600} textAnchor="middle" dominantBaseline="central" fill="#fff">{text}</text>
+                    </g>
+                  )
+                })()}
               </g>
             )
           })()}
