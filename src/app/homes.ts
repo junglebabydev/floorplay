@@ -14,7 +14,8 @@ async function eachPicture<T extends Floor>(floor: T, change: (s: string, kind: 
     furniture: await Promise.all(floor.furniture.map(async (f) => (f.photo ? { ...f, photo: await change(f.photo, 'furniture') } : f))),
   }
 }
-async function allFloors(home: Home, change: (s: string, kind: Picture['kind']) => Promise<string>): Promise<Project> {
+/** The home with every plan picture and photo, on every floor, swapped for something else. */
+export async function mapPictures(home: Home, change: (s: string, kind: Picture['kind']) => Promise<string>): Promise<Project> {
   const open = await eachPicture(home, change)
   if (home.otherFloors) open.otherFloors = await Promise.all(home.otherFloors.map((f) => eachPicture(f, change)))
   return open
@@ -38,10 +39,10 @@ export async function packHome(p: Project, owner: string): Promise<{ home: Proje
     pictures.set(path, { path, kind, blob })
     return PREFIX + path
   }
-  const home = await allFloors(p, put)
+  const home = await mapPictures(p, put)
   return { home, pictures: [...pictures.values()] }
 }
 
 export async function unpackHome(home: Project, load: (path: string) => Promise<Blob>): Promise<Project> {
-  return allFloors(home, async (s) => (s.startsWith(PREFIX) ? toDataUrl(await load(s.slice(PREFIX.length))) : s))
+  return mapPictures(home, async (s) => (s.startsWith(PREFIX) ? toDataUrl(await load(s.slice(PREFIX.length))) : s))
 }

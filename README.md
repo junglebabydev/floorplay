@@ -24,7 +24,7 @@ Under **Furniture**, one press adds a toilet, basin, shower or bathtub to a bath
 
 **Real furniture models.** Select a piece, then **Use a 3D file (.glb)** to show a real 3D model instead of the simple shape. It is always stretched to the exact size of the piece, so what fits stays right, and Floorimate says when the model and the size do not match. **Turn the front** turns it a quarter. With accounts switched on, a model can also be made from a photo, in about 4 to 8 minutes.
 
-The full editor (walls, doors, windows, stairs, rooms, set scale) is there for anything the AI got wrong. **Add a floor** puts up to six floors in one home. Each has its own plan, and a plan traced for a second floor is lined up with the first by the stairs or the walls. **All floors** shows the whole house in 3D. Projects autosave in the browser, save to a file, and export as `.glb`.
+The full editor (walls, doors, windows, stairs, rooms, set scale) is there for anything the AI got wrong. **Add a floor** puts up to six floors in one home. Each has its own plan, and a plan traced for a second floor is lined up with the first by the stairs or the walls. **All floors** shows the whole house in 3D. Projects autosave in the browser, save to a file, and export as `.glb`. **File > Earlier versions** goes back to how a home looked before. Floorimate keeps a version about every 10 minutes while you edit and before big changes, and you can save one with a name. They stay in that browser. A five-step guide shows the first time, and again from the File menu.
 
 You can also draw a plan entirely by hand with no AI at all.
 
