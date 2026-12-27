@@ -8,11 +8,14 @@ import type { Project } from '../core/types'
 import { packHome, unpackHome } from './homes'
 import { decodeProject, shareUrl } from './share'
 
-const PNG = 'data:image/png;base64,iVBORw0KGgo=', JPG = 'data:image/jpeg;base64,/9j/4AAQ'
+const PNG = 'data:image/png;base64,iVBORw0KGgo=', JPG = 'data:image/jpeg;base64,/9j/4AAQ', TILE = 'data:image/jpeg;base64,/9j/4AAR'
 function home(): Project {
   const p = sampleProject()
   p.image = { dataUrl: PNG, width: 10, height: 10, scale: 1, x: 0, y: 0, opacity: 1, visible: true }
   p.furniture = p.furniture.map((f, i) => (i < 2 ? { ...f, photo: JPG, model: { id: 'aa', turn: 0, size: [1, 1, 1] } } : f))
+  // One picture on a floor, one on the walls of a room, and one on a single wall.
+  p.rooms = p.rooms.map((r, i) => (i ? r : { ...r, floorPicture: { dataUrl: TILE, width: 0.6, ratio: 1 }, wallPicture: { dataUrl: TILE, width: 0.3, ratio: 1 } }))
+  p.walls = p.walls.map((w, i) => (i ? w : { ...w, leftColor: '#aabbcc', leftPicture: { dataUrl: TILE, width: 0.53, ratio: 2 } }))
   return p
 }
 
@@ -21,7 +24,7 @@ describe('Homes in an account', () => {
     const p = home()
     const { home: stored, pictures } = await packHome(p, 'ann')
     expect(JSON.stringify(stored)).not.toContain('base64')
-    expect(pictures.map((x) => x.kind).sort()).toEqual(['furniture', 'plan'])
+    expect(pictures.map((x) => x.kind).sort()).toEqual(['furniture', 'furniture', 'plan'])
     expect(pictures.every((x) => x.path.startsWith(`ann/${p.id}__`))).toBe(true)
     const back = await unpackHome(stored, async (path) => pictures.find((x) => x.path === path)!.blob)
     expect(back).toEqual(p)
@@ -43,7 +46,9 @@ describe('A link to a home', () => {
     expect(url.length).toBeLessThan(8000)
     const back = await decodeProject(url.split('#p=')[1])
     expect(back.furniture).toHaveLength(p.furniture.length)
-    expect(back.walls).toEqual(p.walls)
+    expect(back.walls).toEqual(p.walls.map(({ leftPicture: _l, ...w }) => w))
+    expect(back.rooms[0]).toMatchObject({ floorColor: p.rooms[0].floorColor })
+    expect(JSON.stringify(back)).not.toContain('Picture')
     expect(back.image).toBeUndefined()
     expect(back.furniture.every((f) => !f.photo && !f.model)).toBe(true)
   })
@@ -54,7 +59,7 @@ describe('A link to a home with floors', () => {
     const p = home(), url = await shareUrl({ ...p, floor: { id: 'a', level: 0 }, otherFloors: [{ ...home(), id: 'b', level: 1 }] }, 'https://x.test/app/')
     const back = await decodeProject(url.split('#p=')[1])
     expect(back.otherFloors).toHaveLength(1)
-    expect(back.otherFloors![0].walls).toEqual(p.walls)
+    expect(back.otherFloors![0].walls).toEqual(p.walls.map(({ leftPicture: _l, ...w }) => w))
     expect(back.otherFloors![0].furniture).toHaveLength(p.furniture.length)
     expect(JSON.stringify(back)).not.toContain('base64')
   })

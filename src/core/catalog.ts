@@ -51,10 +51,20 @@ export const FLOOR_FINISHES: Record<FloorFinish, { label: string; color: string 
   marble: { label: 'Marble', color: '#cbbba3' },
   parquet: { label: 'Parquet', color: '#9a5a2b' },
   wood: { label: 'Wood planks', color: '#b0814f' },
+  herringbone: { label: 'Herringbone wood', color: '#b98d5c' },
+  chevron: { label: 'Chevron wood', color: '#a87b4b' },
   tile: { label: 'Tiles', color: '#c9c8c3' },
+  'large-tile': { label: 'Large tiles', color: '#cfcac1' },
+  'hex-tile': { label: 'Hexagon tiles', color: '#d3d3ce' },
+  checker: { label: 'Checkerboard tiles', color: '#3a3a3a' },
+  mosaic: { label: 'Mosaic', color: '#8fb0b3' },
+  terrazzo: { label: 'Terrazzo', color: '#dcd7ce' },
   carpet: { label: 'Carpet', color: '#a9a39a' },
   concrete: { label: 'Concrete', color: '#a7a6a1' },
   deck: { label: 'Decking', color: '#7d6650' },
+  brick: { label: 'Brick paving', color: '#a35f48' },
+  stone: { label: 'Stone paving', color: '#a39d92' },
+  grass: { label: 'Grass', color: '#6d8f4a' },
   plain: { label: 'Plain', color: '#d8d3c8' },
 }
 
@@ -64,6 +74,7 @@ export const FLOOR_FINISH_LIST = Object.keys(FLOOR_FINISHES) as FloorFinish[]
 export function guessFloor(name: string): FloorFinish {
   const n = name.toLowerCase()
   if (/bath|wc|toilet|powder|shower|kitchen|utility|laundry|yard|store/.test(n)) return 'tile'
+  if (/garden|lawn/.test(n)) return 'grass'
   if (/bed|master|nursery|kid|guest/.test(n)) return 'parquet'
   if (/balcon|terrace|deck|patio|ac ledge|a\/c/.test(n)) return 'deck'
   if (/study|office/.test(n)) return 'wood'

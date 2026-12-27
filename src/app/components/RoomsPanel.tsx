@@ -6,9 +6,10 @@ import { aiReady } from '../../ai/hosted'
 import { FLOOR_FINISHES, FLOOR_FINISH_LIST } from '../../core/catalog'
 import { polygonArea, roomAreaText } from '../../core/geometry'
 import { WALL_COLOR } from '../../core/paint'
-import type { FloorFinish } from '../../core/types'
+import type { FloorFinish, Room } from '../../core/types'
 import { duplicateRoom, pickInRoom } from '../arrange'
 import { laterOnThisFloor, useStore } from '../store'
+import { PicturePick } from './SurfacePicture'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
 
 export function RoomsPanel() {
@@ -17,6 +18,8 @@ export function RoomsPanel() {
   const [note, setNote] = useState('')
   const p = project!
   const room = selection?.type === 'room' ? p.rooms.find((r) => r.id === selection.id) : undefined
+
+  const setRoom = (patch: Partial<Room>, key?: string) => update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room?.id ? { ...r, ...patch } : r)) }), key)
 
   const fromPhoto = async (files: File[]) => {
     if (!room) return
@@ -27,7 +30,7 @@ export function RoomsPanel() {
     try {
       const im = await prepareImage(files[0], { maxSide: 1024 })
       const g = await readRoomFinish(ai, im, room.name)
-      edit((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, floor: g.floor, floorColor: g.floorColor, wallColor: g.wallColor } : r)) }))
+      edit((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, floor: g.floor, floorColor: g.floorColor, wallColor: g.wallColor, floorPicture: undefined, wallPicture: undefined } : r)) }))
       setNote(`${FLOOR_FINISHES[g.floor].label} floor. ${g.notes}`)
     } catch (e) {
       notify((e as Error).message, 'error')
@@ -66,15 +69,21 @@ export function RoomsPanel() {
           </p>
           <div className="grid grid-cols-[1fr_auto] gap-2">
             <Field label="Floor">
-              <select className={inputCls} value={room.floor} onChange={(e) => { const f = e.target.value as FloorFinish; update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, floor: f, floorColor: FLOOR_FINISHES[f].color } : r)) })) }}>
+              <select className={inputCls} value={room.floorPicture ? 'own' : room.floor} data-testid="room-floor" onChange={(e) => { const f = e.target.value as FloorFinish; setRoom({ floor: f, floorColor: FLOOR_FINISHES[f].color, floorPicture: undefined }) }}>
+                {room.floorPicture && <option value="own">Your picture</option>}
                 {FLOOR_FINISH_LIST.map((f) => <option key={f} value={f}>{FLOOR_FINISHES[f].label}</option>)}
               </select>
             </Field>
-            <Field label="Floor colour"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={room.floorColor} onChange={(e) => update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, floorColor: e.target.value } : r)) }), `rcol:${room.id}`)} /></Field>
+            {!room.floorPicture && <Field label="Floor colour"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={room.floorColor} onChange={(e) => update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, floorColor: e.target.value } : r)) }), `rcol:${room.id}`)} /></Field>}
           </div>
-          <Field label="Wall colour" hint="Every wall in this room, on this side only. A wall you coloured on its own keeps its colour.">
+          <PicturePick key={`f${room.id}`} testId="floor-picture" what="Use your own floor or tile picture" width={0.6} picture={room.floorPicture}
+            onChange={(floorPicture, color) => setRoom({ floorPicture, floorColor: color ?? (floorPicture ? room.floorColor : FLOOR_FINISHES[room.floor].color) }, color || !floorPicture ? undefined : `rfpic:${room.id}`)} />
+          {!room.wallPicture && <Field label="Wall colour" hint="Every wall in this room, on this side only. A wall you coloured on its own keeps its colour.">
             <input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={room.wallColor ?? WALL_COLOR} onChange={(e) => update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, wallColor: e.target.value } : r)) }), `rwcol:${room.id}`)} data-testid="room-wall-color" />
-          </Field>
+          </Field>}
+          <PicturePick key={`w${room.id}`} testId="wall-picture" what="Use your own wallpaper or wall tile picture" width={0.53} picture={room.wallPicture}
+            onChange={(wallPicture, color) => setRoom({ wallPicture, wallColor: color ?? (wallPicture ? room.wallColor : undefined) }, color || !wallPicture ? undefined : `rwpic:${room.id}`)} />
+          {room.wallPicture && <p className="-mt-1 mb-2.5 text-[11px] leading-snug text-[#8a847a]">On every wall of this room. For one wall only, click that wall instead.</p>}
           {busy ? <Spinner label="Reading the photo…" /> : (
             <DropZone onFiles={fromPhoto}>
               <span className="flex items-center gap-1.5 font-medium"><Camera size={15} /> Match the floor and walls from a photo</span>

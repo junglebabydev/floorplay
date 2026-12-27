@@ -66,8 +66,9 @@ export function useHouse(): House | null {
 export function Home() {
   const project = useStore((s) => s.project)!
   const house = useHouse()
+  const modelsReady = useStore((s) => s.modelsReady) // also counts the person's own pictures
   const { walls, openings, stairs, rooms, ceilingHeight, otherFloors } = project
-  const home = useMemo(() => (house ? buildHome(project, house.open) : buildHome(withAllStairs(project))), [house, walls, openings, stairs, rooms, ceilingHeight, otherFloors]) // eslint-disable-line react-hooks/exhaustive-deps
+  const home = useMemo(() => (house ? buildHome(project, house.open) : buildHome(withAllStairs(project))), [house, walls, openings, stairs, rooms, ceilingHeight, otherFloors, modelsReady]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { sceneRegistry.home = home.root; return () => disposeObject(home.root) }, [home])
   return <primitive object={home.root} />
 }

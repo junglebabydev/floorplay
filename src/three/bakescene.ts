@@ -5,7 +5,7 @@ import { openingSpan, wallDir, wallLength, wallNormal } from '../core/geometry'
 import { storeysOf, wholePlan } from '../core/floors'
 import { sunDirection } from '../core/light'
 import { outsideTest } from '../core/outside'
-import type { FurnitureItem, Project, Vec2 } from '../core/types'
+import type { FloorFinish, FurnitureItem, Project, Vec2 } from '../core/types'
 import { ceilingY, isOutdoor } from '../core/walk'
 import { buildInterior } from './interior'
 
@@ -20,6 +20,9 @@ export interface BakeScene {
   items: BakeItem[]
 }
 
+/** The light job has detailed pictures of some floors only. The others use the nearest one in their own colour. */
+const BAKED: Partial<Record<FloorFinish, FloorFinish>> = { herringbone: 'parquet', chevron: 'parquet', 'large-tile': 'tile', 'hex-tile': 'tile', checker: 'tile', mosaic: 'tile', terrazzo: 'marble', brick: 'concrete', stone: 'concrete', grass: 'carpet' }
+
 const soup = (mesh: THREE.Mesh): { m: THREE.MeshStandardMaterial; pos: number[] }[] => {
   const geo = (mesh.geometry.getIndex() ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()).applyMatrix4(mesh.matrixWorld)
   const at = geo.getAttribute('position').array
@@ -27,7 +30,7 @@ const soup = (mesh: THREE.Mesh): { m: THREE.MeshStandardMaterial; pos: number[] 
   const groups = geo.groups.length && mats.length > 1 ? geo.groups : [{ start: 0, count: at.length / 3, materialIndex: 0 }]
   return groups.map((g) => ({ m: mats[g.materialIndex ?? 0], pos: Array.from(at.slice(g.start * 3, (g.start + g.count) * 3), (v) => Math.round(v * 1e4)) }))
 }
-const surface = (m: THREE.MeshStandardMaterial) => ({ color: m.color.getHexString(), rough: m.roughness ?? 1, metal: m.metalness ?? 0, opacity: m.transparent ? m.opacity : 1 })
+const surface = (m: THREE.MeshStandardMaterial) => ({ color: (m.userData.color as string | undefined)?.slice(1) ?? m.color.getHexString(), rough: m.roughness ?? 1, metal: m.metalness ?? 0, opacity: m.transparent ? m.opacity : 1 })
 
 export function bakeScene(p: Project): BakeScene {
   const house = storeysOf(p)
@@ -58,7 +61,7 @@ export function bakeScene(p: Project): BakeScene {
     const isOut = outsideTest(plan)
     out.floors.push({
       elevation: storey.elevation, ceiling: ceilingY(plan), lamps: inside.lamps,
-      rooms: plan.rooms.map((r) => ({ polygon: r.polygon, floor: r.floor, color: r.floorColor, outdoor: isOutdoor(r) })),
+      rooms: plan.rooms.map((r) => ({ polygon: r.polygon, floor: r.floorPicture ? 'plain' : BAKED[r.floor] ?? r.floor, color: r.floorColor, outdoor: isOutdoor(r) })),
       windows: plan.openings.flatMap((o) => {
         const w = plan.walls.find((x) => x.id === o.wallId)
         if (!w || wallLength(w) < 0.01 || (o.kind !== 'window' && o.kind !== 'sliding-door')) return []

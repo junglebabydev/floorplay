@@ -172,6 +172,6 @@ export async function addDetails(ai: AISettings, project: Project, input: Detail
 /** The home with the new floors, wall colours and furniture in it. */
 export function withDetails(p: Project, { finishes, items }: Pick<DetailsResult, 'finishes' | 'items'>): Project {
   const byName = new Map(finishes.map((f) => [f.name, f]))
-  const rooms = p.rooms.map((r) => { const f = byName.get(r.name); return f ? { ...r, floor: f.floor, floorColor: f.floorColor, wallColor: f.wallColor } : r })
+  const rooms = p.rooms.map((r) => { const f = byName.get(r.name); return f ? { ...r, floor: f.floor, floorColor: f.floorColor, wallColor: f.wallColor, floorPicture: undefined, wallPicture: undefined } : r })
   return { ...p, rooms, furniture: [...p.furniture, ...items] }
 }

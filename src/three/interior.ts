@@ -21,8 +21,8 @@ const SKIRTING = '#f4f2ec'
 type V = number[] // x, y, z, u, v
 
 /**
- * Cuts a flat-sided geometry into pieces no bigger than `cell`, so light can change across it. Walls get picture
- * coordinates in metres here, for their surface.
+ * Cuts a flat-sided geometry into pieces no bigger than `cell`, so light can change across it. Surfaces without
+ * picture coordinates get them in metres here.
  */
 function subdivide(geo: THREE.BufferGeometry, cell: number, keepUv: boolean): THREE.BufferGeometry {
   const src = geo.getIndex() ? geo.toNonIndexed() : geo
@@ -118,7 +118,7 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
   }
 
   for (const o of home.walls.children as THREE.Mesh[]) {
-    o.geometry = subdivide(o.geometry, opts.cell, false)
+    o.geometry = subdivide(o.geometry, opts.cell, true)
     o.material = Array.isArray(o.material) ? o.material.map(surface) : surface(o.material)
     lit.push({ mesh: o, key: 'wall' })
   }
@@ -126,7 +126,7 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
     const m = o.material as THREE.MeshStandardMaterial
     o.geometry = subdivide(o.geometry, opts.cell, true)
     m.vertexColors = true
-    if (m.map) { m.bumpMap = m.map; m.bumpScale = 0.8 }
+    if (m.map && !o.userData.flat) { m.bumpMap = m.map; m.bumpScale = 0.8 }
     const room = p.rooms.find((r) => r.id === o.userData.roomId)
     lit.push({ mesh: o, room: room?.polygon, key: `floor ${room?.id}` })
   }

@@ -88,8 +88,11 @@ describe('floors of a home', () => {
 
 describe('home files', () => {
   it('opens homes saved before there were floors', () => {
-    const p = JSON.parse(JSON.stringify(sampleProject()))
+    const p: Project = JSON.parse(JSON.stringify(sampleProject()))
     expect(checkedProject(p, 'no')).toEqual(p)
+    const own = { dataUrl: 'data:image/jpeg;base64,AA==', width: 0.6, ratio: 1 }, away = { ...own, dataUrl: 'https://example.com/a.jpg' }
+    const q = { ...p, rooms: p.rooms.map((r) => ({ ...r, floorPicture: own, wallPicture: away })), walls: p.walls.map((w) => ({ ...w, leftPicture: { ...own, width: 0 } })) }
+    expect(checkedProject(q, 'no')).toEqual({ ...p, rooms: p.rooms.map((r) => ({ ...r, floorPicture: own })) })
     expect(() => checkedProject({ version: 1 }, 'not a home')).toThrow('not a home')
   })
 

@@ -24,6 +24,7 @@ describe('Near-photo homes', () => {
     expect(lookCode({ ...home, furniture: home.furniture.map((f, i) => (i ? f : { ...f, x: f.x + 0.1 })) })).not.toBe(code)
     expect(lookCode({ ...home, rooms: home.rooms.map((r, i) => (i ? r : { ...r, floorColor: '#123456' })) })).not.toBe(code)
     expect(lookCode({ ...home, walls: home.walls.map((w, i) => (i ? w : { ...w, leftColor: '#123456' })) })).not.toBe(code)
+    expect(lookCode({ ...home, rooms: home.rooms.map((r, i) => (i ? r : { ...r, floorPicture: { dataUrl: 'data:image/png;base64,AA==', width: 1, ratio: 1 } })) })).not.toBe(code)
   })
 
   // When this fails, the sample home changed: make public/nearphoto/sample.bin again (README, "Near-photo walking").

@@ -2,7 +2,7 @@
 // The open floor lives at the top level of the project and the others in `otherFloors` (see types.ts).
 import { dist, dot, lerp, normalize, pointInPolygon, polygonCentroid, projectOnSegment, round, sub, wallDir, wallLength } from './geometry'
 import { SLAB, stairOutline, stairSteps, stairWidth, stepsOf, validStairPath } from './stairs'
-import { DEFAULT_CEILING, uid, type Floor, type Project, type Stair, type Vec2, type Wall } from './types'
+import { DEFAULT_CEILING, uid, type Floor, type Project, type Stair, type SurfacePicture, type Vec2, type Wall } from './types'
 
 export const MAX_FLOORS = 6
 const FIRST_ID = 'floor_1'
@@ -86,9 +86,9 @@ export function neighbours(p: Project): { below?: Floor; above?: Floor } {
 export function copyLayout(p: Project, from: Floor): Project {
   return {
     ...p,
-    walls: from.walls.map((w) => ({ ...w, id: uid('wall'), leftColor: undefined, rightColor: undefined })),
+    walls: from.walls.map((w) => ({ ...w, id: uid('wall'), leftColor: undefined, rightColor: undefined, leftPicture: undefined, rightPicture: undefined })),
     openings: [],
-    rooms: from.rooms.map((r, i) => ({ id: uid('room'), name: `Room ${i + 1}`, polygon: r.polygon, floor: r.floor, floorColor: r.floorColor })),
+    rooms: from.rooms.map((r, i) => ({ id: uid('room'), name: `Room ${i + 1}`, polygon: r.polygon, floor: r.floor, floorColor: r.floorColor, ...(r.floorPicture && { floorPicture: r.floorPicture }) })),
   }
 }
 
@@ -325,6 +325,23 @@ const list = (v: unknown): boolean => Array.isArray(v)
 
 /** A home from a file or link. Throws `wrong` when it is something else, and drops floors that are not usable. */
 export function checkedProject(data: unknown, wrong: string): Project {
+  const p = checkedFloors(data, wrong)
+  return { ...checkedPictures(p), ...(p.otherFloors && { otherFloors: p.otherFloors.map(checkedPictures) }) }
+}
+
+/** A picture from a file or link is used only when it is inside the home itself, so opening one never calls another site. */
+function checkedPictures<T extends Pick<Floor, 'walls' | 'rooms'>>(f: T): T {
+  const ok = (p?: SurfacePicture) => (typeof p?.dataUrl === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(p.dataUrl) && p.width > 0.01 && p.width < 50 && p.ratio > 0.02 && p.ratio < 50 ? p : undefined)
+  const clean = <K extends string, O extends { [k in K]?: SurfacePicture }>(o: O, keys: K[]): O => {
+    if (!o || !keys.some((k) => k in o)) return o
+    const out = { ...o }
+    for (const k of keys) if (!ok(out[k])) delete out[k]
+    return out
+  }
+  return { ...f, walls: f.walls.map((w) => clean(w, ['leftPicture', 'rightPicture'])), rooms: f.rooms.map((r) => clean(r, ['floorPicture', 'wallPicture'])) }
+}
+
+function checkedFloors(data: unknown, wrong: string): Project {
   const d = data as Partial<Project> | null
   if (d?.version !== 1 || !list(d.walls) || !list(d.rooms)) throw new Error(wrong)
   const p = { furniture: [], openings: [], ...d } as Project

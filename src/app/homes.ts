@@ -1,17 +1,25 @@
 // A home as it is kept in an account: the project with its pictures taken out and stored as files.
-import type { Project } from '../core/types'
+import type { Project, SurfacePicture } from '../core/types'
 
 export interface Picture { path: string; kind: 'plan' | 'furniture'; blob: Blob }
 
 const PREFIX = 'file:'
 /** One floor's pictures. A home with several floors keeps the ones that are not open in `otherFloors`. */
-type Floor = Pick<Project, 'image' | 'furniture'>
+type Floor = Pick<Project, 'image' | 'furniture' | 'rooms' | 'walls'>
 type Home = Project & { otherFloors?: Floor[] }
 async function eachPicture<T extends Floor>(floor: T, change: (s: string, kind: Picture['kind']) => Promise<string>): Promise<T> {
+  // Pictures on floors and walls are filed with the furniture's.
+  const surfaces = async <K extends string, O extends { [k in K]?: SurfacePicture }>(o: O, keys: K[]): Promise<O> => {
+    const out = { ...o }
+    for (const k of keys) { const p = o[k]; if (p) out[k] = { ...p, dataUrl: await change(p.dataUrl, 'furniture') } as O[K] }
+    return out
+  }
   return {
     ...floor,
     image: floor.image && { ...floor.image, dataUrl: await change(floor.image.dataUrl, 'plan') },
     furniture: await Promise.all(floor.furniture.map(async (f) => (f.photo ? { ...f, photo: await change(f.photo, 'furniture') } : f))),
+    rooms: await Promise.all(floor.rooms.map((r) => surfaces(r, ['floorPicture', 'wallPicture']))),
+    walls: await Promise.all(floor.walls.map((w) => surfaces(w, ['leftPicture', 'rightPicture']))),
   }
 }
 /** The home with every plan picture and photo, on every floor, swapped for something else. */

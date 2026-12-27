@@ -61,6 +61,33 @@ describe('wall colours', () => {
   })
 })
 
+describe('pictures on walls', () => {
+  const picture = { dataUrl: 'data:image/png;base64,AA==', width: 0.5, ratio: 1 }
+
+  it('go on every wall of a room, or on one side of one wall', () => {
+    const p = home()
+    p.rooms[0].wallPicture = picture
+    expect(wallPaint(p.walls[0], 'left', p.rooms).map((s) => Boolean(s.picture))).toEqual([true, false])
+    const one = home({ rightColor: '#aa0000', rightPicture: picture })
+    expect(wallPaint(one.walls[0], 'right', one.rooms)).toMatchObject([{ color: '#aa0000', picture }])
+    // Until the picture is open, its average colour shows.
+    expect(seen(one, [4, 1, 2], [4, 1, 0])).toBe('#aa0000')
+  })
+
+  it('run from left to right as you face the wall, starting in the corner of the room', () => {
+    for (const flip of [false, true]) {
+      const p = home(flip ? { a: [6, 0], b: [0, 0], leftColor: '#aa0000', leftPicture: picture } : { rightColor: '#aa0000', rightPicture: picture })
+      const h = buildHome(p)
+      h.root.updateMatrixWorld(true)
+      // From the hall, looking up the page: left is x = 0.
+      const u = (x: number) => new THREE.Raycaster(new THREE.Vector3(x, 1.2, 1), new THREE.Vector3(0, 0, -1)).intersectObject(h.walls, true)[0].uv!
+      expect(u(1).x).toBeCloseTo(0.95)
+      expect(u(3).x).toBeCloseTo(2.95)
+      expect(u(3).y).toBeCloseTo(1.2)
+    }
+  })
+})
+
 describe('wall corners', () => {
   /** Two walls meeting at the origin, one along each axis, painted differently. */
   const corner = (flip: boolean): Project => ({

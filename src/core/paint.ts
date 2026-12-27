@@ -1,7 +1,7 @@
 // Colours of walls and doors. Each side of a wall has its own colour: the one picked for that side,
 // else the wall colour of the room it faces, else the plain default.
 import { add, pointInPolygon, scale, wallDir, wallLength, wallNormal } from './geometry'
-import type { Opening, Room, Vec2, Wall } from './types'
+import type { Opening, Room, SurfacePicture, Vec2, Wall } from './types'
 
 export const WALL_COLOR = '#f1efea'
 export const DOOR_COLOR = '#5a3420'
@@ -49,13 +49,25 @@ export function facingRooms(w: Wall, side: WallSide, rooms: Room[]): FacingSpan[
   return out
 }
 
-export interface PaintSpan { from: number; to: number; color: string }
+export interface PaintSpan { from: number; to: number; color: string; picture?: SurfacePicture; room?: Room }
 
 /** The colours along one side of a wall. */
 export function wallPaint(w: Wall, side: WallSide, rooms: Room[]): PaintSpan[] {
   const own = side === 'left' ? w.leftColor : w.rightColor
-  if (own) return [{ from: 0, to: wallLength(w), color: own }]
-  return facingRooms(w, side, rooms).map(({ from, to, room }) => ({ from, to, color: room?.wallColor ?? WALL_COLOR }))
+  const picture = side === 'left' ? w.leftPicture : w.rightPicture
+  if (own && !picture) return [{ from: 0, to: wallLength(w), color: own }]
+  return facingRooms(w, side, rooms).map(({ from, to, room }) => (picture
+    ? { from, to, color: own ?? WALL_COLOR, picture, room }
+    : { from, to, color: room?.wallColor ?? WALL_COLOR, ...(room?.wallPicture && { picture: room.wallPicture, room }) }))
+}
+
+/**
+ * Where a picture on this side of a wall starts, measured along `right`, the way the wall runs when you face it.
+ * It starts in the corner of the room, so it lines up on every piece of a wall that is cut in parts.
+ */
+export function pictureStart(w: Wall, right: Vec2, room?: Room): number {
+  const along = (p: Vec2) => p[0] * right[0] + p[1] * right[1]
+  return Math.min(...(room ? room.polygon : [w.a, w.b]).map(along)) + (room ? w.thickness / 2 : 0)
 }
 
 /** What to call each side of a wall: the room it faces, so people know which side they are painting. */

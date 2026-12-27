@@ -30,6 +30,21 @@ export async function prepareImage(file: Blob, opts: { maxSide?: number; keepPng
   return result
 }
 
+/** The average colour of a picture, as #rrggbb. */
+export async function averageColor(dataUrl: string): Promise<string> {
+  const img = new Image()
+  img.src = dataUrl
+  await img.decode()
+  const n = 32, canvas = document.createElement('canvas')
+  canvas.width = canvas.height = n
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, 0, 0, n, n)
+  const d = ctx.getImageData(0, 0, n, n).data, sum = [0, 0, 0]
+  for (let i = 0; i < d.length; i++) if (i % 4 < 3) sum[i % 4] += d[i]
+  return `#${sum.map((s) => Math.round(s / (n * n)).toString(16).padStart(2, '0')).join('')}`
+}
+
 /** A small JPEG thumbnail for storing with a furniture item. */
 export async function thumbnail(file: Blob, side = 480): Promise<string> {
   return (await prepareImage(file, { maxSide: side })).dataUrl
