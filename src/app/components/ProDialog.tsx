@@ -13,7 +13,7 @@ export function ProDialog() {
   const close = () => openPro(null)
   const activate = async () => {
     setChecking(true); setError(null)
-    try { setLicense(await verifyLicense(key)); notify('Pro is on. Exports no longer carry the watermark.') }
+    try { setLicense(await verifyLicense(key)); notify('Pro is on. The watermark is gone.') }
     catch (e) { setError((e as Error).message) }
     finally { setChecking(false) }
   }
@@ -44,7 +44,7 @@ export function ProDialog() {
               {PRO.checkoutLive ? (
                 <a href={PRO.checkoutUrl} target="_blank" rel="noreferrer" className="mb-4 flex items-center justify-center rounded-xl bg-[#2f6f5e] px-4 py-2.5 font-semibold text-white">Get Pro for {PRO.price}</a>
               ) : (
-                <Callout>Pro is coming soon. Until then every feature is free to use, with a small "Made with Floorimate" mark on exports.</Callout>
+                <Callout>Pro is coming soon. Until then every feature is free to use, with a small "Made with Floorimate" mark on the pictures you see and save.</Callout>
               )}
               {PRO.checkoutLive && <div className="mt-4">
                 <label className="mb-1 block text-xs font-medium text-[#5d5850]">Have a licence key?</label>

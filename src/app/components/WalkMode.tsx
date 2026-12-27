@@ -18,6 +18,7 @@ import { skyTexture } from '../../three/textures'
 import { onTouch } from '../device'
 import { nearPhotoOn, useNearPhoto } from '../nearphoto'
 import { useStore } from '../store'
+import { Mark } from './Mark'
 import { NearPhotoCredit, NearPhotoLoader, NearPhotoPanel } from './NearPhotoPanel'
 import { Ground, Registrar, sceneRegistry } from './Viewer3D'
 
@@ -394,10 +395,13 @@ export function WalkMode() {
 
       <div className={`absolute inset-x-4 z-10 flex items-end justify-between ${near && phone ? 'bottom-9' : 'bottom-4'}`} style={{ marginBottom: 'env(safe-area-inset-bottom)', pointerEvents: 'none' }}>
         <div className="pointer-events-auto">{phone && <Stick onMove={(v) => { walker.current.stick = v; if (v[0] || v[1]) setMoved(true); walker.current.wake() }} />}</div>
-        <button onClick={photo} data-testid="walk-photo" title="Make a lifelike photo of this view with AI (P)"
-          className={`pointer-events-auto flex items-center gap-2 font-semibold shadow-[0_4px_16px_rgba(0,0,0,0.18)] ${phone ? 'min-h-[52px] rounded-2xl border-2 border-[#d6d1c7] bg-white px-4 text-base' : 'min-h-[56px] rounded-2xl bg-[#234c41] px-6 text-lg text-white hover:bg-[#1c3d34]'}`}>
-          <Camera size={22} /> Photo
-        </button>
+        <div className="flex flex-col items-end gap-2">
+          <Mark />
+          <button onClick={photo} data-testid="walk-photo" title="Make a lifelike photo of this view with AI (P)"
+            className={`pointer-events-auto flex items-center gap-2 font-semibold shadow-[0_4px_16px_rgba(0,0,0,0.18)] ${phone ? 'min-h-[52px] rounded-2xl border-2 border-[#d6d1c7] bg-white px-4 text-base' : 'min-h-[56px] rounded-2xl bg-[#234c41] px-6 text-lg text-white hover:bg-[#1c3d34]'}`}>
+            <Camera size={22} /> Photo
+          </button>
+        </div>
       </div>
     </div>
   )

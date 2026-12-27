@@ -73,6 +73,15 @@ export function RenderDialog() {
   const refs = useMemo(() => visibleRefs(p), [p])
   const close = () => { abort.current?.abort(); useStore.setState({ renderOpen: false }) }
   const mark = watermarked(license)
+  // What is shown carries the mark in the picture itself, because it can be saved with a right click or a long press.
+  // The AI gets the clean view.
+  const [shown, setShown] = useState<string | null>(null)
+  useEffect(() => {
+    let gone = false
+    const src = result ?? view
+    if (src) finishImage(src, mark).then((c) => { if (!gone) setShown(c.toDataURL('image/jpeg', 0.92)) }, (e: Error) => { if (!gone) setError({ text: e.message, ownKey: false }) })
+    return () => { gone = true }
+  }, [view, result, mark])
 
   useEffect(() => { try { setView(captureView()) } catch (e) { setError({ text: (e as Error).message, ownKey: false }) } }, [])
 
@@ -114,9 +123,8 @@ export function RenderDialog() {
         </div>
         <div className="overflow-y-auto px-5 py-4 text-sm">
           <div className="relative overflow-hidden rounded-xl border border-black/8 bg-[#e9e7e1]">
-            {result ? <img src={result} alt="Lifelike render" className="mx-auto block max-h-[50vh] max-w-full" data-testid="render-result" /> : view ? <img src={view} alt="Current 3D view" className="mx-auto block max-h-[50vh] max-w-full opacity-90" /> : <div className="h-64" />}
+            {shown ? <img src={shown} alt={result ? 'Lifelike render' : 'Current 3D view'} className={`mx-auto block max-h-[50vh] max-w-full ${result ? '' : 'opacity-90'}`} data-testid={result ? 'render-result' : 'render-view'} /> : <div className="h-64" />}
             {busy && <div className="absolute inset-0 grid place-items-center bg-white/55"><Spinner label={walkOpen ? 'Making your photo, about 10 seconds…' : 'Rendering, about 10 seconds…'} /></div>}
-            {result && mark && <span className="absolute bottom-2 left-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-[#5d5850]">Saved with a small Floorimate mark</span>}
           </div>
           <p className="mt-2 text-[13px] text-[#6b665e]">{walkOpen ? 'AI turns the view you are standing in into a lifelike picture. It can change small details.' : 'Uses the current 3D view. Turn the view first to frame the room you want, with walls cut or not.'}</p>
           {refs.length > 0 && (

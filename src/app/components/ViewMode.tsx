@@ -13,6 +13,7 @@ import { labelPoint, roomAreaText } from '../../core/geometry'
 import { overviewPreset, viewPresets, type CameraPreset } from '../../core/cameras'
 import { planSvg } from '../../core/plansvg'
 import { useStore } from '../store'
+import { Mark } from './Mark'
 import { SharePanel } from './SharePanel'
 import { Furniture, Home, HomeGround, OtherFloors, Registrar, sceneRegistry, useHouse } from './Viewer3D'
 
@@ -171,6 +172,7 @@ export function ViewMode() {
   const bus = useRef<Command[]>([])
   const frame = useRef<Frame>({ top: 0, bottom: innerHeight })
   const zoomEl = useRef<HTMLDivElement>(null)
+  const markEl = useRef<HTMLDivElement>(null)
   const labelEls = useRef(new Map<string, HTMLDivElement>())
   const drawn = useMemo(() => planSvg(withAllStairs(project)), [project])
   const hasOriginal = Boolean(project.image?.dataUrl)
@@ -186,6 +188,7 @@ export function ViewMode() {
       frame.current = measureFrame()
       // Keep + / - / Reset clear of the panels on short screens.
       if (zoomEl.current) zoomEl.current.style.top = `${(frame.current.top + frame.current.bottom) / 2}px`
+      if (markEl.current) markEl.current.style.bottom = `${innerHeight - frame.current.bottom + 10}px`
     }
     onResize()
     addEventListener('resize', onResize)
@@ -308,6 +311,9 @@ export function ViewMode() {
           <button onClick={close} className={`${cardButton} border-[#d6d1c7] hover:border-[#b9b2a5]`} data-testid="view-close"><Pencil size={15} /> Edit</button>
         </div>
       </div>
+
+      {/* The original plan is the person's own picture, so it stays as it is. */}
+      <div ref={markEl} className={`pointer-events-none absolute left-3 ${mode === '2d' && hasOriginal && plan === 'original' ? 'hidden' : ''}`}><Mark /></div>
 
       <div ref={zoomEl} data-view-zoom className="absolute right-3 top-1/2 z-10 grid -translate-y-1/2 gap-2 sm:right-4 sm:gap-2.5" role="group" aria-label="Zoom">
         {[['Zoom in', '+', zoomIn, 'view-zoom-in'], ['Zoom out', '−', zoomOut, 'view-zoom-out']].map(([label, sign, fn, id]) => (
