@@ -165,6 +165,7 @@ export function FurniturePanel() {
       </Section>
 
       <Section title="Kitchen and laundry">
+        {p.rooms.length > 0 && <Button className="mb-2 w-full" onClick={() => useStore.setState({ suggestOpen: 'kitchen' })} data-testid="panel-suggest-kitchen"><WandSparkles size={15} /> Suggest a kitchen layout</Button>}
         <div className="grid grid-cols-2 gap-2">
           {[...KITCHEN_KINDS, ...LAUNDRY_KINDS].map((k) => <Button key={k} onClick={() => addFixture(k)} data-testid={`add-${k}`}>{FURNITURE_KINDS[k].label}</Button>)}
         </div>

@@ -5,7 +5,7 @@ import type { FurnitureItem, FurnitureKind, Project, Room, Vec2 } from './types'
 
 export const BATHROOM_KINDS = ['toilet', 'basin', 'shower', 'bathtub'] as const satisfies readonly FurnitureKind[]
 
-export const KITCHEN_KINDS = ['kitchen-counter', 'kitchen-sink', 'hob', 'fridge', 'dishwasher', 'wall-cabinet', 'kitchen-island'] as const satisfies readonly FurnitureKind[]
+export const KITCHEN_KINDS = ['kitchen-counter', 'kitchen-sink', 'hob', 'fridge', 'dishwasher', 'wall-cabinet', 'cooker-hood', 'kitchen-island'] as const satisfies readonly FurnitureKind[]
 export const LAUNDRY_KINDS = ['washing-machine', 'dryer'] as const satisfies readonly FurnitureKind[]
 
 const BATHROOM = /bath|\bw\.?c\b|toilet|powder|shower|en-?suite|washroom|restroom/i
@@ -23,8 +23,11 @@ const RUN: FurnitureKind[] = ['kitchen-counter', 'kitchen-sink', 'hob', 'fridge'
 /** Pieces a kitchen has several of. */
 const REPEATED: FurnitureKind[] = ['kitchen-counter', 'wall-cabinet']
 
+/** Pieces that hang above others: drawn dashed on a plan. */
+export const isHung = (kind: FurnitureKind): boolean => kind === 'wall-cabinet' || kind === 'cooker-hood'
+
 /** Pieces that are known by their symbol, so the plan does not print their name on them. */
-export const drawnAsSymbol = (kind: FurnitureKind): boolean => ([...BATHROOM_KINDS, 'kitchen-counter', 'kitchen-sink', 'hob', 'wall-cabinet'] as FurnitureKind[]).includes(kind)
+export const drawnAsSymbol = (kind: FurnitureKind): boolean => ([...BATHROOM_KINDS, 'kitchen-counter', 'kitchen-sink', 'hob', 'wall-cabinet', 'cooker-hood'] as FurnitureKind[]).includes(kind)
 
 export interface SymbolLine { pts: Vec2[]; closed: boolean }
 
@@ -63,7 +66,8 @@ export function fixtureSymbol(f: Pick<FurnitureItem, 'kind' | 'x' | 'y' | 'w' | 
       roundedRect(-w / 2 + m, -d / 2 + m, w / 2 - m, d / 2 - m, small * 0.25),
       alongX ? ellipse(-w / 2 + small * 0.32, 0, small * 0.05, small * 0.05, 12) : ellipse(0, -d / 2 + small * 0.32, small * 0.05, small * 0.05, 12),
     ]
-  } else if (f.kind === 'kitchen-counter') lines = [{ pts: [[-w / 2, -d * 0.42], [w / 2, -d * 0.42]], closed: false }]
+  } else if (f.kind === 'cooker-hood') lines = [roundedRect(-w * 0.21, -d / 2, w * 0.21, d * 0.05, small * 0.02)]
+  else if (f.kind === 'kitchen-counter') lines = [{ pts: [[-w / 2, -d * 0.42], [w / 2, -d * 0.42]], closed: false }]
   else if (f.kind === 'kitchen-sink') {
     const bw = Math.min(w * 0.7, 0.6) / 2
     lines = [roundedRect(-bw, -d * 0.24, bw, d * 0.36, small * 0.08), ellipse(0, d * 0.06, small * 0.05, small * 0.05, 12), { pts: [[0, -d * 0.4], [0, -d * 0.12]], closed: false }]
@@ -114,13 +118,14 @@ function clearOfOpenings(it: FurnitureItem, p: Pick<Project, 'walls' | 'openings
 
 /** Places that carry on what is there: next to the last piece of the run, or above a counter for a wall cabinet. Backs line up. */
 function runSpots(item: Pick<FurnitureItem, 'kind' | 'w' | 'd'>, room: Room, furniture: FurnitureItem[]): Pick<FurnitureItem, 'x' | 'y' | 'rotation'>[] {
-  const hung = item.kind === 'wall-cabinet'
-  if (!hung && !RUN.includes(item.kind)) return []
+  const hung = item.kind === 'wall-cabinet', hood = item.kind === 'cooker-hood'
+  if (!hung && !hood && !RUN.includes(item.kind)) return []
   const here = furniture.filter((f) => pointInPolygon([f.x, f.y], room.polygon)).reverse()
   const at = (o: FurnitureItem, along: number) => {
     const [x, y] = add([o.x, o.y], rotate([along, (item.d - o.d) / 2], o.rotation))
     return { x, y, rotation: o.rotation }
   }
+  if (hood) return here.filter((o) => o.kind === 'hob').map((o) => at(o, 0))
   const beside = here.filter((o) => (hung ? o.kind === 'wall-cabinet' : RUN.includes(o.kind))).flatMap((o) => [1, -1].map((side) => at(o, (side * (o.w + item.w)) / 2)))
   const above = hung ? here.filter((o) => RUN.includes(o.kind) && !o.elevation && o.h < 1.2).flatMap((o) => [-1, 1, 0].map((side) => at(o, (side * (o.w - item.w)) / 2))) : []
   return [...beside, ...above]

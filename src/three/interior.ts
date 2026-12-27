@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { dist, wallLength, wallPieces } from '../core/geometry'
 import { heightOn, type Storey } from '../core/floors'
 import { ceilingLights, isOuterDoor, lightField, type LightField, type P3 } from '../core/light'
+import { joinsOf } from '../core/runs'
 import type { FurnitureItem, Vec2 } from '../core/types'
 import { ceilingY, isOutdoor } from '../core/walk'
 import { buildFurniture, placeFurniture } from './furniture'
@@ -162,7 +163,7 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
   const pieces: { item: FurnitureItem; g: THREE.Group }[] = []
   const pieceMats = new Map<THREE.Material, THREE.Material>()
   if (opts.furniture) for (const item of p.furniture) {
-    const g = buildFurniture(item)
+    const g = buildFurniture(item, joinsOf(item, p.furniture))
     placeFurniture(g, item)
     g.traverse((o) => {
       const mesh = o as THREE.Mesh

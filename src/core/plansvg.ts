@@ -2,7 +2,7 @@
 // furniture with names, room names placed in clear space, and a scale bar. Used by View mode.
 // Pure: no DOM, so it can be tested and reused (for example by the in-chat view).
 import { planDrawing, type Prim } from './drawing'
-import { drawnAsSymbol, fixtureSymbol } from './fixtures'
+import { drawnAsSymbol, fixtureSymbol, isHung } from './fixtures'
 import { footprint, labelPoint, pointInPolygon, roomArea, roomAreaText } from './geometry'
 import { stairSteps } from './stairs'
 import type { Project, Vec2 } from './types'
@@ -86,7 +86,7 @@ export function planSvg(p: Project): PlanSvg {
     const fp = footprint(f)
     if (f.kind === 'rug') out.push(`<polygon points="${pts(fp)}" fill="rgba(47,93,80,0.05)" stroke="${ACCENT}" stroke-width="0.018" stroke-dasharray="0.08 0.05"/>`)
     // Cabinets on the wall hang over the counter, so only their outline is drawn, dashed as on an architect's plan.
-    else if (f.kind === 'wall-cabinet') out.push(`<polygon points="${pts(fp)}" fill="none" stroke="${ACCENT}" stroke-width="0.018" stroke-dasharray="0.08 0.05"/>`)
+    else if (isHung(f.kind)) out.push(`<polygon points="${pts(fp)}" fill="none" stroke="${ACCENT}" stroke-width="0.018" stroke-dasharray="0.08 0.05"/>`)
     else out.push(`<polygon points="${pts(fp)}" fill="${(f.elevation ?? 0) > 0 ? 'rgba(18,18,20,0.75)' : 'rgba(255,255,255,0.85)'}" stroke="${ACCENT}" stroke-width="0.025" stroke-linejoin="round"/>`)
     for (const s of fixtureSymbol(f)) out.push(`<${s.closed ? 'polygon' : 'polyline'} points="${pts(s.pts)}" fill="none" stroke="${ACCENT}" stroke-width="0.015"/>`)
   }
