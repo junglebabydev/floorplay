@@ -4,6 +4,21 @@ import type { Project } from '../core/types'
 export interface Picture { path: string; kind: 'plan' | 'furniture'; blob: Blob }
 
 const PREFIX = 'file:'
+/** One floor's pictures. A home with several floors keeps the ones that are not open in `otherFloors`. */
+type Floor = Pick<Project, 'image' | 'furniture'>
+type Home = Project & { otherFloors?: Floor[] }
+async function eachPicture<T extends Floor>(floor: T, change: (s: string, kind: Picture['kind']) => Promise<string>): Promise<T> {
+  return {
+    ...floor,
+    image: floor.image && { ...floor.image, dataUrl: await change(floor.image.dataUrl, 'plan') },
+    furniture: await Promise.all(floor.furniture.map(async (f) => (f.photo ? { ...f, photo: await change(f.photo, 'furniture') } : f))),
+  }
+}
+async function allFloors(home: Home, change: (s: string, kind: Picture['kind']) => Promise<string>): Promise<Project> {
+  const open = await eachPicture(home, change)
+  if (home.otherFloors) open.otherFloors = await Promise.all(home.otherFloors.map((f) => eachPicture(f, change)))
+  return open
+}
 const toBlob = async (dataUrl: string) => (await fetch(dataUrl)).blob()
 async function toDataUrl(b: Blob): Promise<string> {
   const bytes = new Uint8Array(await b.arrayBuffer())
@@ -23,16 +38,10 @@ export async function packHome(p: Project, owner: string): Promise<{ home: Proje
     pictures.set(path, { path, kind, blob })
     return PREFIX + path
   }
-  const image = p.image && { ...p.image, dataUrl: await put(p.image.dataUrl, 'plan') }
-  const furniture = await Promise.all(p.furniture.map(async (f) => (f.photo ? { ...f, photo: await put(f.photo, 'furniture') } : f)))
-  return { home: { ...p, image, furniture }, pictures: [...pictures.values()] }
+  const home = await allFloors(p, put)
+  return { home, pictures: [...pictures.values()] }
 }
 
 export async function unpackHome(home: Project, load: (path: string) => Promise<Blob>): Promise<Project> {
-  const open = async (s: string) => (s.startsWith(PREFIX) ? toDataUrl(await load(s.slice(PREFIX.length))) : s)
-  return {
-    ...home,
-    image: home.image && { ...home.image, dataUrl: await open(home.image.dataUrl) },
-    furniture: await Promise.all(home.furniture.map(async (f) => (f.photo ? { ...f, photo: await open(f.photo) } : f))),
-  }
+  return allFloors(home, async (s) => (s.startsWith(PREFIX) ? toDataUrl(await load(s.slice(PREFIX.length))) : s))
 }

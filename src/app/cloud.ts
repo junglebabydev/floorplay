@@ -122,7 +122,11 @@ async function saveHome(p: Project) {
   const before = must(await c.from('files').select('path').eq('project_id', p.id)).data!.map((f) => f.path as string)
   // Pictures first, so a saved home never points at a missing one.
   const added = pictures.filter((x) => !before.includes(x.path))
-  for (const x of added) must(await c.storage.from('homes').upload(x.path, x.blob, { contentType: x.blob.type, upsert: true }))
+  for (const x of added) {
+    const { error } = await c.storage.from('homes').upload(x.path, x.blob, { contentType: x.blob.type, upsert: true })
+    // The database's own words for "no room left" (supabase/migrations) mean nothing to a person.
+    if (error) throw new Error(/row-level security/i.test(error.message) ? 'Your account is full: it holds up to 100 MB of pictures. Delete a home to make room.' : error.message)
+  }
   must(await c.from('projects').upsert({ id: p.id, owner, name: p.name.slice(0, 200), home, created_at: p.createdAt, updated_at: p.updatedAt }))
   known.set(p.id, p.updatedAt)
   if (added.length) must(await c.from('files').upsert(added.map((x: Picture) => ({ path: x.path, owner, project_id: p.id, kind: x.kind, size: x.blob.size }))))

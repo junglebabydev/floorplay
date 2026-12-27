@@ -2,7 +2,7 @@
 
 **See your new home in 3D before you move in.** Upload a floor plan, add your own furniture from photos, and find out what fits.
 
-Floorimate is a free, open-source web app. It runs entirely in your browser with your own AI key: there is no Floorimate server or account. A free Google AI Studio key is enough to start.
+Floorimate is a free, open-source web app. It runs in your browser with your own AI key, and needs no account. A free Google AI Studio key is enough to start.
 
 **Open it:** https://junglebabydev.github.io/floorplay/ · **Try the sample:** https://junglebabydev.github.io/floorplay/app/?sample=1
 
@@ -60,7 +60,7 @@ Locally: `pnpm mcp` runs it on Node at `http://localhost:3001/mcp`, `pnpm mcp:de
 
 ## Accounts and AI without a key (built, switched off)
 
-With a Supabase project connected, the app gets a **Sign in** button (Google), saves homes to the person's account, runs the AI with our key within limits, and lets people delete their account and data. A person's own AI key still works and is never sent to our server. Without the two variables in step 6, none of this shows and nothing reaches a server.
+With a Supabase project connected, the app gets a **Sign in** button (Google), saves homes to the person's account, runs the AI with our key within limits, and lets people delete their account and data. A person's own AI key still works and is never sent to our server. Without the values in step 7, none of this shows and nothing reaches a server.
 
 1. Create a [Supabase](https://supabase.com) project. Pick the region closest to your users.
 2. Sign-in: create a Google OAuth client, add it under Authentication, Sign In / Providers, Google, and add the app's address under Authentication, URL Configuration.
@@ -71,10 +71,13 @@ With a Supabase project connected, the app gets a **Sign in** button (Google), s
    insert into ai_limits values ('free', 'ever', 1, 20, 0), ('pro', 'month', 20, 400, 40);
    insert into ai_budget (monthly_usd) values (20);
    ```
-5. Before opening it to people: publish a privacy policy with how long homes are kept, and change the landing page and this README where they say there is no server or account.
-6. On GitHub, Settings, Secrets and variables, Actions, Variables: add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, then run **Deploy to GitHub Pages**. For local work, put them in `.env.local` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+5. Try it on your computer first: put `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` (the publishable key) and `VITE_CONTACT_EMAIL` in `.env.local`, then `pnpm dev`.
+6. In the Google Cloud console, Google Auth Platform, Audience: press **Publish app**. While it says Testing, only the test users you list can sign in.
+7. To open it to everyone, read `privacy/index.html`, set the real limits (step 4), then fill in the three values in `.env.production` and push to `main`. They are all public. The landing page then switches to its accounts text and links to the privacy page. The build stops if the contact email is missing. To switch it all off again, empty the values. To stop only the AI, run `update ai_budget set monthly_usd = 0;`.
 
-Not built yet: payments (nothing fills the `subscriptions` table), emailing files, phone sign-in, a storage limit per person, and automatic deletion after a set time.
+Each account holds up to 100 MB of pictures and 30 homes (`supabase/migrations`). If the AI says it has a problem on our side, look at the logs of the `ai` function in Supabase.
+
+Not built yet: payments (nothing fills the `subscriptions` table), emailing files, phone sign-in, and automatic deletion after a set time.
 
 ## Bring your own AI
 
@@ -105,7 +108,7 @@ Plans need a strong model; photos do not. Seven open models took over 5 minutes 
 
 Costs are from November 2026. Google doubles the price of Gemini 3.8 Flash on January 1, 2027 ([pricing](https://ai.google.dev/gemini-api/docs/pricing)), so a plan then costs about $0.046 and a furnished home about 6 US cents.
 
-**Privacy.** Keys and projects are stored only in your browser (localStorage and IndexedDB). AI requests go directly from your browser to the provider you chose. On Google's free tier, Google may use what you send to improve its products, and people may review it. Keys with billing are not used that way. ([Google's terms](https://ai.google.dev/gemini-api/terms)) Use **Forget keys** on a shared computer.
+**Privacy.** Keys are stored only in your browser (localStorage), and so are projects (IndexedDB) unless you sign in to an account, where that is switched on. With your own key, AI requests go directly from your browser to the provider you chose. On Google's free tier, Google may use what you send to improve its products, and people may review it. Keys with billing are not used that way. ([Google's terms](https://ai.google.dev/gemini-api/terms)) Use **Forget keys** on a shared computer.
 
 **Want to use your ChatGPT or Claude subscription instead of a key?** Use Floorimate inside ChatGPT or Claude (above). In the web app itself, subscriptions cannot be used: Anthropic does not allow Claude subscriptions in third-party apps, and OpenAI's Sign in with ChatGPT is limited to partner apps.
 

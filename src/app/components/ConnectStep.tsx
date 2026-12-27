@@ -22,6 +22,7 @@ export function ConnectStep({ action, onDone, plan }: { action: string; onDone: 
         <h3 className="font-semibold">Sign in to carry on</h3>
         <p className="mt-1 text-[#4a463f]">Your homes are then saved to your account, and you need no AI key.{plan ? '' : ' You will have to add these pictures again after signing in.'}</p>
         <Button variant="primary" className="mt-3 w-full !py-2.5" onClick={() => signIn(plan)} data-testid="connect-google">Continue with Google</Button>
+        <p className="mt-2 text-xs text-[#6b665e]">See <a className="underline" href="../privacy/" target="_blank" rel="noreferrer">how your data is handled</a>.</p>
         <button type="button" className="mt-3 text-xs font-medium text-[#2f6f5e] underline" onClick={() => setOwnKey(true)} data-testid="connect-own-key">Use my own AI key instead</button>
       </div>
     )

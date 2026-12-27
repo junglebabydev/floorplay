@@ -11,7 +11,7 @@ export type Refusal = 'off' | 'allowance' | 'budget'
 export interface AIDeps {
   /** The id of the person this token belongs to, or null. */
   userOf: (token: string) => Promise<string | null>
-  reserve: (user: string, job: 'home' | 'photo' | 'render', model: string, cost: number) => Promise<{ id: number } | { refused: Refusal }>
+  reserve: (user: string, job: 'home' | 'photo' | 'render', model: string, cost: number) => Promise<{ id: number } | { refused: Refusal; limit?: number }>
   release: (id: number) => Promise<void>
   /** Our provider and key, or null when none is set. */
   ai: AISettings | null
@@ -19,10 +19,19 @@ export interface AIDeps {
 
 /** Rounded up from the prices in the README, so the budget stops early rather than late. US dollars. */
 const COST = { home: 0.06, photo: 0.01, render: 0.08 }
+const JOBS = { home: ['floor plan', 'floor plans'], photo: ['photo reading', 'photo readings'], render: ['lifelike picture', 'lifelike pictures'] }
 const REFUSED: Record<Refusal, string> = {
   off: 'AI without a key is not switched on yet. Connect your own AI key to carry on.',
   allowance: 'You have used your free AI allowance. Connect your own AI key to carry on.',
   budget: 'Floorimate has reached its AI budget for this month. Connect your own AI key to carry on.',
+}
+/** Says which allowance ran out. A limit of 0 was never an allowance, so it must not read as used up. */
+function refusal(why: Refusal, job: keyof typeof JOBS, limit?: number): string {
+  if (why !== 'allowance' || limit == null) return REFUSED[why]
+  const [one, many] = JOBS[job]
+  return limit === 0
+    ? `Free accounts do not include ${many}. Connect your own AI key to make them.`
+    : `You have used your ${limit} ${limit === 1 ? one : many}. Connect your own AI key to carry on.`
 }
 const MAX_BODY = 16_000_000
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'authorization, apikey, content-type' }
@@ -82,7 +91,7 @@ export async function handleAI(req: Request, deps: AIDeps): Promise<Response> {
   const p = deps.ai.providers[deps.ai.active]
   const model = (job.kind === 'render' ? p.imageModel : job.kind === 'photo' ? p.photoModel : undefined) ?? p.model
   const booking = await deps.reserve(user, job.kind, model, COST[job.kind])
-  if ('refused' in booking) return fail(booking.refused === 'off' ? 503 : 429, REFUSED[booking.refused], 'rate')
+  if ('refused' in booking) return fail(booking.refused === 'off' ? 503 : 429, refusal(booking.refused, job.kind, booking.limit), 'rate')
 
   try {
     return reply(200, { result: await job.run(deps.ai, req.signal) })
@@ -92,7 +101,11 @@ export async function handleAI(req: Request, deps: AIDeps): Promise<Response> {
     if (err?.kind === 'auth' || err?.kind === 'rate') await deps.release(booking.id)
     console.error('[ai]', job.kind, err?.kind ?? 'unexpected', (e as Error)?.message)
     // Trouble with our own key is not something the person can fix, so do not show the provider's words.
-    if (!err || err.kind === 'auth' || err.kind === 'rate') return fail(503, 'The AI is busy right now. Try again in a few minutes.', 'rate')
+    if (err?.kind === 'auth') {
+      console.error('[ai] OUR KEY WAS REFUSED. Check GEMINI_API_KEY and the billing on its Google project.')
+      return fail(503, 'The Floorimate AI is not working right now, and the problem is on our side. Try again later, or connect your own AI key.', 'rate')
+    }
+    if (!err || err.kind === 'rate') return fail(503, 'The AI is busy right now. Try again in a few minutes.', 'rate')
     return fail(502, err.message, err.kind)
   }
 }

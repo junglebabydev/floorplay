@@ -26,6 +26,14 @@ describe('Homes in an account', () => {
     const back = await unpackHome(stored, async (path) => pictures.find((x) => x.path === path)!.blob)
     expect(back).toEqual(p)
   })
+
+  it('does the same for every floor of the home', async () => {
+    const p = home(), up = home()
+    const tall = { ...p, otherFloors: [{ id: 'f2', level: 1, image: { ...up.image!, dataUrl: PNG.replace('gg', 'gh') }, furniture: up.furniture }] }
+    const { home: stored, pictures } = await packHome(tall, 'ann')
+    expect(JSON.stringify(stored)).not.toContain('base64')
+    expect(await unpackHome(stored, async (path) => pictures.find((x) => x.path === path)!.blob)).toEqual(tall)
+  })
 })
 
 describe('A link to a home', () => {

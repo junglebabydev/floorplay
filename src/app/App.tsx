@@ -36,7 +36,8 @@ function TopBar() {
   const fileRef = useRef<HTMLInputElement>(null)
   const openFile = useOpenFile()
   const p = project!
-  const connected = isConfigured(ai)
+  const hosted = useStore((s) => s.user != null) && !isConfigured(ai)
+  const connected = isConfigured(ai) || hosted
   return (
     <header className="flex h-12 flex-none items-center gap-2 border-b border-black/8 bg-white px-3">
       <button className="flex items-center gap-1.5 pr-1 font-semibold tracking-tight text-[#1f1d1a]" onClick={() => setProject(null)} title="Home">
@@ -83,7 +84,7 @@ function TopBar() {
           ))}
         </div>
         <Button variant={connected ? 'secondary' : 'primary'} onClick={() => openSettings(true)} data-testid="open-settings">
-          <KeyRound size={14} /><span className="hidden md:inline">{connected ? PROVIDERS[ai.active].label.split(' (')[0] : 'Connect AI'}</span>
+          <KeyRound size={14} /><span className="hidden md:inline">{hosted ? 'Floorimate AI' : connected ? PROVIDERS[ai.active].label.split(' (')[0] : 'Connect AI'}</span>
           <span className={`h-2 w-2 rounded-full ${connected ? 'bg-[#3aa679]' : 'bg-white/80'}`} />
         </Button>
         <Account />
