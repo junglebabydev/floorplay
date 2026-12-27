@@ -96,6 +96,8 @@ export interface FurnitureItem {
   /** Small JPEG data URL of the source photo. */
   photo?: string
   model?: ModelRef
+  /** Pieces with the same group are picked and moved together. */
+  group?: string
   /** Where the size came from. */
   sizeSource?: 'catalog' | 'estimate' | 'manual'
 }

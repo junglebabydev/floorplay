@@ -10,7 +10,9 @@ import { findClashes, labelPoint } from '../../core/geometry'
 import { uid, type FurnitureItem, type FurnitureKind, type Project, type Vec2 } from '../../core/types'
 import { toCm } from '../../core/resize'
 import { withAllStairs } from '../../core/floors'
+import { deletePicked, duplicatePicked, pickedIds, pickPiece, turnPicked } from '../arrange'
 import { useStore } from '../store'
+import { PiecesActions } from './PiecesActions'
 import { RealLook } from './RealLook'
 import { ItemSize, SizeInput, SIZES } from './SizeFields'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
@@ -42,6 +44,7 @@ export function FurniturePanel() {
   const clashes = useMemo(() => findClashes(here), [here]) // eslint-disable-line react-hooks/exhaustive-deps
   const clashIds = useMemo(() => new Set(clashes.flatMap((c) => (c.kind === 'furniture' ? [c.a, c.b] : [c.item]))), [clashes])
   const item = selection?.type === 'furniture' ? p.furniture.find((f) => f.id === selection.id) : undefined
+  const picked = pickedIds(selection)
 
   const gaps = useMemo(() => (item ? clearances(here, item) : []), [p.walls, p.openings, p.stairs, p.furniture, item]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -172,12 +175,19 @@ export function FurniturePanel() {
         <p className="mt-2 text-xs text-[#8a847a]">Pieces line up side by side along the wall. Wall cabinets hang above the counter. Pick a room first to choose where they go.</p>
       </Section>
 
+      {picked.length > 1 && (
+        <Section title={`${picked.length} pieces picked`}>
+          <div className="-mx-2 flex flex-wrap" data-testid="panel-pieces"><PiecesActions /></div>
+          <p className="mt-1.5 text-xs text-[#8a847a]">Drag one of them on the plan to move them all. A group is picked with one click. Double-click a piece on the plan to pick only that one.</p>
+        </Section>
+      )}
+
       {item && (
         <div ref={details}><Section title="Selected piece" aside={
           <div className="flex gap-1">
-            <button title="Rotate 90°" className="rounded p-1 hover:bg-black/5" onClick={() => setItem({ rotation: (item.rotation + 90) % 360 })}><RotateCw size={15} /></button>
-            <button title="Duplicate" className="rounded p-1 hover:bg-black/5" onClick={() => { const c = { ...item, id: uid('item'), x: item.x + 0.3, y: item.y + 0.3 }; update((pr) => ({ ...pr, furniture: [...pr.furniture, c] })); select({ type: 'furniture', id: c.id }) }}><Copy size={15} /></button>
-            <button title="Delete" className="rounded p-1 text-[#b42f2f] hover:bg-black/5" onClick={() => { update((pr) => ({ ...pr, furniture: pr.furniture.filter((f) => f.id !== item.id) })); select(null) }}><Trash2 size={15} /></button>
+            <button title="Rotate 90°" className="rounded p-1 hover:bg-black/5" onClick={() => turnPicked(90)}><RotateCw size={15} /></button>
+            <button title="Duplicate" className="rounded p-1 hover:bg-black/5" onClick={duplicatePicked}><Copy size={15} /></button>
+            <button title="Delete" className="rounded p-1 text-[#b42f2f] hover:bg-black/5" onClick={deletePicked}><Trash2 size={15} /></button>
           </div>
         }>
           {clashIds.has(item.id) && <div className="mb-2"><Callout tone="error">This piece overlaps something, sits in a wall, or blocks a door.</Callout></div>}
@@ -217,16 +227,17 @@ export function FurniturePanel() {
           <Field label="Raised off the floor (cm)" hint="For pieces that hang on the wall or sit on something. A TV dragged onto a cabinet is raised for you.">
             <input type="number" className={inputCls} value={cmInput(item.elevation ?? 0)} onChange={(e) => setItem({ elevation: Math.max(0, +e.target.value) / 100 || undefined }, `ielev:${item.id}`)} />
           </Field>
-          <p className="text-xs text-[#8a847a]">Drag it on the plan to move it, or drag its edges and corners to resize it. R rotates 90°, Shift+R 15°, arrow keys nudge.</p>
+          <p className="text-xs text-[#8a847a]">Drag it on the plan to move it, or drag its edges and corners to resize it. It meets walls and lines up with pieces nearby. Hold Shift to move it freely. R rotates 90°, Shift+R 15°, arrow keys nudge.</p>
         </Section></div>
       )}
 
       <Section title={`Your furniture (${p.furniture.length})`}>
         {!p.furniture.length && <p className="text-sm text-[#6b665e]">Nothing yet. Add pieces from photos or by type.</p>}
+        {p.furniture.length > 1 && <p className="mb-2 text-xs text-[#8a847a]">Hold Shift and click to pick several.</p>}
         <ul className="space-y-1">
           {p.furniture.map((f) => (
             <li key={f.id}>
-              <button onClick={() => select({ type: 'furniture', id: f.id })} className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${item?.id === f.id ? 'bg-[#2f6f5e]/10 ring-1 ring-[#2f6f5e]/30' : 'hover:bg-black/5'}`}>
+              <button onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? pickPiece(f.id, true) : select({ type: 'furniture', id: f.id }))} className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${picked.includes(f.id) ? 'bg-[#2f6f5e]/10 ring-1 ring-[#2f6f5e]/30' : 'hover:bg-black/5'}`}>
                 {f.photo ? <img src={f.photo} className="h-6 w-6 flex-none rounded object-cover" alt="" /> : <span className="h-6 w-6 flex-none rounded border border-black/15" style={{ background: f.color }} />}
                 <span className="flex-1 truncate">{f.name}</span>
                 {clashIds.has(f.id) && <AlertTriangle size={14} className="flex-none text-[#d23c3c]" />}

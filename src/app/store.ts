@@ -10,7 +10,7 @@ import { loadLicense, saveLicense, type License, type ProFeature } from './pro'
 export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'room' | 'scale' | 'move'
 export type ViewMode = '2d' | '3d' | 'split'
 export type Panel = 'plan' | 'rooms' | 'furniture'
-export type Selection = { type: 'wall' | 'opening' | 'stair' | 'room' | 'furniture'; id: string } | null
+export type Selection = { type: 'wall' | 'opening' | 'stair' | 'room' | 'furniture'; id: string } | { type: 'pieces'; ids: string[] } | null
 
 export interface ProjectMeta { id: string; name: string; updatedAt: string }
 
@@ -176,7 +176,11 @@ export const useStore = create<State>((setState, getState) => ({
     setState({ project: s.future[0], future: s.future.slice(1), past: [...s.past, s.project], selection: null, lastEditKey: null, toast: s.toast?.undo ? null : s.toast })
   },
   // A picked piece shows its settings, wherever it was picked.
-  select: (selection) => setState(selection?.type === 'furniture' ? { selection, panel: 'furniture' } : { selection }),
+  select: (s) => {
+    // Several pieces that turn out to be one piece, or none, are picked as such.
+    const selection: Selection = s?.type !== 'pieces' || s.ids.length > 1 ? s : s.ids.length ? { type: 'furniture', id: s.ids[0] } : null
+    setState(selection?.type === 'furniture' || selection?.type === 'pieces' ? { selection, panel: 'furniture' } : { selection })
+  },
   setTool: (tool) => setState({ tool, selection: tool === 'select' ? getState().selection : null }),
   setView: (view) => setState({ view }),
   setPanel: (panel) => setState({ panel }),
