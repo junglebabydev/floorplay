@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize, Minus, Plus } from 'lucide-react'
 import { dist, findClashes, foldingPanels, footprint, labelPoint, openingSpan, projectOnSegment, roomAreaText, snapOrtho, wallDir, wallFootprint, wallLength, wallNormal } from '../../core/geometry'
+import { floorName, lineUp, neighbours, openFloorId, shiftFloor, withAllStairs, borrowedStairs } from '../../core/floors'
 import { parseLength, rescaleProject, scaleIsGuess } from '../../core/ops'
 import { stairArrow, stairLabel, stairLabelPoint, stairOutline, stairSteps, validStairPath } from '../../core/stairs'
 import { FLOOR_FINISHES } from '../../core/catalog'
@@ -12,6 +13,7 @@ import { useStore } from '../store'
 type Cam = { s: number; ox: number; oy: number }
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; ox: number; oy: number }
+  | { kind: 'floor'; start: Vec2; done: Vec2; key: string }
   | { kind: 'item'; id: string; start: Vec2; ix: number; iy: number }
   | { kind: 'rotate'; id: string }
   | { kind: 'end'; wallId: string; end: 'a' | 'b'; origin: Vec2; movers: { id: string; end: 'a' | 'b' }[] }
@@ -21,6 +23,7 @@ type Drag =
   | null
 
 const ACCENT = '#2f6f5e'
+const OTHER = '#2f6fb0'
 const MEASURE = '#1f4e8c'
 const DEFAULT_STAIR_WIDTH = 0.9
 const pts = (poly: Vec2[]) => poly.map((p) => `${p[0]},${p[1]}`).join(' ')
@@ -30,15 +33,17 @@ function bounds(p: Project): [number, number, number, number] | null {
   p.walls.forEach((w) => { xs.push(w.a[0], w.b[0]); ys.push(w.a[1], w.b[1]) })
   p.rooms.forEach((r) => r.polygon.forEach(([x, y]) => { xs.push(x); ys.push(y) }))
   if (!xs.length && p.image) { xs.push(p.image.x, p.image.x + p.image.width * p.image.scale); ys.push(p.image.y, p.image.y + p.image.height * p.image.scale) }
+  if (!xs.length && p.otherFloors?.length) { const { below, above } = neighbours(p); (below ?? above)?.walls.forEach((w) => { xs.push(w.a[0], w.b[0]); ys.push(w.a[1], w.b[1]) }) }
   if (!xs.length) return null
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
 }
 
 export function PlanEditor() {
   const project = useStore((s) => s.project)!
-  const { selection, tool, showFurniture, showImage, showLabels, update, select, setTool, notify } = useStore()
+  const { selection, tool, showOtherFloor, showFurniture, showImage, showLabels, update, select, setTool, notify } = useStore()
   const svgRef = useRef<SVGSVGElement>(null)
-  const [size, setSize] = useState({ w: 800, h: 600 })
+  // Unknown until it is on the page, so the first fit uses the real size.
+  const [size, setSize] = useState({ w: 0, h: 0 })
   const [cam, setCam] = useState<Cam>({ s: 40, ox: 40, oy: 40 })
   const [drag, setDrag] = useState<Drag>(null)
   const [cursor, setCursor] = useState<Vec2 | null>(null)
@@ -47,11 +52,16 @@ export function PlanEditor() {
   const [scaleInput, setScaleInput] = useState('')
   const fittedFor = useRef<string | null>(null)
 
-  const clashes = useMemo(() => findClashes(project), [project.walls, project.openings, project.stairs, project.furniture])
+  const floorId = openFloorId(project)
+  const other = useMemo(() => { const { below, above } = neighbours(project); return below ?? above }, [project.floor, project.otherFloors]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Stairs drawn on the floor next to this one, which come out here. */
+  const borrowed = useMemo(() => borrowedStairs(project), [project.walls, project.stairs, project.floor, project.otherFloors]) // eslint-disable-line react-hooks/exhaustive-deps
+  const clashes = useMemo(() => findClashes(withAllStairs(project)), [project.walls, project.openings, project.stairs, project.furniture, project.floor, project.otherFloors])
   const clashIds = useMemo(() => new Set(clashes.flatMap((c) => (c.kind === 'furniture' ? [c.a, c.b] : [c.item]))), [clashes])
 
   // A line started with one tool must not carry on in another.
-  useEffect(() => { setDraft([]) }, [tool])
+  useEffect(() => { setDraft([]) }, [tool, floorId])
+  useEffect(() => { setScaleLine(null); setScaleInput('') }, [floorId])
 
   // Track the editor's size.
   useEffect(() => {
@@ -82,6 +92,9 @@ export function PlanEditor() {
       if (!drawing) fit()
     }
   }, [project.id, project.walls.length, project.image, size, fit])
+
+  const planMoved = useStore((s) => s.planMoved)
+  useEffect(() => { if (planMoved) fit() }, [planMoved]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toPlan = (e: { clientX: number; clientY: number }): Vec2 => {
     const r = svgRef.current!.getBoundingClientRect()
@@ -135,6 +148,11 @@ export function PlanEditor() {
 
   const onBackgroundDown = (e: React.PointerEvent) => {
     const p = toPlan(e)
+    if (tool === 'move' && e.button === 0) {
+      setDrag({ kind: 'floor', start: p, done: [0, 0], key: `floor:${Date.now()}` })
+      svgRef.current!.setPointerCapture(e.pointerId)
+      return
+    }
     if (e.button === 1 || e.button === 2 || tool === 'select' || tool === 'door' || tool === 'window') {
       if (tool === 'select' && e.button === 0) select(null)
       setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, ox: cam.ox, oy: cam.oy })
@@ -203,7 +221,11 @@ export function PlanEditor() {
     setCursor(p)
     if (!drag) return
     if (drag.kind === 'pan') setCam((c) => ({ ...c, ox: drag.ox + e.clientX - drag.sx, oy: drag.oy + e.clientY - drag.sy }))
-    else if (drag.kind === 'item') {
+    else if (drag.kind === 'floor') {
+      const goal: Vec2 = [Math.round((p[0] - drag.start[0]) * 100) / 100, Math.round((p[1] - drag.start[1]) * 100) / 100]
+      const by: Vec2 = [goal[0] - drag.done[0], goal[1] - drag.done[1]]
+      if (by[0] || by[1]) { update((pr) => shiftFloor(pr, by), drag.key); setDrag({ ...drag, done: goal }) }
+    } else if (drag.kind === 'item') {
       const x = Math.round((drag.ix + p[0] - drag.start[0]) * 100) / 100, y = Math.round((drag.iy + p[1] - drag.start[1]) * 100) / 100
       update((pr) => ({ ...pr, furniture: pr.furniture.map((f) => (f.id === drag.id ? { ...f, x, y } : f)) }), `move:${drag.id}`)
     } else if (drag.kind === 'rotate') {
@@ -259,6 +281,12 @@ export function PlanEditor() {
       if ((e.key === 'z' || e.key === 'Z') && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.shiftKey ? st.redo() : st.undo(); return }
       if (e.key === 'Escape') { setDraft([]); setScaleLine(null); setScaleInput(''); if (st.tool !== 'select') setTool('select'); else select(null); return }
       if (e.key === 'Enter') { finishDraft(); return }
+      if (st.tool === 'move' && e.key.startsWith('Arrow')) {
+        e.preventDefault()
+        const k = e.shiftKey ? 0.1 : 0.01
+        st.update((p) => shiftFloor(p, { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }[e.key] as Vec2), 'floor-nudge')
+        return
+      }
       const sel = st.selection
       if (!sel || !st.project) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -294,11 +322,18 @@ export function PlanEditor() {
     const measured = dist(scaleLine[0], scaleLine[1])
     if (measured < 0.01) return
     const factor = real / measured
-    update((p) => rescaleProject(p, factor))
+    // A new size moves everything, so the floors are put on top of each other again.
+    let moved: Vec2 = [0, 0]
+    update((p) => {
+      const sized = rescaleProject(p, factor), lined = lineUp(sized)?.project ?? sized
+      const a = sized.walls[0]?.a, b = lined.walls[0]?.a
+      if (a && b) moved = [b[0] - a[0], b[1] - a[1]]
+      return lined
+    })
     setScaleLine(null); setScaleInput(''); setTool('select')
     notify(`Scale set: that line is now ${real.toFixed(2)} m, and every wall and room follows it.`)
     // Zoom by the same amount the other way, so the plan stays where it is on screen.
-    setCam((c) => ({ ...c, s: c.s / factor }))
+    setCam((c) => { const s = c.s / factor; return { s, ox: c.ox - moved[0] * s, oy: c.oy - moved[1] * s } })
   }
 
   // ---------- rendering ----------
@@ -366,8 +401,8 @@ export function PlanEditor() {
 
   const selWall = sel?.type === 'wall' ? wallById.get(sel.id) : undefined
   const selItem = sel?.type === 'furniture' ? project.furniture.find((f) => f.id === sel.id) : undefined
-  const gaps = useMemo(() => (selItem && showFurniture ? clearances(project, selItem).filter((g) => g.distance >= 0.05) : []), [project.walls, project.openings, project.stairs, project.furniture, selItem, showFurniture]) // eslint-disable-line react-hooks/exhaustive-deps
-  const cursorClass = tool === 'select' ? (drag?.kind === 'pan' ? 'cursor-grabbing' : 'cursor-default') : 'cursor-crosshair'
+  const gaps = useMemo(() => (selItem && showFurniture ? clearances(withAllStairs(project), selItem).filter((g) => g.distance >= 0.05) : []), [project.walls, project.openings, project.stairs, project.furniture, selItem, showFurniture]) // eslint-disable-line react-hooks/exhaustive-deps
+  const cursorClass = tool === 'move' ? 'cursor-move' : tool === 'select' ? (drag?.kind === 'pan' ? 'cursor-grabbing' : 'cursor-default') : 'cursor-crosshair'
   const scaleEnd = scaleLine ? scaleLine[1] ?? cursor : null
   const unscaled = Boolean(img && scaleIsGuess(img))
   const real = parseLength(scaleInput)
@@ -386,6 +421,12 @@ export function PlanEditor() {
         <g transform={`translate(${cam.ox} ${cam.oy}) scale(${cam.s})`}>
           <rect x={-200} y={-200} width={400} height={400} fill="url(#grid)" pointerEvents="none" />
           {img && showImage && img.visible && <image href={img.dataUrl} x={img.x} y={img.y} width={img.width * img.scale} height={img.height * img.scale} opacity={img.opacity} preserveAspectRatio="none" pointerEvents="none" />}
+          {other && showOtherFloor && (
+            <g pointerEvents="none" data-testid="other-floor">
+              {other.walls.map((w) => <polygon key={w.id} points={pts(wallFootprint(w))} fill={OTHER} fillOpacity={0.3} />)}
+              {other.stairs?.filter((s) => (s.direction === 'up') === (other.level < (project.floor?.level ?? 0))).map((s) => <polygon key={s.id} points={pts(stairOutline(s))} fill={OTHER} fillOpacity={0.12} stroke={OTHER} strokeWidth={lw} />)}
+            </g>
+          )}
           {project.rooms.map((r) => {
             const isSel = sel?.type === 'room' && sel.id === r.id
             return (
@@ -393,6 +434,7 @@ export function PlanEditor() {
                 onPointerDown={(e) => { if (tool === 'select' && e.button === 0) { e.stopPropagation(); select({ type: 'room', id: r.id }); setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, ox: cam.ox, oy: cam.oy }); svgRef.current!.setPointerCapture(e.pointerId) } }} />
             )
           })}
+          {borrowed.map((s) => <g key={s.id} pointerEvents="none" opacity={0.6} data-testid="stairs-borrowed"><title>{`Drawn on ${other ? floorName(other) : 'another floor'}`}</title>{stairGlyph(s, false)}</g>)}
           {project.stairs?.map((s) => <g key={s.id} onPointerDown={(e) => onStairDown(e, s)} style={{ cursor: tool === 'select' ? 'move' : undefined }} data-testid="stairs">{stairGlyph(s, selStair?.id === s.id)}</g>)}
           {project.walls.map((w) => (
             <polygon key={w.id} points={pts(wallFootprint(w))} fill={selWall?.id === w.id ? ACCENT : '#2b2b2b'} fillOpacity={img && showImage ? 0.75 : 1} onPointerDown={(e) => onWallDown(e, w)} style={{ cursor: tool === 'door' || tool === 'window' ? 'copy' : undefined }} />

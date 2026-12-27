@@ -3,11 +3,12 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { dist, wallLength, wallPieces } from '../core/geometry'
+import { heightOn, type Storey } from '../core/floors'
 import { ceilingLights, isOuterDoor, lightField, type LightField, type P3 } from '../core/light'
-import type { FurnitureItem, Project, Vec2 } from '../core/types'
+import type { FurnitureItem, Vec2 } from '../core/types'
 import { ceilingY, isOutdoor } from '../core/walk'
 import { buildFurniture, placeFurniture } from './furniture'
-import { buildHome, disposeObject } from './scene'
+import { buildHome, cutHoles, disposeObject } from './scene'
 import { plasterTexture } from './textures'
 import { skirtingBoxes } from './walls'
 
@@ -78,10 +79,13 @@ export interface Interior {
   dispose: () => void
 }
 
-export function buildInterior(p: Project, opts: { cell: number; furniture: boolean }): Interior {
-  const home = buildHome(p)
+/** One floor of the house, in its place above or below the ground. */
+export function buildInterior(storey: Storey, opts: { cell: number; furniture: boolean }): Interior {
+  const p = storey.floor
+  const home = buildHome(p, storey)
   const H = ceilingY(p)
   const root = new THREE.Group()
+  root.position.y = storey.elevation
   root.add(home.root)
   const lit: Lit[] = []
   const own: THREE.Material[] = []
@@ -122,14 +126,14 @@ export function buildInterior(p: Project, opts: { cell: number; furniture: boole
   const lampSpots: Vec2[] = []
   for (const r of p.rooms) {
     if (r.polygon.length < 3 || isOutdoor(r)) continue
-    const geo = new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(Math.PI / 2)
+    const geo = cutHoles(new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y)))), storey.ceilingHoles).rotateX(Math.PI / 2)
     const mesh = new THREE.Mesh(subdivide(geo, opts.cell, true), ceilingM)
     // Just below the top of the walls, so no sun slips in over them.
     mesh.position.y = H - 0.015
     mesh.castShadow = true
     root.add(mesh)
     lit.push({ mesh, room: r.polygon, key: `ceiling ${r.id}` })
-    lampSpots.push(...ceilingLights(r))
+    lampSpots.push(...ceilingLights(r).filter((q) => storey.flights.every((f) => heightOn(f, q) === null)))
   }
   if (lampSpots.length) {
     const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.52, 1.38) }), ring = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 })
@@ -210,7 +214,7 @@ export function buildInterior(p: Project, opts: { cell: number; furniture: boole
         const pos = mesh.geometry.getAttribute('position'), colors = new Float32Array(pos.count * 3)
         for (let i = 0; i < pos.count; i++) {
           base.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
-          const k = THREE.MathUtils.smoothstep(base.y, 0, 0.45)
+          const k = THREE.MathUtils.smoothstep(base.y - storey.elevation, 0, 0.45)
           colors.fill(v * (low + (1 - low) * k), i * 3, i * 3 + 3)
         }
         done.push({ attr: mesh.geometry.getAttribute('color') as THREE.BufferAttribute, colors })

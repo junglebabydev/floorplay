@@ -8,6 +8,7 @@ import { BATHROOM_KINDS, fixtureRooms, KITCHEN_KINDS, LAUNDRY_KINDS, placeFixtur
 import { clearances, gapText, SIDES } from '../../core/clearance'
 import { findClashes, labelPoint } from '../../core/geometry'
 import { uid, type FurnitureItem, type FurnitureKind, type Project, type Vec2 } from '../../core/types'
+import { withAllStairs } from '../../core/floors'
 import { useStore } from '../store'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
 
@@ -33,11 +34,13 @@ export function FurniturePanel() {
   const [addKind, setAddKind] = useState<FurnitureKind>('sofa')
   const lastRoom = useStore((s) => (s.selection?.type === 'room' ? s.selection.id : undefined))
 
-  const clashes = useMemo(() => findClashes(p), [p.walls, p.openings, p.stairs, p.furniture]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Stairs drawn on the next floor come out on this one too.
+  const here = useMemo(() => withAllStairs(p), [p.walls, p.openings, p.stairs, p.rooms, p.furniture, p.floor, p.otherFloors]) // eslint-disable-line react-hooks/exhaustive-deps
+  const clashes = useMemo(() => findClashes(here), [here]) // eslint-disable-line react-hooks/exhaustive-deps
   const clashIds = useMemo(() => new Set(clashes.flatMap((c) => (c.kind === 'furniture' ? [c.a, c.b] : [c.item]))), [clashes])
   const item = selection?.type === 'furniture' ? p.furniture.find((f) => f.id === selection.id) : undefined
 
-  const gaps = useMemo(() => (item ? clearances(p, item) : []), [p.walls, p.openings, p.stairs, p.furniture, item]) // eslint-disable-line react-hooks/exhaustive-deps
+  const gaps = useMemo(() => (item ? clearances(here, item) : []), [p.walls, p.openings, p.stairs, p.furniture, item]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const identify = async () => {
     if (!photos.length) return
@@ -64,7 +67,7 @@ export function FurniturePanel() {
   const addFixture = (kind: FurnitureKind) => {
     const { label, w, d, h, color, accent, elevation } = FURNITURE_KINDS[kind]
     const base = { id: uid('item'), kind, name: label, w, d, h, color, accent, elevation, sizeSource: 'manual' as const }
-    const placed = placeFixture(p, base, fixtureRooms(p, kind, { roomId: lastRoom, itemId: item?.id }))
+    const placed = placeFixture(here, base, fixtureRooms(p, kind, { roomId: lastRoom, itemId: item?.id }))
     if (!placed) { const [x, y] = dropPoint(p); show({ ...base, x, y, rotation: 0 }); return }
     show(placed.item)
     if (!placed.fits) notify(`No clear wall space for the ${label.toLowerCase()} in ${placed.room.name}. Make it smaller or move it.`)

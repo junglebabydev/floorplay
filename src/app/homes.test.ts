@@ -26,6 +26,14 @@ describe('Homes in an account', () => {
     const back = await unpackHome(stored, async (path) => pictures.find((x) => x.path === path)!.blob)
     expect(back).toEqual(p)
   })
+
+  it('does the same for every floor of the home', async () => {
+    const p = home(), up = home()
+    const tall = { ...p, otherFloors: [{ ...up, id: 'f2', level: 1, image: { ...up.image!, dataUrl: PNG.replace('gg', 'gh') } }] }
+    const { home: stored, pictures } = await packHome(tall, 'ann')
+    expect(JSON.stringify(stored)).not.toContain('base64')
+    expect(await unpackHome(stored, async (path) => pictures.find((x) => x.path === path)!.blob)).toEqual(tall)
+  })
 })
 
 describe('A link to a home', () => {
@@ -37,6 +45,17 @@ describe('A link to a home', () => {
     expect(back.furniture).toHaveLength(p.furniture.length)
     expect(back.walls).toEqual(p.walls)
     expect(back.image).toBeUndefined()
+  })
+})
+
+describe('A link to a home with floors', () => {
+  it('carries every floor, without photos', async () => {
+    const p = home(), url = await shareUrl({ ...p, floor: { id: 'a', level: 0 }, otherFloors: [{ ...home(), id: 'b', level: 1 }] }, 'https://x.test/app/')
+    const back = await decodeProject(url.split('#p=')[1])
+    expect(back.otherFloors).toHaveLength(1)
+    expect(back.otherFloors![0].walls).toEqual(p.walls)
+    expect(back.otherFloors![0].furniture).toHaveLength(p.furniture.length)
+    expect(JSON.stringify(back)).not.toContain('base64')
   })
 })
 

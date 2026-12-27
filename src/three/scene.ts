@@ -2,8 +2,9 @@
 // Pure three.js so the same code can render in the app, in an export, or in a chat widget.
 import * as THREE from 'three'
 import { foldingPanels, isHinged, lerp, openingSpan, wallDir, wallLength, wallPieces } from '../core/geometry'
+import { houseWalls, type Flight, type Storey } from '../core/floors'
 import { doorColor, FRAME_COLOR } from '../core/paint'
-import { STAIR_COLOR, stairOutline, stairRiser, stairSteps, subtractConvex } from '../core/stairs'
+import { SLAB, STAIR_COLOR, stairOutline, stairRiser, stairSteps, subtractConvex } from '../core/stairs'
 import type { Opening, Project, Room, Stair, Vec2, Wall } from '../core/types'
 import { slidingPanes } from '../core/walk'
 import { mat, tint } from './furniture'
@@ -16,13 +17,13 @@ const WELL = '#cfc9be'
 /** A shape in (x, -y), so that turning it flat puts plan y on world +z with the face up. */
 const planShape = (poly: Vec2[]) => new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, -y)))
 
-/** Cuts convex holes (plan coordinates) out of a flat geometry that has not been turned yet. */
-function cutHoles(geo: THREE.BufferGeometry, holes: Vec2[][]): THREE.BufferGeometry {
+/** Cuts convex holes out of a flat geometry that has not been turned yet. The holes use its own coordinates. */
+export function cutHoles(geo: THREE.BufferGeometry, holes: Vec2[][]): THREE.BufferGeometry {
   if (!holes.length) return geo
   const pos = geo.getAttribute('position'), index = geo.getIndex()!
   let pieces: Vec2[][] = []
   for (let i = 0; i < index.count; i += 3) pieces.push([0, 1, 2].map((k): Vec2 => [pos.getX(index.getX(i + k)), pos.getY(index.getX(i + k))]))
-  for (const h of holes) { const hole = h.map(([x, y]): Vec2 => [x, -y]); pieces = pieces.flatMap((q) => subtractConvex(q, hole)) }
+  for (const h of holes) pieces = pieces.flatMap((q) => subtractConvex(q, h))
   const flat: Vec2[] = pieces.flatMap((q) => q.slice(1, -1).flatMap((v, i) => [q[0], v, q[i + 2]]))
   const out = new THREE.BufferGeometry()
   out.setAttribute('position', new THREE.Float32BufferAttribute(flat.flatMap(([x, y]) => [x, y, 0]), 3))
@@ -32,52 +33,69 @@ function cutHoles(geo: THREE.BufferGeometry, holes: Vec2[][]): THREE.BufferGeome
   return out
 }
 
+/** Plan coordinates to those of `planShape`. */
+const flipped = (holes: Vec2[][]) => holes.map((h) => h.map(([x, y]): Vec2 => [x, -y]))
+
 /** Steps that go down leave an opening in the floor. */
 const stairwells = (stairs: Stair[] = []): Vec2[][] => stairs.filter((s) => s.direction === 'down').flatMap(stairSteps)
 
 /** The ground around the home, open where stairs go down. */
-export function groundGeometry(stairs?: Stair[]): THREE.BufferGeometry {
-  return cutHoles(new THREE.CircleGeometry(80, 48), stairwells(stairs)).rotateX(-Math.PI / 2)
+export function groundGeometry(stairs?: Stair[], holes: Vec2[][] = []): THREE.BufferGeometry {
+  return cutHoles(new THREE.CircleGeometry(80, 48), flipped([...stairwells(stairs), ...holes])).rotateX(-Math.PI / 2)
 }
 
-function stairGroup(s: Stair, ceiling: number): THREE.Group {
-  const g = new THREE.Group()
-  g.userData.stairId = s.id
-  const steps = stairSteps(s)
-  const riser = stairRiser(steps.length, ceiling), bottom = s.direction === 'down' ? -riser * (steps.length + 1) : 0
-  // Both sides are drawn so that a step cut through by "Cut walls" does not look hollow.
-  const color = s.color ?? STAIR_COLOR
+/** The steps of a flight. `tops` are their heights. */
+function stepMeshes(steps: Vec2[][], tops: number[], bottom: number, riser: number, picked?: string): THREE.Mesh[] {
+  const color = picked ?? STAIR_COLOR
   // Every other step is a shade apart, so the steps can be told apart from above. Dark colours go lighter.
   const light = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l
-  const tops = [color, tint(color, light < 0.2 ? 0.05 : -0.04)]
-  const sides = mat(s.color ?? RISER, 0.85, 0, { side: THREE.DoubleSide })
-  steps.forEach((poly, i) => {
-    const top = (i + 1) * riser * (s.direction === 'down' ? -1 : 1)
+  const shades = [color, tint(color, light < 0.2 ? 0.05 : -0.04)]
+  // Both sides are drawn so that a step cut through by "Cut walls" does not look hollow.
+  const sides = mat(picked ?? RISER, 0.85, 0, { side: THREE.DoubleSide })
+  return steps.map((poly, i) => {
+    const top = tops[i]
     // Two steps deep: solid from the side, and nothing left standing where the walls are cut.
     const from = Math.max(bottom, top - riser * 2)
     const geo = new THREE.ExtrudeGeometry(planShape(poly), { depth: top - from, bevelEnabled: false }).rotateX(-Math.PI / 2)
-    const mesh = new THREE.Mesh(geo, [mat(tops[i % 2], 0.6, 0, { side: THREE.DoubleSide }), sides])
+    const mesh = new THREE.Mesh(geo, [mat(shades[i % 2], 0.6, 0, { side: THREE.DoubleSide }), sides])
     mesh.position.y = from
     mesh.castShadow = true
     mesh.receiveShadow = true
-    g.add(mesh)
+    return mesh
   })
-  if (s.direction === 'down' && steps.length) {
-    // The sides of the opening.
-    const o = stairOutline(s)
-    const quads = o.flatMap(([x1, y1], i) => { const [x2, y2] = o[(i + 1) % o.length]; return [x1, 0, y1, x1, bottom, y1, x2, bottom, y2, x1, 0, y1, x2, bottom, y2, x2, 0, y2] })
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(quads, 3))
-    geo.computeVertexNormals()
-    const well = new THREE.Mesh(geo, mat(WELL, 0.95, 0, { side: THREE.DoubleSide }))
-    well.receiveShadow = true
-    g.add(well)
-  }
+}
+
+/** The sides of an opening for stairs, between two heights. */
+function wellMesh(o: Vec2[], top: number, bottom: number): THREE.Mesh {
+  const quads = o.flatMap(([x1, y1], i) => { const [x2, y2] = o[(i + 1) % o.length]; return [x1, top, y1, x1, bottom, y1, x2, bottom, y2, x1, top, y1, x2, bottom, y2, x2, top, y2] })
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(quads, 3))
+  geo.computeVertexNormals()
+  const well = new THREE.Mesh(geo, mat(WELL, 0.95, 0, { side: THREE.DoubleSide }))
+  well.receiveShadow = true
+  return well
+}
+
+/** Stairs on a floor that is shown by itself. */
+function stairGroup(s: Stair, ceiling: number): THREE.Group {
+  const g = new THREE.Group()
+  g.userData.stairId = s.id
+  const steps = stairSteps(s), down = s.direction === 'down'
+  const riser = stairRiser(steps.length, ceiling), bottom = down ? -riser * (steps.length + 1) : 0
+  if (steps.length) g.add(...stepMeshes(steps, steps.map((_, i) => (i + 1) * riser * (down ? -1 : 1)), bottom, riser, s.color))
+  if (down && steps.length) g.add(wellMesh(stairOutline(s), 0, bottom))
+  return g
+}
+
+/** Stairs up to the floor above, with the edge of the opening they come out of. */
+function flightGroup(f: Flight): THREE.Group {
+  const g = new THREE.Group()
+  if (f.steps.length) g.add(...stepMeshes(f.steps, f.steps.map((_, i) => (i + 1) * f.riser), 0, f.riser, f.color), wellMesh(f.outline, f.rise, f.rise - SLAB - 0.015))
   return g
 }
 
 function floorMesh(room: Room, holes: Vec2[][]): THREE.Mesh {
-  const geo = cutHoles(new THREE.ShapeGeometry(planShape(room.polygon)), holes)
+  const geo = cutHoles(new THREE.ShapeGeometry(planShape(room.polygon)), flipped(holes))
   geo.rotateX(-Math.PI / 2)
   const tex = floorTexture(room.floor, room.floorColor)
   const m = new THREE.MeshStandardMaterial({ color: tex ? '#ffffff' : room.floorColor, map: tex ?? undefined, roughness: room.floor === 'marble' ? 0.25 : room.floor === 'carpet' ? 1 : 0.7 })
@@ -196,16 +214,19 @@ export interface HomeObjects {
   doors: MovingDoor[]
 }
 
-export function buildHome(p: Project): HomeObjects {
+/** Builds one floor: by itself, or as it is in the whole house when its `storey` is given. */
+export function buildHome(plan: Pick<Project, 'walls' | 'openings' | 'stairs' | 'rooms' | 'ceilingHeight'>, storey?: Storey): HomeObjects {
+  const p = storey ? { ...plan, stairs: storey.loose, walls: houseWalls(storey) } : plan
   const root = new THREE.Group(); root.name = 'Home'
   const floors = new THREE.Group(); floors.name = 'Floors'
   const walls = new THREE.Group(); walls.name = 'Walls'
   const openings = new THREE.Group(); openings.name = 'Openings'
   const stairs = new THREE.Group(); stairs.name = 'Stairs'
   const doors: MovingDoor[] = []
-  const holes = stairwells(p.stairs)
+  const holes = [...stairwells(p.stairs), ...(storey?.floorHoles ?? [])]
   for (const r of p.rooms) if (r.polygon.length >= 3) floors.add(floorMesh(r, holes))
   for (const s of p.stairs ?? []) stairs.add(stairGroup(s, p.ceilingHeight))
+  for (const f of storey?.flights ?? []) stairs.add(flightGroup(f))
   for (const w of p.walls) {
     if (wallLength(w) < 0.01) continue
     const own = p.openings.filter((o) => o.wallId === w.id)

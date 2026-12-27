@@ -7,13 +7,14 @@ import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/OrbitControls.js'
-import { Box, Footprints, Map as MapIcon, Pencil, RotateCcw, Share2, Sofa } from 'lucide-react'
+import { Box, Footprints, Layers, Map as MapIcon, Pencil, RotateCcw, Share2, Sofa } from 'lucide-react'
+import { floorName, floorsOf, openFloorId, wholePlan, withAllStairs } from '../../core/floors'
 import { labelPoint, roomAreaText } from '../../core/geometry'
-import { viewPresets, type CameraPreset } from '../../core/cameras'
+import { overviewPreset, viewPresets, type CameraPreset } from '../../core/cameras'
 import { planSvg } from '../../core/plansvg'
 import { useStore } from '../store'
 import { SharePanel } from './SharePanel'
-import { Furniture, Ground, Home, Registrar, sceneRegistry } from './Viewer3D'
+import { Furniture, Home, HomeGround, OtherFloors, Registrar, sceneRegistry, useHouse } from './Viewer3D'
 
 type Command = { kind: 'goto'; preset: CameraPreset; instant?: boolean } | { kind: 'zoom'; k: number }
 interface Frame { top: number; bottom: number }
@@ -38,11 +39,11 @@ function Environment() {
   return null
 }
 
-function Rig({ bus, lowWalls, frame }: { bus: React.MutableRefObject<Command[]>; lowWalls: boolean; frame: React.MutableRefObject<Frame> }) {
+function Rig({ bus, lowWalls, cutAt, frame }: { /** Height of the floor whose walls are lowered. */ cutAt: number; bus: React.MutableRefObject<Command[]>; lowWalls: boolean; frame: React.MutableRefObject<Frame> }) {
   const { camera, gl, controls, size } = useThree() as unknown as { camera: THREE.PerspectiveCamera; gl: THREE.WebGLRenderer; controls: OrbitControlsImpl | null; size: { width: number; height: number } }
   const tween = useRef<{ p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; f0: number; f1: number; start: number; ms: number } | null>(null)
   const lastShift = useRef<number | null>(null)
-  useEffect(() => { gl.clippingPlanes = lowWalls ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.3)] : [] }, [lowWalls, gl])
+  useEffect(() => { gl.clippingPlanes = lowWalls ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), cutAt + 1.3)] : [] }, [lowWalls, cutAt, gl])
   useEffect(() => () => { gl.clippingPlanes = [] }, [gl])
   useFrame(() => {
     const target = controls?.target ?? new THREE.Vector3()
@@ -149,7 +150,16 @@ export function ViewMode() {
   const project = useStore((s) => s.project)!
   const showFurniture = useStore((s) => s.showFurniture)
   const toggle = useStore((s) => s.toggle)
-  const presets = useMemo(() => viewPresets(project), [project])
+  const showFloor = useStore((s) => s.showFloor)
+  const floors = useMemo(() => floorsOf(project), [project]), openId = openFloorId(project)
+  const house = useHouse()
+  const presets = useMemo(() => {
+    if (!house) return viewPresets(project).map((p) => (p.id === 'overview' && floors.length > 1 ? { ...p, label: 'Whole floor' } : p))
+    // The whole house: from further away, looking at its middle.
+    const p = overviewPreset(wholePlan(project)), middle = (house.bottom + house.roof) / 2, k = 1.6
+    const [tx, , tz] = p.target
+    return [{ ...p, pos: [tx + (p.pos[0] - tx) * k, middle + p.pos[1] * k, tz + (p.pos[2] - tz) * k] as CameraPreset['pos'], target: [tx, middle, tz] as CameraPreset['target'] }]
+  }, [project, house, floors])
   // Phones show names only for the rooms that have a button, so the whole-home view stays readable.
   const mainIds = useMemo(() => new Set(presets.map((p) => p.id.replace(/^room-/, ''))), [presets])
   const [mode, setMode] = useState<'3d' | '2d'>('3d')
@@ -162,7 +172,7 @@ export function ViewMode() {
   const frame = useRef<Frame>({ top: 0, bottom: innerHeight })
   const zoomEl = useRef<HTMLDivElement>(null)
   const labelEls = useRef(new Map<string, HTMLDivElement>())
-  const drawn = useMemo(() => planSvg(project), [project])
+  const drawn = useMemo(() => planSvg(withAllStairs(project)), [project])
   const hasOriginal = Boolean(project.image?.dataUrl)
 
   const goto = (id: string, instant = false) => {
@@ -180,8 +190,9 @@ export function ViewMode() {
     onResize()
     addEventListener('resize', onResize)
     return () => removeEventListener('resize', onResize)
-  }, [mode])
-  useEffect(() => { goto('overview', true) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, floors.length, presets.length])
+  const all = Boolean(house)
+  useEffect(() => { goto('overview', true) }, [all, openId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- 2D: pan and zoom ----------
   const stage = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null)
@@ -245,6 +256,8 @@ export function ViewMode() {
   const zoomOut = () => (mode === '2d' ? zoomAt(innerWidth / 2, (frame.current.top + frame.current.bottom) / 2, 1 / 1.35) : bus.current.push({ kind: 'zoom', k: 1.38 }))
   const reset = () => (mode === '2d' ? fit() : goto(place))
   const close = () => useStore.setState({ viewOpen: false })
+  const roomCount = floors.reduce((n, f) => n + f.rooms.length, 0), pieceCount = floors.reduce((n, f) => n + f.furniture.length, 0)
+  const showAll = (on: boolean) => { if (on !== useStore.getState().allFloors) toggle('allFloors') }
 
   return (
     <div className="fixed inset-0 z-40 bg-gradient-to-b from-[#eef0ef] to-[#e4e1da] text-[#1f1d1a]" data-testid="view-mode">
@@ -255,15 +268,16 @@ export function ViewMode() {
           <directionalLight position={[-10, 18, 9]} intensity={1.8} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.02}>
             <orthographicCamera attach="shadow-camera" args={[-20, 20, 20, -20, 0.5, 80]} />
           </directionalLight>
-          <Ground />
+          <HomeGround />
           <Home />
+          <OtherFloors />
           <Furniture />
           <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI * 0.495} />
           <Registrar />
-          <Rig bus={bus} lowWalls={lowWalls} frame={frame} />
-          {names && <RoomLabels els={labelEls} lowWalls={lowWalls} mainIds={mainIds} />}
+          <Rig bus={bus} lowWalls={lowWalls} cutAt={house?.top ?? 0} frame={frame} />
+          {names && !house && <RoomLabels els={labelEls} lowWalls={lowWalls} mainIds={mainIds} />}
         </Canvas>
-        {names && (
+        {names && !house && (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
             {project.rooms.filter((r) => r.polygon.length >= 3).map((r) => (
               <div key={r.id} ref={(el) => { if (el) labelEls.current.set(r.id, el); else labelEls.current.delete(r.id) }} style={{ display: 'none' }}
@@ -287,10 +301,10 @@ export function ViewMode() {
 
       <div data-view-card className="absolute left-3 right-3 top-3 z-10 rounded-2xl border border-[#d6d1c7] bg-white px-4 py-3 shadow-[0_6px_24px_rgba(0,0,0,0.08)] sm:right-auto sm:max-w-[330px]">
         <h1 className="text-base font-bold leading-snug sm:text-lg">{project.name}</h1>
-        <p className="mt-0.5 text-sm text-[#5d5850]">{project.rooms.length} rooms{project.furniture.length ? `, ${project.furniture.length} pieces of furniture` : ''}.<span className="hidden sm:inline"> Use the buttons at the bottom. Drag the picture to look around.</span></p>
+        <p className="mt-0.5 text-sm text-[#5d5850]">{floors.length > 1 ? `${floors.length} floors, ` : ''}{roomCount} rooms{pieceCount ? `, ${pieceCount} pieces of furniture` : ''}.<span className="hidden sm:inline"> Use the buttons at the bottom. Drag the picture to look around.</span></p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           <button onClick={() => setSharing(true)} className={`${cardButton} border-[#234c41] bg-[#234c41] text-white`} data-testid="view-share"><Share2 size={15} /> Share</button>
-          {!project.furniture.length && project.rooms.length > 0 && <button onClick={() => useStore.setState({ addOpen: true })} className={`${cardButton} border-[#d6d1c7] hover:border-[#b9b2a5]`} data-testid="view-add"><Sofa size={15} /> Add furniture</button>}
+          {!pieceCount && project.rooms.length > 0 && <button onClick={() => useStore.setState({ addOpen: true })} className={`${cardButton} border-[#d6d1c7] hover:border-[#b9b2a5]`} data-testid="view-add"><Sofa size={15} /> Add furniture</button>}
           <button onClick={close} className={`${cardButton} border-[#d6d1c7] hover:border-[#b9b2a5]`} data-testid="view-close"><Pencil size={15} /> Edit</button>
         </div>
       </div>
@@ -305,12 +319,18 @@ export function ViewMode() {
       </div>
 
       <nav data-view-dock aria-label="Controls" className="absolute bottom-3 left-1/2 z-10 grid w-[min(900px,calc(100vw-24px))] -translate-x-1/2 gap-1.5 rounded-[20px] border border-[#d6d1c7] bg-white p-2 shadow-[0_8px_30px_rgba(0,0,0,0.12)] sm:gap-2 sm:p-2.5" style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom))' }}>
-        <div className={`grid gap-1.5 sm:gap-2 ${project.rooms.length ? 'grid-cols-3' : 'grid-cols-2'}`} role="group" aria-label="What to show">
+        <div className={`grid gap-1.5 sm:gap-2 ${roomCount ? 'grid-cols-3' : 'grid-cols-2'}`} role="group" aria-label="What to show">
           <Choice big label="3D model" icon={<Box size={22} />} on={mode === '3d'} onClick={() => setMode('3d')} testId="view-mode-3d" />
-          {project.rooms.length > 0 && <Choice big label="Walk inside" icon={<Footprints size={22} className="flex-none" />} on={false} onClick={() => useStore.setState({ walkOpen: { room: place.replace(/^room-/, '') } })} testId="view-walk" />}
+          {roomCount > 0 && <Choice big label="Walk inside" icon={<Footprints size={22} className="flex-none" />} on={false} onClick={() => useStore.setState({ walkOpen: { room: place.replace(/^room-/, '') } })} testId="view-walk" />}
           <Choice big label="Floor plan" icon={<MapIcon size={22} />} on={mode === '2d'} onClick={() => setMode('2d')} testId="view-mode-2d" />
         </div>
-        {mode === '3d' ? (
+        {floors.length > 1 && (
+          <div className="flex gap-1.5 overflow-x-auto sm:gap-2" role="group" aria-label="Floors">
+            {floors.map((f) => <div key={f.id} className="grid min-w-[104px] flex-1"><Choice label={floorName(f)} on={!(house && mode === '3d') && f.id === openId} onClick={() => { showAll(false); showFloor(f.id) }} testId={`view-floor-${f.level}`} /></div>)}
+            {mode === '3d' && <div className="grid min-w-[104px] flex-1"><Choice label="All floors" icon={<Layers size={18} className="flex-none" />} on={all} onClick={() => showAll(true)} testId="view-floor-all" /></div>}
+          </div>
+        )}
+        {mode === '3d' && house ? null : mode === '3d' ? (
           <div className="grid grid-cols-3 gap-1.5 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none sm:gap-2" role="group" aria-label="Go to a room">
             {presets.map((p) => <Choice key={p.id} label={p.label} on={place === p.id} onClick={() => goto(p.id)} testId={`view-place-${p.id}`} />)}
           </div>
@@ -320,9 +340,9 @@ export function ViewMode() {
             <Choice label="Original plan" on={plan === 'original'} onClick={() => setPlan('original')} testId="view-plan-original" />
           </div>
         ) : null}
-        <div className={`grid gap-1.5 sm:gap-2 ${mode === '3d' ? 'grid-cols-3' : 'grid-cols-2'}`} role="group" aria-label="Show or hide">
+        <div className={`grid gap-1.5 sm:gap-2 ${mode === '3d' && !house ? 'grid-cols-3' : 'grid-cols-2'}`} role="group" aria-label="Show or hide">
           <Switch label="Furniture" on={showFurniture} onClick={() => toggle('showFurniture')} testId="view-furniture" />
-          <Switch label="Room names" on={names} onClick={() => setNames(!names)} testId="view-names" />
+          {!(house && mode === '3d') && <Switch label="Room names" on={names} onClick={() => setNames(!names)} testId="view-names" />}
           {mode === '3d' && <Switch label="Low walls" on={lowWalls} onClick={() => setLowWalls(!lowWalls)} testId="view-walls" />}
         </div>
       </nav>

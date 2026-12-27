@@ -1,3 +1,4 @@
+import { checkedProject } from '../core/floors'
 import type { Project } from '../core/types'
 import { download, slug } from './exports'
 
@@ -6,7 +7,5 @@ export function saveProjectFile(p: Project) {
 }
 
 export async function readProjectFile(file: File): Promise<Project> {
-  const data = JSON.parse(await file.text())
-  if (data?.version !== 1 || !Array.isArray(data.walls) || !Array.isArray(data.rooms)) throw new Error('This is not a Floorimate project file.')
-  return { furniture: [], openings: [], ...data } as Project
+  return checkedProject(JSON.parse(await file.text()), 'This is not a Floorimate project file.')
 }

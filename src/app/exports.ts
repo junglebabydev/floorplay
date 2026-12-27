@@ -1,6 +1,7 @@
 // Image, PDF and CAD exports. Free exports carry the "Made with Floorimate" mark.
 import { pointInPolygon } from '../core/geometry'
 import { arcAnglesYUp, planDrawing, type Drawing, type Layer } from '../core/drawing'
+import { floorName, floorsOf, openFloor, withAllStairs } from '../core/floors'
 import { toDXF } from '../core/dxf'
 import type { Project } from '../core/types'
 import { exportGLB } from '../three/scene'
@@ -42,8 +43,10 @@ export async function imageFile(p: Project, mark: boolean): Promise<File> {
 }
 
 export function dxfFile(p: Project, mark: boolean): File {
-  const dxf = toDXF(planDrawing(p, { furniture: true }), { title: p.name, note: mark ? `${WATERMARK} - ${BRAND.site}` : undefined })
-  return fileOf(dxf, `${slug(p.name)}.dxf`, 'application/dxf')
+  // One drawing is one floor.
+  const title = p.otherFloors?.length ? `${p.name} - ${floorName(p.floor!)}` : p.name
+  const dxf = toDXF(planDrawing(withAllStairs(p), { furniture: true }), { title, note: mark ? `${WATERMARK} - ${BRAND.site}` : undefined })
+  return fileOf(dxf, `${slug(title)}.dxf`, 'application/dxf')
 }
 
 // ---------- Plan drawing on a canvas (for the PDF) ----------
@@ -127,51 +130,61 @@ export async function pdfFile(p: Project, mark: boolean): Promise<File> {
     doc.text(mark ? `${WATERMARK} · ${BRAND.site}` : p.name, M, H - 6)
     doc.text(new Date().toLocaleDateString(), W - M, H - 6, { align: 'right' })
   }
-  // Page 1: the plan with numbered pieces.
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(31, 29, 26)
-  doc.text(p.name, M, M + 4)
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(93, 88, 80)
-  doc.text(`${p.furniture.length} pieces of furniture, numbered on the plan and listed on the next page. Sizes in centimetres.`, M, M + 10)
-  const plan = drawPlan(planDrawing(p, { furniture: true, numbered: true }), 2600)
-  const boxW = W - M * 2, boxH = H - M * 2 - 18
-  const k = Math.min(boxW / plan.width, boxH / plan.height)
-  const pw = plan.width * k, ph = plan.height * k
-  doc.addImage(plan.toDataURL('image/png'), 'PNG', M + (boxW - pw) / 2, M + 14 + (boxH - ph) / 2, pw, ph, 'plan', 'FAST')
-  if (mark) {
-    doc.setFontSize(10); doc.setTextColor(47, 111, 94); doc.setFont('helvetica', 'bold')
-    doc.text(WATERMARK, W - M, M + 4, { align: 'right' })
-  }
-  footer()
-  // Page 2+: the list.
-  doc.addPage()
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(31, 29, 26)
-  doc.text('What goes where', M, M + 4)
-  const cols = [M, M + 12, M + 112, M + 182]
-  let y = M + 14
-  const header = () => {
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(93, 88, 80)
-    ;['#', 'Piece', 'Room', 'Size (W x D x H cm)'].forEach((t, i) => doc.text(t, cols[i], y))
-    y += 3; doc.setDrawColor(220); doc.line(M, y, W - M, y); y += 5
-  }
-  header()
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(31, 29, 26)
-  p.furniture.forEach((f, i) => {
-    if (y > H - 16) { footer(); doc.addPage(); y = M + 6; header(); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(31, 29, 26) }
-    const cm = (v: number) => Math.round(v * 100)
-    doc.text(String(i + 1), cols[0], y)
-    doc.text(doc.splitTextToSize(f.name, 96)[0], cols[1], y)
-    doc.text(roomOf(p, f.x, f.y), cols[2], y)
-    doc.text(`${cm(f.w)} x ${cm(f.d)} x ${cm(f.h)}`, cols[3], y)
-    y += 6.2
+  const ink = () => { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(31, 29, 26) }
+  // A home with several floors gets a plan and a list for each. Empty floors are left out.
+  const floors = floorsOf(p), drawn = floors.filter((f) => f.walls.length || f.rooms.length || f.furniture.length)
+  const pages = floors.length > 1 && drawn.length ? drawn : [floors[0]]
+  pages.forEach((floor, n) => {
+    const here = openFloor(p, floor.id), title = floors.length > 1 ? `${p.name}: ${floorName(floor)}` : p.name
+    if (n) doc.addPage()
+    // First the plan with numbered pieces.
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(31, 29, 26)
+    doc.text(title, M, M + 4)
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(93, 88, 80)
+    const count = here.furniture.length
+    doc.text(count || floors.length === 1 ? `${count} pieces of furniture, numbered on the plan and listed on the next page. Sizes in centimetres.` : 'No furniture on this floor yet.', M, M + 10)
+    const plan = drawPlan(planDrawing(withAllStairs(here), { furniture: true, numbered: true }), 2600)
+    const boxW = W - M * 2, boxH = H - M * 2 - 18
+    const k = Math.min(boxW / plan.width, boxH / plan.height)
+    const pw = plan.width * k, ph = plan.height * k
+    doc.addImage(plan.toDataURL('image/png'), 'PNG', M + (boxW - pw) / 2, M + 14 + (boxH - ph) / 2, pw, ph, `plan-${n}`, 'FAST')
+    if (mark) {
+      doc.setFontSize(10); doc.setTextColor(47, 111, 94); doc.setFont('helvetica', 'bold')
+      doc.text(WATERMARK, W - M, M + 4, { align: 'right' })
+    }
+    footer()
+    if (!count && floors.length > 1) return
+    // Then the list.
+    doc.addPage()
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(31, 29, 26)
+    doc.text(floors.length > 1 ? `What goes where: ${floorName(floor)}` : 'What goes where', M, M + 4)
+    const cols = [M, M + 12, M + 112, M + 182]
+    let y = M + 14
+    const header = () => {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(93, 88, 80)
+      ;['#', 'Piece', 'Room', 'Size (W x D x H cm)'].forEach((t, i) => doc.text(t, cols[i], y))
+      y += 3; doc.setDrawColor(220); doc.line(M, y, W - M, y); y += 5
+    }
+    header()
+    ink()
+    here.furniture.forEach((f, i) => {
+      if (y > H - 16) { footer(); doc.addPage(); y = M + 6; header(); ink() }
+      const cm = (v: number) => Math.round(v * 100)
+      doc.text(String(i + 1), cols[0], y)
+      doc.text(doc.splitTextToSize(f.name, 96)[0], cols[1], y)
+      doc.text(roomOf(here, f.x, f.y), cols[2], y)
+      doc.text(`${cm(f.w)} x ${cm(f.d)} x ${cm(f.h)}`, cols[3], y)
+      y += 6.2
+    })
+    footer()
   })
-  footer()
   return fileOf(doc.output('blob'), `${slug(p.name)}-plan.pdf`, 'application/pdf')
 }
 
 // ---------- 3D model ----------
 
 export async function modelFile(p: Project): Promise<File> {
-  const objs = [sceneRegistry.home, sceneRegistry.furniture].filter((o) => o !== undefined)
+  const objs = [sceneRegistry.home, sceneRegistry.rest, sceneRegistry.furniture].filter((o) => o !== undefined)
   if (!objs.length) throw new Error('Open the 3D view once before exporting.')
   return fileOf(await exportGLB(objs), `${slug(p.name)}.glb`, 'model/gltf-binary')
 }

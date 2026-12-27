@@ -6,11 +6,12 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Camera, Footprints, X } from 'lucide-react'
 import { homeBounds } from '../../core/cameras'
+import { floorName, footing, openFloorId, storeyHeight, storeysOf, wholePlan, type Storey } from '../../core/floors'
 import { pointInPolygon } from '../../core/geometry'
 import { sunDirection } from '../../core/light'
-import { EYE, roomSpot, walkBlocks, walkFree, walkRooms, walkStep, type Blocks, type Spot } from '../../core/walk'
+import { EYE, roomSpot, storeyBlocks, walkFree, walkRooms, walkStep, type Blocks, type Spot } from '../../core/walk'
 import type { Vec2 } from '../../core/types'
-import { buildInterior } from '../../three/interior'
+import { buildInterior, type Interior as InteriorFloor } from '../../three/interior'
 import { skyTexture } from '../../three/textures'
 import { onTouch } from '../device'
 import { useStore } from '../store'
@@ -23,15 +24,22 @@ const KEYS: Record<string, [forward: number, side: number, turn: number]> = {
 }
 
 /** Everything the controls change between frames, kept out of React so moving stays smooth. */
-interface Walker { at: Vec2; facing: number; tilt: number; keys: Set<string>; fast: boolean; stick: Vec2; speed: Vec2; wake: () => void }
+interface Walker { at: Vec2; /** Which floor, and the height of the feet: where they are, and as shown while they catch up. */ storey: number; y: number; climbing: boolean; shown: number; facing: number; tilt: number; keys: Set<string>; fast: boolean; stick: Vec2; speed: Vec2; wake: () => void }
+
+const NOWHERE: Vec2 = [1e6, 1e6]
+/** Two floors may have rooms with the same id. */
+const roomKey = (storey: number, id: string) => `${storey}:${id}`
 
 const dialogOpen = () => { const s = useStore.getState(); return s.renderOpen || s.settingsOpen || s.proOpen != null }
 
-function Daylight({ phone }: { phone: boolean }) {
+function Daylight({ phone, house, start }: { phone: boolean; house: Storey[]; start: number }) {
   const { gl, scene } = useThree()
   const project = useStore((s) => s.project)!
-  const { centre: [cx, cy], span } = useMemo(() => homeBounds(project), [project])
-  const sun = useMemo(() => sunDirection(project), [project])
+  const { centre: [cx, cy], span: wide } = useMemo(() => homeBounds(wholePlan(project)), [project])
+  const last = house[house.length - 1], roof = last.elevation + storeyHeight(last.floor), bottom = house[0].elevation
+  // Room for a house that is taller than it is wide.
+  const span = house.length > 1 ? Math.max(wide, roof - bottom) + (roof - bottom) * 0.4 : wide
+  const sun = useMemo(() => sunDirection(house[start].floor), [house, start])
   const light = useRef<THREE.DirectionalLight>(null)
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl)
@@ -59,13 +67,18 @@ function Daylight({ phone }: { phone: boolean }) {
   )
 }
 
-function Interior({ walker, blocks, phone, onReady, onRoom }: { walker: React.MutableRefObject<Walker>; blocks: Blocks; phone: boolean; onReady: () => void; onRoom: (id: string | null) => void }) {
+function Interior({ walker, house, blocks, phone, onReady, onRoom }: { walker: React.MutableRefObject<Walker>; house: Storey[]; blocks: Blocks[]; phone: boolean; onReady: () => void; onRoom: (storey: number, id: string | null) => void }) {
   const project = useStore((s) => s.project)!
   const showFurniture = useStore((s) => s.showFurniture)
   const { gl, invalidate } = useThree()
-  const inside = useMemo(() => buildInterior(project, { cell: phone ? 0.3 : 0.25, furniture: showFurniture }), [project, showFurniture, phone])
+  const inside = useMemo(() => {
+    const floors: InteriorFloor[] = house.map((s) => buildInterior(s, { cell: phone ? 0.3 : 0.25, furniture: showFurniture }))
+    const root = new THREE.Group()
+    root.add(...floors.map((f) => f.root))
+    return { root, floors }
+  }, [house, showFurniture, phone])
   const throughWalls = useStore((s) => s.throughWalls)
-  const bounds = useMemo(() => homeBounds(project), [project])
+  const bounds = useMemo(() => homeBounds(wholePlan(project)), [project])
   const room = useRef<string | null>(null)
   useEffect(() => {
     // Only doors move, so the sun's shadows are drawn again just for them.
@@ -75,13 +88,20 @@ function Interior({ walker, blocks, phone, onReady, onRoom }: { walker: React.Mu
     walker.current.wake = invalidate
     invalidate()
     let timer = 0
+    // The floor you stand on first, then the ones next to it.
+    const start = walker.current.storey
+    const todo = inside.floors.map((f, i) => ({ f, far: Math.abs(i - start) })).sort((a, b) => a.far - b.far).map(({ f }) => f.bake)
     const work = () => {
       const until = performance.now() + 18
-      while (performance.now() < until) if (inside.bake.next().done) { onReady(); invalidate(); return }
+      while (performance.now() < until) if (todo[0].next().done) {
+        todo.shift()
+        invalidate()
+        if (!todo.length) { onReady(); return }
+      }
       timer = window.setTimeout(work, 0)
     }
     timer = window.setTimeout(work, 30)
-    return () => { clearTimeout(timer); gl.shadowMap.autoUpdate = true; inside.dispose() }
+    return () => { clearTimeout(timer); gl.shadowMap.autoUpdate = true; inside.floors.forEach((f) => f.dispose()) }
   }, [inside]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useFrame(({ camera, size }, delta) => {
@@ -97,19 +117,29 @@ function Interior({ walker, blocks, phone, onReady, onRoom }: { walker: React.Mu
     w.speed = [w.speed[0] + (goal[0] - w.speed[0]) * ease, w.speed[1] + (goal[1] - w.speed[1]) * ease]
     const moving = Math.hypot(...w.speed) > 0.01
     const step: Vec2 = [w.speed[0] * dt, w.speed[1] * dt]
-    if (moving) w.at = throughWalls ? walkFree(w.at, step, bounds) : walkStep(w.at, step, blocks)
-    else w.speed = [0, 0]
-    const doors = inside.moveDoors(w.at, dt)
+    if (moving) {
+      // In short pieces, so no step of the stairs is skipped.
+      const n = Math.ceil(Math.hypot(...step) / 0.08) || 1, part: Vec2 = [step[0] / n, step[1] / n]
+      for (let i = 0; i < n; i++) {
+        w.at = throughWalls ? walkFree(w.at, part, bounds) : walkStep(w.at, part, blocks[w.storey])
+        Object.assign(w, footing(house, w, w.at))
+      }
+    } else w.speed = [0, 0]
+    w.shown += (w.y - w.shown) * (1 - Math.exp(-dt * 9))
+    const rising = Math.abs(w.y - w.shown) > 0.002
+    if (!rising) w.shown = w.y
+    const doors = inside.floors.map((f, i) => f.moveDoors(i === w.storey ? w.at : NOWHERE, dt)).some(Boolean)
     if (doors) gl.shadowMap.needsUpdate = true
 
     const cam = camera as THREE.PerspectiveCamera, fov = size.width < size.height ? 74 : 62
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix() }
-    cam.position.set(w.at[0], EYE, w.at[1])
+    cam.position.set(w.at[0], w.shown + EYE, w.at[1])
     cam.rotation.set(w.tilt, -w.facing - Math.PI / 2, 0, 'YXZ')
-    const now = project.rooms.find((r) => r.polygon.length >= 3 && pointInPolygon(w.at, r.polygon))?.id ?? null
-    if (now !== room.current) { room.current = now; onRoom(now) }
+    const now = house[w.storey].floor.rooms.find((r) => r.polygon.length >= 3 && pointInPolygon(w.at, r.polygon))?.id ?? null
+    const key = roomKey(w.storey, now ?? '')
+    if (key !== room.current) { room.current = key; onRoom(w.storey, now) }
     // Still pictures are not drawn again, which saves the phone's battery.
-    if (moving || doors || turn || l) invalidate()
+    if (moving || rising || doors || turn || l) invalidate()
   })
   return <primitive object={inside.root} />
 }
@@ -145,19 +175,23 @@ export function WalkMode() {
   const toggle = useStore((s) => s.toggle)
   const showFurniture = useStore((s) => s.showFurniture)
   const phone = useMemo(onTouch, [])
-  const rooms = useMemo(() => walkRooms(project), [project])
-  const names = useMemo(() => {
+  const house = useMemo(() => storeysOf(project), [project])
+  const rooms = useMemo(() => house.map((s) => {
     // Two rooms with one name get a number each, so the list can tell them apart.
     const seen = new Map<string, number>()
-    return new Map(rooms.map((r) => { const n = (seen.get(r.name) ?? 0) + 1; seen.set(r.name, n); return [r.id, n > 1 ? `${r.name} (${n})` : r.name] }))
-  }, [rooms])
-  const blocks = useMemo(() => walkBlocks(project, showFurniture), [project, showFurniture])
-  const spotIn = (id?: string): Spot => {
-    const room = rooms.find((r) => r.id === id) ?? rooms[0]
-    return room ? roomSpot(room, blocks) : { at: homeBounds(project).centre, facing: 0 }
+    return walkRooms(s.floor).map((r) => { const n = (seen.get(r.name) ?? 0) + 1; seen.set(r.name, n); return { room: r, name: n > 1 ? `${r.name} (${n})` : r.name } })
+  }), [house])
+  const blocks = useMemo(() => house.map((_, i) => storeyBlocks(house, i, showFurniture)), [house, showFurniture])
+  const start = useMemo(() => {
+    const open = house.findIndex((s) => s.floor.id === openFloorId(project))
+    return rooms[open].length ? open : Math.max(0, rooms.findIndex((r) => r.length))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const spotIn = (storey: number, id?: string): Spot & Pick<Walker, 'storey' | 'y' | 'climbing' | 'shown'> => {
+    const room = (rooms[storey].find((r) => r.room.id === id) ?? rooms[storey][0])?.room, y = house[storey].elevation
+    return { ...(room ? roomSpot(room, blocks[storey]) : { at: homeBounds(project).centre, facing: 0 }), storey, y, climbing: false, shown: y }
   }
   const walker = useRef<Walker>(null as unknown as Walker)
-  if (!walker.current) walker.current = { ...spotIn(first), tilt: -0.06, keys: new Set(), fast: false, stick: [0, 0], speed: [0, 0], wake: () => {} }
+  if (!walker.current) walker.current = { ...spotIn(start, first), tilt: -0.06, keys: new Set(), fast: false, stick: [0, 0], speed: [0, 0], wake: () => {} }
   const [room, setRoom] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
   const [moved, setMoved] = useState(false)
@@ -171,8 +205,9 @@ export function WalkMode() {
     w.tilt = THREE.MathUtils.clamp(w.tilt - dy * k, -1.25, 1.25)
     w.wake()
   }
-  const goto = (id: string) => {
-    Object.assign(walker.current, spotIn(id), { speed: [0, 0], tilt: -0.06 })
+  const goto = (key: string) => {
+    const [storey, ...id] = key.split(':')
+    Object.assign(walker.current, spotIn(+storey, id.join(':')), { speed: [0, 0], tilt: -0.06 })
     walker.current.wake()
   }
   const photo = () => {
@@ -182,7 +217,17 @@ export function WalkMode() {
     walker.current.stick = [0, 0]
     useStore.setState({ renderOpen: true })
   }
-  const close = () => useStore.setState({ walkOpen: null })
+  const arrive = (storey: number, id: string | null) => {
+    setRoom(id && roomKey(storey, id))
+    const floor = house[storey].floor.id
+    if (useStore.getState().walkOpen?.floor !== floor) useStore.setState({ walkOpen: { room: first, floor } })
+  }
+  /** Leaves on the floor where you are. */
+  const close = () => {
+    const floor = house[walker.current.storey].floor.id
+    useStore.setState({ walkOpen: null })
+    useStore.getState().showFloor(floor)
+  }
 
   useEffect(() => {
     useStore.getState().select(null)
@@ -241,24 +286,29 @@ export function WalkMode() {
     if (e.type === 'pointerup' && e.pointerType === 'mouse' && d.far < 5) Promise.resolve(surface.current?.requestPointerLock?.()).catch(() => {})
   }
 
+  const ground = house.find((s) => s.floor.level === 0)!
+  const known = room && rooms.flatMap((list, i) => list.map((r) => roomKey(i, r.room.id))).includes(room)
   const pill = 'rounded-full bg-[#1f1d1a]/80 px-4 py-2 text-center text-sm font-medium text-white'
   return (
     <div className="fixed inset-0 z-40 select-none bg-[#dfe6ea] text-[#1f1d1a]" data-testid="walk-mode">
-      <Canvas shadows frameloop="demand" dpr={phone ? [1, 1.75] : [1, 2]} camera={{ fov: 62, near: 0.04, far: 200, position: [walker.current.at[0], EYE, walker.current.at[1]] }} gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 0.95 }}>
-        <Daylight phone={phone} />
-        <Ground color="#a9b48f" />
-        <Interior walker={walker} blocks={blocks} phone={phone} onReady={() => setReady(true)} onRoom={setRoom} />
+      <Canvas shadows frameloop="demand" dpr={phone ? [1, 1.75] : [1, 2]} camera={{ fov: 62, near: 0.04, far: 200, position: [walker.current.at[0], walker.current.shown + EYE, walker.current.at[1]] }} gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 0.95 }}>
+        <Daylight phone={phone} house={house} start={start} />
+        <Ground color="#a9b48f" stairs={ground.loose} holes={ground.floorHoles} />
+        <Interior walker={walker} house={house} blocks={blocks} phone={phone} onReady={() => setReady(true)} onRoom={arrive} />
         <Registrar />
       </Canvas>
       <div ref={surface} data-testid="walk-surface" aria-label="Drag to look around" className={`absolute inset-0 touch-none ${locked ? 'cursor-none' : 'cursor-grab active:cursor-grabbing'}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
 
       <div className="absolute left-3 right-3 top-3 z-10 flex flex-wrap items-center gap-2 sm:right-auto" style={{ marginTop: 'env(safe-area-inset-top)' }}>
         <button onClick={close} data-testid="walk-close" className="flex min-h-[48px] items-center gap-1.5 rounded-[13px] border-2 border-[#d6d1c7] bg-white px-3.5 text-base font-semibold"><X size={18} /> Leave</button>
-        {rooms.length > 0 && (
-          <select aria-label="Go to a room" value={room && names.has(room) ? room : ''} onChange={(e) => { goto(e.target.value); e.target.blur() }} data-testid="walk-room"
+        {rooms.some((r) => r.length) && (
+          <select aria-label="Go to a room" value={known ? room : ''} onChange={(e) => { goto(e.target.value); e.target.blur() }} data-testid="walk-room"
             className="min-h-[48px] min-w-0 flex-1 truncate rounded-[13px] border-2 border-[#d6d1c7] bg-white px-3 text-base font-semibold sm:w-60 sm:flex-none">
             <option value="" disabled>Go to a room</option>
-            {rooms.map((r) => <option key={r.id} value={r.id}>{names.get(r.id)}</option>)}
+            {house.map((s, i) => {
+              const list = rooms[i].map((r) => <option key={r.room.id} value={roomKey(i, r.room.id)}>{r.name}</option>)
+              return house.length > 1 ? list.length > 0 && <optgroup key={s.floor.id} label={floorName(s.floor)}>{list}</optgroup> : list
+            })}
           </select>
         )}
         <button onClick={(e) => { toggle('throughWalls'); e.currentTarget.blur() }} aria-pressed={throughWalls} data-testid="walk-through" title="When this is off, walls, stairs and furniture stop you"
