@@ -75,9 +75,27 @@ export function validateFurniture(raw: unknown, roomNames: string[] = []): Furni
   }
 }
 
-export interface RoomFinishes { name: string; floor: FloorFinish; floorColor: string; wallColor: string }
+/** `image` is the number of the picture (from 0) that shows it best, when the model gave one. */
+export interface RoomFinishes { name: string; floor: FloorFinish; floorColor: string; wallColor: string; image?: number }
+/** A piece seen in pictures of the home. `box` is where it is in that picture, 0 to 1. */
+export interface SeenPiece extends FurnitureGuess { count: number; image?: number; box?: { x: number; y: number; w: number; h: number } }
+export interface HomeReading { rooms: RoomFinishes[]; furniture: SeenPiece[]; notes: string }
 
-export function validateFinishes(raw: unknown, roomNames: string[]): { rooms: RoomFinishes[]; notes: string } {
+const MAX_SEEN = 40, MAX_COUNT = 12
+/** Models are asked to number pictures from 1. */
+const picture = (v: unknown, images: number) => { const i = n(v); return i != null && Number.isInteger(i) && i >= 1 && i <= images ? { image: i - 1 } : {} }
+
+function seenPiece(o: Record<string, unknown>, roomNames: string[], images: number): SeenPiece {
+  const at = picture(o.image, images)
+  const [x1, x2] = [clamp1000(o.x1), clamp1000(o.x2)].sort((a, b) => a - b), [y1, y2] = [clamp1000(o.y1), clamp1000(o.y2)].sort((a, b) => a - b)
+  const boxed = 'image' in at && x2 - x1 >= 20 && y2 - y1 >= 20
+  return {
+    ...validateFurniture(o, roomNames), count: Math.max(1, Math.min(MAX_COUNT, Math.round(n(o.count) ?? 1))), ...at,
+    ...(boxed && { box: { x: x1 / 1000, y: y1 / 1000, w: (x2 - x1) / 1000, h: (y2 - y1) / 1000 } }),
+  }
+}
+
+export function validateFinishes(raw: unknown, roomNames: string[], images = 0): HomeReading {
   const r = rec(raw)
   const seen = new Set<string>()
   const rooms = arr(r.rooms).map(rec).flatMap((o) => {
@@ -85,7 +103,8 @@ export function validateFinishes(raw: unknown, roomNames: string[]): { rooms: Ro
     if (!roomNames.includes(name) || seen.has(name)) return []
     seen.add(name)
     const floor = (FLOOR_FINISH_LIST.includes(o.floor as FloorFinish) ? o.floor : 'plain') as FloorFinish
-    return [{ name, floor, floorColor: hex(o.floor_color, '#cbbba3'), wallColor: hex(o.wall_color, '#f1efea') }]
+    return [{ name, floor, floorColor: hex(o.floor_color, '#cbbba3'), wallColor: hex(o.wall_color, '#f1efea'), ...picture(o.image, images) }]
   })
-  return { rooms, notes: typeof r.notes === 'string' ? r.notes.slice(0, 300) : '' }
+  const furniture = arr(r.furniture).slice(0, MAX_SEEN).map((o) => seenPiece(rec(o), roomNames, images))
+  return { rooms, furniture, notes: typeof r.notes === 'string' ? r.notes.slice(0, 300) : '' }
 }

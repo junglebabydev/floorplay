@@ -18,7 +18,7 @@ export interface AIDeps {
 }
 
 /** Rounded up from the prices in the README, so the budget stops early rather than late. US dollars. */
-const COST = { home: 0.06, photo: 0.01, render: 0.08 }
+const COST = { home: 0.06, photo: 0.01, home_photos: 0.03, render: 0.08 }
 const JOBS = { home: ['floor plan', 'floor plans'], photo: ['photo reading', 'photo readings'], render: ['lifelike picture', 'lifelike pictures'] }
 const REFUSED: Record<Refusal, string> = {
   off: 'AI without a key is not switched on yet. Connect your own AI key to carry on.',
@@ -54,13 +54,13 @@ function images(v: unknown, max: number): ImageInput[] {
   return v.map(image)
 }
 
-type Prepared = { kind: 'home' | 'photo' | 'render'; run: (ai: AISettings, signal: AbortSignal) => Promise<unknown> }
+type Prepared = { kind: 'home' | 'photo' | 'render'; /** When it differs from the usual cost of its kind. */ cost?: number; run: (ai: AISettings, signal: AbortSignal) => Promise<unknown> }
 function prepare(b: Partial<Record<string, unknown>> & { job?: HostedRequest['job'] }): Prepared {
   const hint = text(b.hint, 500)
   switch (b.job) {
     case 'trace': { const im = image(b.image); return { kind: 'home', run: (ai, s) => tracePlan(ai, im, hint, s) } }
     case 'furniture': { const ims = images(b.images, 6), rooms = names(b.rooms); return { kind: 'photo', run: (ai, s) => identifyFurniture(ai, ims, hint, s, rooms) } }
-    case 'finishes': { const ims = images(b.images, 12), rooms = names(b.rooms); return { kind: 'photo', run: (ai, s) => readFinishes(ai, ims, rooms, s) } }
+    case 'finishes': { const ims = images(b.images, 12), rooms = names(b.rooms), sizes = names(b.sizes); return { kind: 'photo', cost: COST.home_photos, run: (ai, s) => readFinishes(ai, ims, rooms, s, sizes) } }
     case 'room': { const im = image(b.image), room = text(b.room, 80); return { kind: 'photo', run: (ai, s) => readRoomFinish(ai, im, room, s) } }
     case 'render': {
       const view = image(b.view)
@@ -90,7 +90,7 @@ export async function handleAI(req: Request, deps: AIDeps): Promise<Response> {
 
   const p = deps.ai.providers[deps.ai.active]
   const model = (job.kind === 'render' ? p.imageModel : job.kind === 'photo' ? p.photoModel : undefined) ?? p.model
-  const booking = await deps.reserve(user, job.kind, model, COST[job.kind])
+  const booking = await deps.reserve(user, job.kind, model, job.cost ?? COST[job.kind])
   if ('refused' in booking) return fail(booking.refused === 'off' ? 503 : 429, refusal(booking.refused, job.kind, booking.limit), 'rate')
 
   try {

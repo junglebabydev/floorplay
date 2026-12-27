@@ -1,9 +1,8 @@
 // Builds a furnished home from what a chat model (ChatGPT, Claude) traced and identified.
 // The chat model does the looking, using the person's own subscription; this does the geometry.
 import { z } from 'zod'
-import { arrangeFurniture } from '../src/core/arrange'
 import { FLOOR_FINISH_LIST, FURNITURE_KIND_LIST, FURNITURE_KINDS, FLOOR_FINISHES } from '../src/core/catalog'
-import { fixtureRooms, isFixture, placeFixture } from '../src/core/fixtures'
+import { furnish } from '../src/core/furnish'
 import { findClashes, pointInPolygon, polygonArea, roomAreaText } from '../src/core/geometry'
 import { normalizeTrace } from '../src/core/trace'
 import { emptyProject, uid, type FloorFinish, type FurnitureKind, type Project } from '../src/core/types'
@@ -94,17 +93,8 @@ export function buildHome(args: ShowHomeArgs): BuiltHome {
     return { room: g.room || undefined, item: { id: uid('item'), kind: g.kind as FurnitureKind, name: g.name, w: g.w, d: g.d, h: g.h, color: g.color, accent: g.accent, elevation: FURNITURE_KINDS[g.kind].elevation, sizeSource: 'estimate' as const } }
   })
   if (pieces.length) {
-    // Fittings first, one by one, so kitchen pieces line up; then everything that can go around them.
-    const unplaced: string[] = []
-    for (const { item, room } of pieces.filter((p) => isFixture(p.item.kind))) {
-      const named = project.rooms.filter((r) => r.name === room)
-      const placed = placeFixture(project, item, named.length ? named : fixtureRooms(project, item.kind))
-      if (placed) project.furniture.push(placed.item)
-      if (!placed?.fits) unplaced.push(item.name)
-    }
-    const rest = arrangeFurniture(project, pieces.filter((p) => !isFixture(p.item.kind)), project.furniture)
-    project.furniture = [...project.furniture, ...rest.items]
-    unplaced.push(...rest.unplaced)
+    const { items, unplaced } = furnish(project, pieces)
+    project.furniture = items
     if (unplaced.length) warnings.push(`No clear spot for: ${unplaced.join(', ')} (left in the middle of the room).`)
   }
 
