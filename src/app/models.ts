@@ -4,6 +4,7 @@ import { del, get, keys, set } from 'idb-keyval'
 import { FURNITURE_KINDS } from '../core/catalog'
 import { checkModelJob, modelsReady as canMake, startModelJob } from '../ai/hosted'
 import type { ImageInput } from '../ai/client'
+import { fromLibrary, libraryFile } from '../core/library'
 import { guessTurn } from '../core/modelfit'
 import { allPieces, editPiece } from '../core/pieces'
 import type { FurnitureItem, ModelRef, Project } from '../core/types'
@@ -16,6 +17,10 @@ const KEY = 'model:'
 const memory = new Map<string, Blob>()
 
 export async function getModel(id: string): Promise<Blob | undefined> {
+  if (fromLibrary(id)) {
+    const r = await fetch(`../furniture/${libraryFile(id)}`).catch(() => null)
+    return r?.ok ? r.blob() : undefined
+  }
   return memory.get(id) ?? (await get<Blob>(KEY + id).catch(() => undefined))
 }
 
@@ -28,6 +33,8 @@ export async function keepFile(file: Blob): Promise<string> {
 }
 
 const modelIds = (p: Project) => allPieces(p).flatMap((f) => (f.model ? [f.model.id] : []))
+/** The models that have to travel with a home. The library's are the same everywhere. */
+export const ownModels = (p: Project) => modelIds(p).filter((id) => !fromLibrary(id))
 
 // ---------- Drawing ----------
 
@@ -116,7 +123,7 @@ async function checkJobs() {
 
 export async function packModels(p: Project): Promise<Record<string, string> | undefined> {
   const out: Record<string, string> = {}
-  for (const id of new Set(modelIds(p))) {
+  for (const id of new Set(ownModels(p))) {
     const file = await getModel(id)
     if (!file) continue
     const bytes = new Uint8Array(await file.arrayBuffer())
