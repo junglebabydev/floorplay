@@ -183,8 +183,10 @@ export function convexOverlap(p: Vec2[], q: Vec2[], eps = 0.01): boolean {
 
 export function wallFootprint(w: Wall, from = 0, to = wallLength(w)): Vec2[] {
   const d = wallDir(w), n = wallNormal(w), h = w.thickness / 2
-  const s = add(w.a, scale(d, from)), e = add(w.a, scale(d, to))
-  return [add(s, scale(n, h)), add(e, scale(n, h)), add(e, scale(n, -h)), add(s, scale(n, -h))]
+  // The pieces of a curve meet edge to edge.
+  const [ma, mb] = w.curve ? [from === 0 ? w.curve.miter[0] * h : 0, Math.abs(to - wallLength(w)) < 1e-9 ? w.curve.miter[1] * h : 0] : [0, 0]
+  const at = (s: number, side: number) => add(add(w.a, scale(d, s)), scale(n, side * h))
+  return [at(from - ma, 1), at(to + mb, 1), at(to - mb, -1), at(from + ma, -1)]
 }
 
 /** Kinds of door that swing or fold to one side of the wall. */

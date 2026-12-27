@@ -2,6 +2,7 @@
 // Rooms share walls, so a wall another room needs stays and the room takes a piece of its own along. Where the room
 // lands on walls that are already there, they become one wall again.
 import { add, dist, dot, labelPoint, lerp, pointInPolygon, sub, wallDir, wallLength, wallNormal } from './geometry'
+import { freshCurves } from './curve'
 import { copyItems, inRoom, type Snap } from './move'
 import { markInRoom } from './marks'
 import { stairLabelPoint } from './stairs'
@@ -65,7 +66,7 @@ export function copyRoom(p: Project, room: Room): RoomPart {
   const parts = p.walls.flatMap((w) => around(w, room).map((s) => cut(w, s, p.openings.filter((o) => o.wallId === w.id), uid('wall'))))
   return {
     room: { ...room, id: uid('room'), polygon: room.polygon.map((q) => [...q] as Vec2) },
-    walls: parts.map((c) => c.wall),
+    walls: freshCurves(parts.map((c) => c.wall)),
     openings: parts.flatMap((c) => c.openings.map((o) => ({ ...o, id: uid('open') }))),
     furniture: copyItems(inRoom(p, room)),
     stairs: [],

@@ -52,6 +52,8 @@ interface State {
   addOpen: boolean
   /** Choosing suggested furniture for the empty rooms of the open home. */
   suggestOpen: boolean | 'kitchen'
+  /** The room whose walls are shown as flat drawings. */
+  wallsOf: string | null
   license: License | null
   /** Open Pro dialog, with the feature that sent the person there (if any). */
   proOpen: { feature?: ProFeature } | null
@@ -141,6 +143,7 @@ export const useStore = create<State>((setState, getState) => ({
   settingsOpen: false,
   addOpen: false,
   suggestOpen: false,
+  wallsOf: null,
   license: typeof window === 'undefined' ? null : loadLicense(),
   proOpen: null,
   renderOpen: false,
@@ -158,7 +161,7 @@ export const useStore = create<State>((setState, getState) => ({
   lastEditKey: null,
   lastEditAt: 0,
 
-  setProject: (p) => setState({ project: p && settleTVs(p, p), toast: getState().toast?.undo ? null : getState().toast, selection: null, past: [], future: [], tool: 'select', addOpen: false, suggestOpen: false, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
+  setProject: (p) => setState({ project: p && settleTVs(p, p), toast: getState().toast?.undo ? null : getState().toast, selection: null, past: [], future: [], tool: 'select', addOpen: false, suggestOpen: false, wallsOf: null, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
   update: (fn, key) => {
     const s = getState()
     if (!s.project) return

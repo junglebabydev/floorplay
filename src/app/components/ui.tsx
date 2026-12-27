@@ -13,7 +13,11 @@ export function Button({ variant = 'secondary', className = '', ...props }: Butt
 /** `reveal` scrolls the section into view, and again whenever its value changes: use the id of the picked thing. */
 export function Section({ title, children, aside, reveal }: { title: string; children: ReactNode; aside?: ReactNode; reveal?: string }) {
   const root = useRef<HTMLElement>(null)
-  useEffect(() => { if (reveal) root.current?.scrollIntoView({ block: 'start' }) }, [reveal])
+  useEffect(() => {
+    const el = root.current, panel = el?.closest('.overflow-y-auto')
+    // Only the panel moves. scrollIntoView would push the whole page up when the panel is short of room.
+    if (reveal && el && panel) panel.scrollTop += el.getBoundingClientRect().top - panel.getBoundingClientRect().top
+  }, [reveal])
   return (
     <section ref={root} className="border-b border-black/8 px-4 py-4">
       <div className="mb-2.5 flex items-center justify-between">

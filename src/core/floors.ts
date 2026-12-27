@@ -3,6 +3,7 @@
 import { dist, dot, lerp, normalize, pointInPolygon, polygonCentroid, projectOnSegment, round, sub, wallDir, wallLength } from './geometry'
 import { checkedMarks } from './marks'
 import { SLAB, stairOutline, stairSteps, stairWidth, stepsOf, validStairPath } from './stairs'
+import { checkedCurve, freshCurves } from './curve'
 import { PLACES } from './sun'
 import { DEFAULT_CEILING, uid, type Floor, type Project, type Stair, type SurfacePicture, type Vec2, type Wall } from './types'
 
@@ -88,7 +89,7 @@ export function neighbours(p: Project): { below?: Floor; above?: Floor } {
 export function copyLayout(p: Project, from: Floor): Project {
   return {
     ...p,
-    walls: from.walls.map((w) => ({ ...w, id: uid('wall'), leftColor: undefined, rightColor: undefined, leftPicture: undefined, rightPicture: undefined })),
+    walls: freshCurves(from.walls.map((w) => ({ ...w, id: uid('wall'), leftColor: undefined, rightColor: undefined, leftPicture: undefined, rightPicture: undefined }))),
     openings: [],
     rooms: from.rooms.map((r, i) => ({ id: uid('room'), name: `Room ${i + 1}`, polygon: r.polygon, floor: r.floor, floorColor: r.floorColor, ...(r.floorPicture && { floorPicture: r.floorPicture }) })),
   }
@@ -343,7 +344,7 @@ function checkedPictures<T extends Pick<Floor, 'walls' | 'rooms'>>(f: T): T {
     for (const k of keys) if (!ok(out[k])) delete out[k]
     return out
   }
-  return { ...f, walls: f.walls.map((w) => clean(w, ['leftPicture', 'rightPicture'])), rooms: f.rooms.map((r) => clean(r, ['floorPicture', 'wallPicture'])) }
+  return { ...f, walls: f.walls.map((w) => clean(checkedCurve(w), ['leftPicture', 'rightPicture'])), rooms: f.rooms.map((r) => clean(r, ['floorPicture', 'wallPicture'])) }
 }
 
 function checkedFloors(data: unknown, wrong: string): Project {

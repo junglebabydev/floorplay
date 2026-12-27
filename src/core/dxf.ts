@@ -4,6 +4,7 @@ import { arcAnglesYUp, type Drawing, type Layer } from './drawing'
 import type { Vec2 } from './types'
 
 const LAYERS: Record<Layer, { name: string; color: number }> = {
+  face: { name: 'WALL-FACE', color: 8 },
   stairs: { name: 'STAIRS', color: 8 },
   walls: { name: 'WALLS', color: 7 },
   windows: { name: 'WINDOWS', color: 5 },

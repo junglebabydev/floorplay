@@ -67,6 +67,8 @@ export function wallPaint(w: Wall, side: WallSide, rooms: Room[]): PaintSpan[] {
  */
 export function pictureStart(w: Wall, right: Vec2, room?: Room): number {
   const along = (p: Vec2) => p[0] * right[0] + p[1] * right[1]
+  // Round a curve it carries on from piece to piece.
+  if (w.curve) return along(w.a) - w.curve.at * Math.sign(along(wallDir(w)))
   return Math.min(...(room ? room.polygon : [w.a, w.b]).map(along)) + (room ? w.thickness / 2 : 0)
 }
 

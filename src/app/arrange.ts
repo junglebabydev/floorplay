@@ -1,6 +1,7 @@
 // What people do with the picked pieces or room: copy, paste, turn, group, delete. Shared by the keyboard, the plan and the panels.
 import { openFloorId } from '../core/floors'
 import { labelPoint } from '../core/geometry'
+import { refit, wholeWall } from '../core/curve'
 import { copyItems, copySpot, groupOf, inRoom, isGroup, middle, moveItems, setGroup, turnItems } from '../core/move'
 import { besideHome, copyRoom, placeRoom, roomThere, type RoomPart } from '../core/moveroom'
 import { uid, type FurnitureItem, type Project, type Vec2 } from '../core/types'
@@ -66,10 +67,13 @@ export function deleteSelected() {
   const { selection: sel, update, select } = state()
   if (!sel) return
   if (sel.type === 'furniture' || sel.type === 'pieces') { deletePicked(); return }
-  update((p) => ({
+  const { project } = state(), opening = sel.type === 'opening' ? project?.openings.find((o) => o.id === sel.id) : undefined
+  const gone = new Set(sel.type === 'wall' && project ? wholeWall(project.walls, sel.id).map((w) => w.id) : [])
+  const tidy = (p: Project) => (opening ? refit(p, opening.wallId) : p)
+  update((p) => tidy({
     ...p,
-    walls: sel.type === 'wall' ? p.walls.filter((w) => w.id !== sel.id) : p.walls,
-    openings: p.openings.filter((o) => o.id !== sel.id && !(sel.type === 'wall' && o.wallId === sel.id)),
+    walls: p.walls.filter((w) => !gone.has(w.id)),
+    openings: p.openings.filter((o) => o.id !== sel.id && !gone.has(o.wallId)),
     stairs: p.stairs?.filter((s) => s.id !== sel.id),
     rooms: p.rooms.filter((r) => r.id !== sel.id),
     ...(p.marks ? { marks: p.marks.filter((m) => m.id !== sel.id) } : {}),

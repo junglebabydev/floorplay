@@ -1,6 +1,7 @@
 // Sizes: the inside length of a wall and changing it, the sizes drawn along every room, and the tape measure.
 // Inside sizes run from wall face to wall face, which is what a tape measure in the room shows.
 import { add, dist, dot, footprint, normalize, pointInPolygon, projectOnSegment, scale, signedArea, snapOrtho, sub, wallDir, wallFootprint, wallLength, wallNormal } from './geometry'
+import { keepRound } from './curve'
 import { runs } from './moveroom'
 import type { Measure, Project, Vec2, Wall } from './types'
 
@@ -50,7 +51,7 @@ export function setInsideLength(p: Project, wallId: string, metres: number, end:
     while (queue.length) {
       const q = queue.pop()!
       for (const w of p.walls) {
-        if (whole.has(w.id) || !sideways(w, out) || projectOnSegment(q, w.a, w.b).distance > JOIN) continue
+        if (whole.has(w.id) || w.curve || !sideways(w, out) || projectOnSegment(q, w.a, w.b).distance > JOIN) continue
         whole.add(w.id)
         queue.push(w.a, w.b)
       }
@@ -68,7 +69,7 @@ export function setInsideLength(p: Project, wallId: string, metres: number, end:
     return a || b ? { ...w, a: a ? tidy(add(w.a, move)) : w.a, b: b ? tidy(add(w.b, move)) : w.b } : w
   })
   // A wall must not turn around or vanish because another one was made shorter.
-  if (walls.some((w, i) => w !== p.walls[i] && (wallLength(w) < 0.05 || dot(wallDir(w), wallDir(p.walls[i])) < 0.5))) return p
+  if (walls.some((w, i) => w !== p.walls[i] && !w.curve && (wallLength(w) < 0.05 || dot(wallDir(w), wallDir(p.walls[i])) < 0.5))) return p
 
   const openings = p.openings.map((o) => {
     const i = p.walls.findIndex((w) => w.id === o.wallId), was = p.walls[i], now = walls[i]
@@ -78,10 +79,11 @@ export function setInsideLength(p: Project, wallId: string, metres: number, end:
     return { ...o, t: Math.max(half, Math.min(length - half, s)) / length }
   })
   const lines = alone ? [] : across
-  const corner = (q: Vec2) => dist(q, wall[end]) < wall.thickness / 2 + LOOSE || lines.some((w) => projectOnSegment(q, w.a, w.b).distance < w.thickness / 2 + LOOSE)
+  const round = p.walls.filter((w) => w.curve && w.curve.at > 0).map((w) => w.a)
+  const corner = (q: Vec2) => !round.some((v) => dist(v, q) < 0.004) && (dist(q, wall[end]) < wall.thickness / 2 + LOOSE || lines.some((w) => projectOnSegment(q, w.a, w.b).distance < w.thickness / 2 + LOOSE))
   // A printed area is no longer right once a room has changed.
   const rooms = p.rooms.map((r) => (r.polygon.some(corner) ? { ...r, polygon: r.polygon.map((q) => (corner(q) ? tidy(add(q, move)) : q)), labelledArea: undefined } : r))
-  return { ...p, walls, openings, rooms }
+  return keepRound(p, { ...p, walls, openings, rooms })
 }
 
 // ---------- the sizes on the plan ----------
@@ -126,6 +128,9 @@ export function planSizes(p: Pick<Project, 'walls' | 'rooms'>): Size[] {
     poly.forEach((a, i) => {
       const b = poly[(i + 1) % poly.length], metres = dist(a, b)
       if (metres < SHORT) return
+      // The pieces of a curve are not sides to measure.
+      const middle = scale(add(a, b), 0.5)
+      if (p.walls.some((w) => w.curve && projectOnSegment(middle, w.a, w.b).distance < w.thickness / 2 + 0.02 && Math.abs(dot(wallDir(w), normalize(sub(b, a)))) > 0.995)) return
       // Opposite sides of a rectangle are the same, so it gets one width and one depth.
       if (poly.length === 4 && i > 1 && Math.abs(dist(poly[i - 2], poly[i - 1]) - metres) < 0.01) return
       const d = normalize(sub(b, a)), mid = scale(add(a, b), 0.5)

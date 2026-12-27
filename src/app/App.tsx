@@ -16,6 +16,7 @@ import { Account } from './components/Account'
 import { startCloud } from './cloud'
 import { Button } from './components/ui'
 import { AddDetails } from './components/AddDetails'
+import { WallViews } from './components/WallViews'
 import { SuggestLayouts } from './components/SuggestLayouts'
 import { openSample, Start } from './components/Start'
 import { ProDialog } from './components/ProDialog'
@@ -174,7 +175,7 @@ function Toast() {
 }
 
 export function App() {
-  const { project, view: wanted, settingsOpen, addOpen, suggestOpen, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
+  const { project, view: wanted, settingsOpen, addOpen, suggestOpen, wallsOf, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
   const small = useNarrow(), view = small && wanted === 'split' ? '2d' : wanted
   const libraryOpen = useLibrary((s) => s.open)
   const versionsOpen = useVersions((s) => s.open)
@@ -218,6 +219,7 @@ export function App() {
       ) : <Start />}
       {addOpen && project && <AddDetails />}
       {suggestOpen && project && <SuggestLayouts />}
+      {wallsOf && project && <WallViews />}
       {settingsOpen && <SettingsDialog />}
       {renderOpen && project && <RenderDialog />}
       {libraryOpen && project && <Library />}
