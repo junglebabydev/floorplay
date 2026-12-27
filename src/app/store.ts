@@ -5,10 +5,10 @@ import { emptyProject, type Project } from '../core/types'
 import { touch } from '../core/ops'
 import { loadLicense, saveLicense, type License, type ProFeature } from './pro'
 
-export type Tool = 'select' | 'wall' | 'door' | 'window' | 'room' | 'scale'
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'room' | 'scale'
 export type ViewMode = '2d' | '3d' | 'split'
 export type Panel = 'plan' | 'rooms' | 'furniture'
-export type Selection = { type: 'wall' | 'opening' | 'room' | 'furniture'; id: string } | null
+export type Selection = { type: 'wall' | 'opening' | 'stair' | 'room' | 'furniture'; id: string } | null
 
 export interface ProjectMeta { id: string; name: string; updatedAt: string }
 
@@ -38,6 +38,10 @@ interface State {
   renderOpen: boolean
   /** View mode: the full-screen, senior-friendly viewer. */
   viewOpen: boolean
+  /** Walk mode: inside the home at eye level, starting in this room if given. */
+  walkOpen: { room?: string } | null
+  /** Walk mode: whether you pass through walls and furniture instead of being stopped by them. */
+  throughWalls: boolean
   /** Walkthrough video being recorded: progress 0..1. */
   recording: number | null
   toast: { text: string; tone: 'info' | 'error' } | null
@@ -55,7 +59,7 @@ interface State {
   setTool: (t: Tool) => void
   setView: (v: ViewMode) => void
   setPanel: (p: Panel) => void
-  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage') => void
+  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls') => void
   setAI: (ai: AISettings) => void
   openSettings: (open: boolean) => void
   setLicense: (l: License | null) => void
@@ -102,6 +106,8 @@ export const useStore = create<State>((setState, getState) => ({
   proOpen: null,
   renderOpen: false,
   viewOpen: false,
+  walkOpen: null,
+  throughWalls: true,
   recording: null,
   toast: null,
   past: [],
@@ -109,7 +115,7 @@ export const useStore = create<State>((setState, getState) => ({
   lastEditKey: null,
   lastEditAt: 0,
 
-  setProject: (p) => setState({ project: p, selection: null, past: [], future: [], tool: 'select', addOpen: false, viewOpen: p ? getState().viewOpen : false }),
+  setProject: (p) => setState({ project: p, selection: null, past: [], future: [], tool: 'select', addOpen: false, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
   update: (fn, key) => {
     const s = getState()
     if (!s.project) return

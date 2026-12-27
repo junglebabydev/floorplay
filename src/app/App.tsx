@@ -19,6 +19,7 @@ import { openSample, Start } from './components/Start'
 import { ProDialog } from './components/ProDialog'
 import { RenderDialog } from './components/RenderDialog'
 import { ViewMode } from './components/ViewMode'
+import { WalkMode } from './components/WalkMode'
 import { runAction, stopVideo } from './actions'
 import { PRO, isPro } from './pro'
 
@@ -145,7 +146,7 @@ function Toast() {
 }
 
 export function App() {
-  const { project, view, settingsOpen, addOpen, renderOpen, viewOpen, loadRecent } = useStore()
+  const { project, view, settingsOpen, addOpen, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
   useEffect(() => {
     loadRecent()
     startCloud().catch(() => useStore.getState().notify('Sign-in is not available right now.', 'error'))
@@ -165,7 +166,7 @@ export function App() {
   }, [loadRecent])
   return (
     <div className="flex h-full flex-col text-[#1f1d1a]">
-      {project && viewOpen ? <ViewMode /> : project ? (
+      {project && walkOpen ? <WalkMode /> : project && viewOpen ? <ViewMode /> : project ? (
         <>
           <TopBar />
           <NextStep />
@@ -173,7 +174,7 @@ export function App() {
             <div className="max-h-[45vh] min-h-0 overflow-hidden md:max-h-none"><Sidebar /></div>
             <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
               {view !== '3d' && <div className="min-h-[280px] min-w-0 flex-1 border-black/8 lg:border-r"><PlanEditor /></div>}
-              {view !== '2d' && <div className="min-h-[280px] min-w-0 flex-1"><Viewer3D onRender={() => useStore.setState({ renderOpen: true })} onVideo={() => runAction('video')} onStopVideo={stopVideo} /></div>}
+              {view !== '2d' && <div className="min-h-[280px] min-w-0 flex-1"><Viewer3D onWalk={() => useStore.setState({ walkOpen: {} })} onRender={() => useStore.setState({ renderOpen: true })} onVideo={() => runAction('video')} onStopVideo={stopVideo} /></div>}
             </main>
           </div>
         </>

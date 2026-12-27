@@ -4,7 +4,7 @@ import { FLOOR_FINISH_LIST, FURNITURE_KIND_LIST, FURNITURE_KINDS } from '../core
 import type { TraceResult } from '../core/trace'
 import type { FloorFinish, FurnitureKind, OpeningKind } from '../core/types'
 
-export const OPENING_KINDS: OpeningKind[] = ['door', 'double-door', 'sliding-door', 'window', 'opening']
+export const OPENING_KINDS: OpeningKind[] = ['door', 'double-door', 'sliding-door', 'folding-door', 'window', 'opening']
 
 export const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(+v) ? +v : null)
 export const clamp1000 = (v: unknown) => Math.max(0, Math.min(1000, n(v) ?? 0))
@@ -24,11 +24,16 @@ export function validateTrace(raw: unknown): TraceResult {
     area_m2: n(o.area_m2) && n(o.area_m2)! > 0 ? n(o.area_m2) : null,
     floor: FLOOR_FINISH_LIST.includes(o.floor as FloorFinish) ? (o.floor as FloorFinish) : null,
   })).filter((o) => o.polygon.length >= 3)
+  const stairs = arr(r.stairs).map(rec).map((o) => ({
+    ...seg(o),
+    direction: (o.direction === 'down' ? 'down' : 'up') as 'up' | 'down',
+    path: arr(o.path).map((p) => arr(p)).filter((p) => n(p[0]) != null && n(p[1]) != null).slice(0, 12).map((p) => [clamp1000(p[0]), clamp1000(p[1])]),
+  })).filter((o) => o.path.length >= 2)
   const dimensions = arr(r.dimensions).map(rec)
     .filter((o) => (n(o.metres) ?? 0) > 0.1)
     .map((o) => ({ ...seg(o), metres: n(o.metres)! }))
   if (!walls.length) throw new Error('The model did not find any walls. Try a clearer image or a stronger model.')
-  return { walls, openings, rooms, dimensions, notes: typeof r.notes === 'string' ? r.notes.slice(0, 500) : '' }
+  return { walls, openings, rooms, stairs, dimensions, notes: typeof r.notes === 'string' ? r.notes.slice(0, 500) : '' }
 }
 
 export interface FurnitureGuess {

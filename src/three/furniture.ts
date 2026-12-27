@@ -13,7 +13,7 @@ export function mat(color: string, roughness = 0.7, metalness = 0, extra: Partia
   return m
 }
 
-const tint = (hex: string, k: number) => { const c = new THREE.Color(hex); c.offsetHSL(0, 0, k); return `#${c.getHexString()}` }
+export const tint = (hex: string, k: number) => { const c = new THREE.Color(hex); c.offsetHSL(0, 0, k); return `#${c.getHexString()}` }
 
 class Kit {
   g = new THREE.Group()
@@ -39,9 +39,60 @@ class Kit {
     this.g.add(mesh)
     return mesh
   }
+  /** A block with rounded corners and a hollow cut from the top: a tub, or a counter with a bowl. */
+  hollow(w: number, h: number, d: number, inner: { w: number; d: number; r: number; z?: number }, r: number, m: THREE.Material, y = 0) {
+    const outline = <T extends THREE.Path>(s: T, W: number, D: number, R: number, z = 0): T => {
+      const rr = Math.min(R, W / 2 - 1e-3, D / 2 - 1e-3), x = W / 2, t = z + D / 2, b = z - D / 2
+      s.moveTo(-x + rr, b); s.lineTo(x - rr, b); s.absarc(x - rr, b + rr, rr, -Math.PI / 2, 0)
+      s.lineTo(x, t - rr); s.absarc(x - rr, t - rr, rr, 0, Math.PI / 2)
+      s.lineTo(-x + rr, t); s.absarc(-x + rr, t - rr, rr, Math.PI / 2, Math.PI)
+      s.lineTo(-x, b + rr); s.absarc(-x + rr, b + rr, rr, Math.PI, Math.PI * 1.5)
+      return s
+    }
+    const shape = outline(new THREE.Shape(), w, d, r)
+    // Shape y points to the back once laid flat, so the hollow's z is flipped.
+    shape.holes.push(outline(new THREE.Path(), inner.w, inner.d, inner.r, -(inner.z ?? 0)))
+    const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 10 }), m)
+    mesh.rotation.x = -Math.PI / 2
+    mesh.position.y = y
+    this.g.add(mesh)
+    return mesh
+  }
   legs(w: number, d: number, h: number, m: THREE.Material, inset = 0.06, r = 0.02) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.cyl(r, r * 0.7, h, m, sx * (w / 2 - inset), 0, sz * (d / 2 - inset))
   }
+}
+
+const PANEL = '#17181b'
+
+/** A kitchen base unit: plinth, body, doors with bar handles and a worktop. Returns the height of the underside of the worktop. */
+function baseUnit(k: Kit, w: number, d: number, h: number, c: string, a: string, o: { doors?: boolean; hole?: { w: number; d: number; r: number; z: number } } = {}): number {
+  const body = mat(c, 0.5), top = mat(a, 0.3), dark = mat('#6f6d69', 0.7), steel = mat(STEEL, 0.3, 0.8)
+  const plinth = Math.min(0.1, h * 0.12), slab = Math.min(0.035, h * 0.05), under = h - slab, well = o.hole ? Math.min(0.2, (under - plinth) / 2) : 0
+  k.box(w, plinth, Math.max(0.05, d - 0.06), dark, 0, 0, -0.03)
+  k.box(w, under - plinth - well, d - 0.03, body, 0, plinth, -0.015)
+  if (o.hole) { k.hollow(w, well, d - 0.03, { ...o.hole, z: o.hole.z + 0.015 }, 0.002, body, under - well); k.hollow(w, slab, d, o.hole, 0.002, top, under) }
+  else k.box(w, slab, d, top, 0, under, 0, 0.004)
+  if (o.doors === false) return under
+  const n = Math.max(1, Math.round(w / 0.5)), dw = w / n
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + dw * (i + 0.5)
+    k.box(dw - 0.006, under - plinth - 0.01, 0.016, mat(tint(c, 0.02), 0.45), x, plinth + 0.005, d / 2 - 0.022)
+    k.box(dw * 0.5, 0.012, 0.014, steel, x, under - 0.07, d / 2 - 0.008)
+  }
+  return under
+}
+
+/** A washer or dryer: a box with a round door and a strip of controls. */
+function drumMachine(k: Kit, w: number, d: number, h: number, c: string, a: string, glass: string) {
+  const body = mat(c, 0.35), z = d / 2 - 0.02, r = Math.min(w * 0.34, h * 0.25), y = h * 0.45
+  k.box(w, h, d - 0.02, body, 0, 0, -0.01, 0.012)
+  const disc = (radius: number, depth: number, m: THREE.Material, x: number, yy: number, zz: number) => { const o = k.cyl(radius, radius, depth, m, x, yy - depth / 2, zz, 32); o.rotation.x = Math.PI / 2 }
+  disc(r, 0.03, mat(a, 0.3, 0.3), 0, y, z + 0.005)
+  disc(r * 0.76, 0.036, mat(glass, 0.12, 0.1), 0, y, z + 0.006)
+  k.box(w * 0.94, h * 0.13, 0.008, mat(tint(c, -0.06), 0.4), 0, h * 0.84, z)
+  disc(h * 0.035, 0.025, mat(STEEL, 0.3, 0.7), 0, h * 0.905, z + 0.008)
+  k.box(w * 0.22, h * 0.05, 0.01, mat(PANEL, 0.2), w * 0.28, h * 0.88, z + 0.002)
 }
 
 type Gen = (k: Kit, w: number, d: number, h: number, c: string, a: string, item: FurnitureItem) => void
@@ -210,6 +261,112 @@ const GENERATORS: Record<FurnitureKind, Gen> = {
     const doors = w > 0.6 ? 2 : 1, dw = w / doors
     for (let i = 0; i < doors; i++) k.box(dw - 0.01, h - 0.04, 0.01, mat(a || tint(c, 0.03), 0.5), -w / 2 + dw * (i + 0.5), 0.02, d / 2)
   },
+  toilet(k, w, d, h, c, a) {
+    const china = mat(c, 0.2), seat = mat(a, 0.3)
+    const tank = d * 0.27, len = d - tank, rim = Math.min(0.4, h * 0.52), cz = -d / 2 + tank + len / 2
+    const oval = (r0: number, r1: number, hh: number, y: number, z: number, m: THREE.Material) => { const o = k.cyl(r0, r1, hh, m, 0, y, z, 32); o.scale.z = len / w }
+    k.box(w * 0.55, rim * 0.9, len * 0.7, china, 0, 0, -d / 2 + tank + len * 0.3, 0.05)
+    oval(w * 0.48, w * 0.3, rim * 0.6, rim * 0.4, cz, china)
+    oval(w * 0.5, w * 0.5, 0.035, rim, cz, seat)
+    k.box(w * 0.7, rim, tank, china, 0, 0, -d / 2 + tank / 2, 0.02)
+    k.box(w, h - rim - 0.03, tank, china, 0, rim, -d / 2 + tank / 2, 0.03)
+    k.box(w, 0.03, tank, seat, 0, h - 0.03, -d / 2 + tank / 2, 0.01)
+    k.cyl(0.022, 0.022, 0.008, mat(STEEL, 0.25, 0.8), 0, h, -d / 2 + tank / 2)
+  },
+  basin(k, w, d, h, c, a) {
+    const body = mat(c, 0.55), front = mat(tint(c, 0.04), 0.55), china = mat(a, 0.2), steel = mat(STEEL, 0.25, 0.8)
+    const top = 0.13, cab = h - top, doors = w > 0.5 ? 2 : 1, dw = (w - 0.02) / doors
+    k.box(w - 0.02, Math.max(0.05, cab - 0.1), d - 0.02, body, 0, 0.1, 0, 0.005)
+    k.box(w - 0.08, 0.1, d - 0.1, mat(tint(c, -0.2), 0.7), 0, 0, -0.03)
+    for (let i = 0; i < doors; i++) {
+      const x = -w / 2 + 0.01 + dw * (i + 0.5)
+      k.box(dw - 0.008, Math.max(0.03, cab - 0.12), 0.012, front, x, 0.11, d / 2 - 0.006)
+      k.box(0.012, 0.12, 0.015, steel, x + (doors === 1 || i === 0 ? 1 : -1) * (dw / 2 - 0.04), Math.max(0.12, cab - 0.2), d / 2 + 0.005)
+    }
+    const bw = Math.min(w * 0.76, d * 1.1), bd = d * 0.62
+    k.hollow(w, top, d, { w: bw, d: bd, r: bd * 0.45, z: d * 0.06 }, 0.015, china, cab)
+    k.box(bw + 0.01, 0.02, bd + 0.01, china, 0, cab + 0.005, d * 0.06)
+    k.cyl(0.014, 0.016, 0.16, steel, 0, h, -d * 0.38)
+    k.rod([0, h + 0.15, -d * 0.38], [0, h + 0.13, -d * 0.12], 0.011, steel)
+  },
+  shower(k, w, d, h, c, a) {
+    const metal = mat(a, 0.25, 0.8), glass = mat('#cfe3ea', 0.05, 0, { transparent: true, opacity: 0.25, depthWrite: false })
+    const tray = 0.05, back = -d / 2 + 0.04
+    k.box(w, tray, d, mat(c, 0.4), 0, 0, 0, 0.01)
+    k.cyl(0.045, 0.045, 0.004, metal, 0, tray, 0, 20)
+    // Glass on one side and most of the front; the gap is the way in.
+    k.box(0.01, h - tray, d - 0.02, glass, w / 2 - 0.01, tray, 0)
+    k.box(w * 0.55, h - tray, 0.01, glass, w * 0.225 - 0.005, tray, d / 2 - 0.01)
+    k.box(0.02, h - tray, 0.02, metal, w / 2 - 0.01, tray, d / 2 - 0.01)
+    k.box(0.02, h - tray, 0.02, metal, w / 2 - 0.01, tray, -d / 2 + 0.01)
+    k.box(w * 0.55, 0.02, 0.02, metal, w * 0.225 - 0.01, h - 0.02, d / 2 - 0.01)
+    k.box(0.02, 0.02, d, metal, w / 2 - 0.01, h - 0.02, 0)
+    k.rod([0, h * 0.5, back], [0, h - 0.06, back], 0.01, metal)
+    k.rod([0, h - 0.06, back], [0, h - 0.06, -d * 0.12], 0.01, metal)
+    k.cyl(0.1, 0.1, 0.015, metal, 0, h - 0.085, -d * 0.12, 24)
+    k.box(0.22, 0.04, 0.04, metal, 0, h * 0.5, back, 0.01)
+  },
+  bathtub(k, w, d, h, c) {
+    const china = mat(c, 0.2), steel = mat(STEEL, 0.25, 0.8), small = Math.min(w, d), rim = small * 0.1
+    const floor = Math.min(0.14, h * 0.3), tap = w >= d
+    k.hollow(w, h, d, { w: w - 2 * rim, d: d - 2 * rim, r: small * 0.25 }, 0.03, china)
+    k.box(w - rim, floor, d - rim, china)
+    const end = (w >= d ? w : d) / 2, at = (v: number, y: number): [number, number, number] => (tap ? [-end + v, y, 0] : [0, y, -end + v])
+    k.rod(at(rim / 2, h), at(rim / 2, h + 0.12), 0.014, steel)
+    k.rod(at(rim / 2, h + 0.12), at(rim + 0.09, h + 0.1), 0.012, steel)
+    const [x, , z] = at(small * 0.32, 0)
+    k.cyl(0.025, 0.025, 0.004, steel, x, floor, z)
+  },
+  'kitchen-counter'(k, w, d, h, c, a) { baseUnit(k, w, d, h, c, a) },
+  'kitchen-sink'(k, w, d, h, c, a) {
+    const steel = mat('#85898d', 0.4, 0.7), bw = Math.min(w * 0.7, 0.6), bd = d * 0.6, z = d * 0.06
+    const under = baseUnit(k, w, d, h, c, a, { hole: { w: bw, d: bd, r: 0.05, z } }), deep = Math.min(0.17, under * 0.3)
+    k.hollow(bw + 0.004, h - under + deep - 0.004, bd + 0.004, { w: bw - 0.02, d: bd - 0.02, r: 0.04 }, 0.05, steel, under - deep).position.z = z
+    k.box(bw, 0.006, bd, steel, 0, under - deep, z, 0.002)
+    k.cyl(0.035, 0.035, 0.004, mat(PANEL, 0.4), 0, under - deep + 0.006, z, 18)
+    k.cyl(0.014, 0.02, 0.28, steel, 0, h, -d * 0.36)
+    k.rod([0, h + 0.275, -d * 0.36], [0, h + 0.275, -d * 0.06], 0.012, steel)
+    k.rod([0, h + 0.275, -d * 0.06], [0, h + 0.2, -d * 0.06], 0.012, steel)
+  },
+  hob(k, w, d, h, c, a) {
+    const steel = mat(STEEL, 0.3, 0.8), black = mat(PANEL, 0.12, 0.1)
+    const under = baseUnit(k, w, d, h, c, a, { doors: false }), z = d / 2 - 0.02
+    k.box(w * 0.98, under * 0.72, 0.022, black, 0, under * 0.15, z, 0.004)
+    k.box(w * 0.98, under * 0.11, 0.02, steel, 0, under * 0.885, z)
+    k.box(w * 0.7, 0.018, 0.02, steel, 0, under * 0.8, d / 2 + 0.012)
+    for (let i = 0; i < 4; i++) { const o = k.cyl(0.018, 0.018, 0.02, black, (i - 1.5) * w * 0.17, under * 0.93, d / 2 - 0.005, 16); o.rotation.x = Math.PI / 2 }
+    k.box(w * 0.94, 0.008, d * 0.86, black, 0, h, 0, 0.003)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.cyl(Math.min(w, d) * (sx === sz ? 0.16 : 0.12), Math.min(w, d) * (sx === sz ? 0.16 : 0.12), 0.002, mat('#4a4b50', 0.5), sx * w * 0.22, h + 0.008, sz * d * 0.21, 28)
+  },
+  'wall-cabinet'(k, w, d, h, c, a) {
+    k.box(w, h, d - 0.018, mat(c, 0.5), 0, 0, -0.009)
+    const n = Math.max(1, Math.round(w / 0.45)), dw = w / n
+    for (let i = 0; i < n; i++) { const x = -w / 2 + dw * (i + 0.5); k.box(dw - 0.006, h - 0.006, 0.016, mat(tint(c, 0.02), 0.45), x, 0.003, d / 2 - 0.01); k.box(dw * 0.4, 0.012, 0.014, mat(a, 0.3, 0.6), x, 0.04, d / 2 + 0.005) }
+  },
+  'kitchen-island'(k, w, d, h, c, a) {
+    // Doors on the front; the worktop reaches over the back, for stools.
+    const over = Math.min(0.3, d * 0.3), unit = new Kit(), slab = Math.min(0.035, h * 0.05)
+    baseUnit(unit, Math.max(0.1, w - 0.06), d - over, h - slab, c, c)
+    unit.g.position.z = over / 2 - 0.01
+    k.g.add(unit.g)
+    k.box(w, slab, d, mat(a, 0.3), 0, h - slab, 0, 0.004)
+  },
+  fridge(k, w, d, h, c, a) {
+    const door = mat(tint(c, 0.03), 0.35, 0.35), handle = mat(a, 0.3, 0.7), split = h * 0.36
+    k.box(w, h, d - 0.05, mat(tint(c, -0.08), 0.5, 0.2), 0, 0, -0.025, 0.008)
+    k.box(w, split - 0.035, 0.045, door, 0, 0.03, d / 2 - 0.024, 0.01)
+    k.box(w, h - split - 0.005, 0.045, door, 0, split, d / 2 - 0.024, 0.01)
+    k.box(0.02, split * 0.5, 0.025, handle, -w / 2 + 0.06, split * 0.42, d / 2 + 0.008, 0.005)
+    k.box(0.02, (h - split) * 0.45, 0.025, handle, -w / 2 + 0.06, split + 0.08, d / 2 + 0.008, 0.005)
+  },
+  dishwasher(k, w, d, h, c, a) {
+    const under = baseUnit(k, w, d, h, c, a, { doors: false })
+    k.box(w - 0.006, under - 0.11, 0.02, mat(tint(c, 0.03), 0.35, 0.35), 0, 0.105, d / 2 - 0.02)
+    k.box(w - 0.006, 0.06, 0.004, mat(PANEL, 0.2), 0, under - 0.066, d / 2 - 0.009)
+    k.box(w * 0.7, 0.016, 0.022, mat(STEEL, 0.3, 0.8), 0, under - 0.12, d / 2 + 0.004)
+  },
+  'washing-machine'(k, w, d, h, c, a) { drumMachine(k, w, d, h, c, STEEL, a) },
+  dryer(k, w, d, h, c, a) { drumMachine(k, w, d, h, c, a, tint(c, -0.05)) },
   other(k, w, d, h, c) { k.box(w, h, d, mat(c, 0.7), 0, 0, 0, Math.min(0.03, h / 4)) },
 }
 
@@ -218,7 +375,7 @@ export function buildFurniture(item: FurnitureItem): THREE.Group {
   const def = FURNITURE_KINDS[item.kind] ?? FURNITURE_KINDS.other
   const gen = GENERATORS[item.kind] ?? GENERATORS.other
   gen(kit, item.w, item.d, item.h, item.color || def.color, item.accent || def.accent || def.color, item)
-  kit.g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = item.kind !== 'rug'; o.receiveShadow = true } })
+  kit.g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = item.kind !== 'rug' && !((o as THREE.Mesh).material as THREE.Material).transparent; o.receiveShadow = true } })
   kit.g.userData.itemId = item.id
   return kit.g
 }

@@ -2,7 +2,7 @@
 // The chat model does the looking, using the person's own subscription; this does the geometry.
 import { z } from 'zod'
 import { arrangeFurniture } from '../src/core/arrange'
-import { FLOOR_FINISH_LIST, FURNITURE_KIND_LIST, FLOOR_FINISHES } from '../src/core/catalog'
+import { FLOOR_FINISH_LIST, FURNITURE_KIND_LIST, FURNITURE_KINDS, FLOOR_FINISHES } from '../src/core/catalog'
 import { findClashes, pointInPolygon, polygonArea, roomAreaText } from '../src/core/geometry'
 import { normalizeTrace } from '../src/core/trace'
 import { emptyProject, uid, type FloorFinish, type FurnitureKind, type Project } from '../src/core/types'
@@ -49,7 +49,7 @@ Use it when someone shares a floor plan image (a brochure page, a listing screen
 How to fill it in, from the images in the conversation:
 - Coordinates: every x and y is 0 to 1000 across the whole floor plan image, x left to right, y top to bottom. Give image_width and image_height so the proportions are right.
 - walls: each wall's centreline, one straight segment per run. Split at corners and where walls meet, ending each segment on the centreline of the wall it meets. exterior: true for the unit's outer boundary. Leave out furniture, counters, fittings, railings, dimension lines, text and watermarks.
-- openings: both ends of each opening along its wall. A leaf with a quarter-circle swing is a door; two leaves a double-door; overlapping panels or a wide glazed panel to a balcony a sliding-door; thin parallel lines inside a wall a window; a gap an opening.
+- openings: both ends of each opening along its wall. A leaf with a quarter-circle swing is a door; two leaves a double-door; overlapping panels or a wide glazed panel to a balcony a sliding-door; short panels in a V or zigzag a folding-door; thin parallel lines inside a wall a window; a gap an opening.
 - rooms: a polygon per labelled space, with its printed name, and area_m2 when the plan or its area table prints one (1 sq ft = 0.0929 m²). Areas and dimensions set the scale, so include them.
 - finishes: if the person shares photos or a walkthrough video of the home, the floor type and colours of each room you can see.
 - furniture: if the person shares photos of their furniture, one entry per piece with its size in cm (published size when you recognise the product or they name it, otherwise your best estimate) and the room it belongs in.
@@ -80,7 +80,7 @@ export function buildHome(args: ShowHomeArgs): BuiltHome {
   const roomNames = project.rooms.map((r) => r.name)
   const pieces = (args.furniture ?? []).map((f) => {
     const g = validateFurniture({ kind: f.kind, name: f.name, width_cm: f.width_cm, depth_cm: f.depth_cm, height_cm: f.height_cm, color: f.color, accent: f.accent, size_source: 'estimate', confidence: 'medium', notes: '', room: f.room }, roomNames)
-    return { room: g.room || undefined, item: { id: uid('item'), kind: g.kind as FurnitureKind, name: g.name, w: g.w, d: g.d, h: g.h, color: g.color, accent: g.accent, sizeSource: 'estimate' as const } }
+    return { room: g.room || undefined, item: { id: uid('item'), kind: g.kind as FurnitureKind, name: g.name, w: g.w, d: g.d, h: g.h, color: g.color, accent: g.accent, elevation: FURNITURE_KINDS[g.kind].elevation, sizeSource: 'estimate' as const } }
   })
   if (pieces.length) {
     const { items, unplaced } = arrangeFurniture(project, pieces)

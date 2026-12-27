@@ -2,7 +2,9 @@
 // furniture with names, room names placed in clear space, and a scale bar. Used by View mode.
 // Pure: no DOM, so it can be tested and reused (for example by the in-chat view).
 import { planDrawing, type Prim } from './drawing'
+import { drawnAsSymbol, fixtureSymbol } from './fixtures'
 import { footprint, labelPoint, pointInPolygon, roomArea, roomAreaText } from './geometry'
+import { stairSteps } from './stairs'
 import type { Project, Vec2 } from './types'
 
 const FLOOR: Record<string, string> = {
@@ -59,6 +61,11 @@ export function planSvg(p: Project): PlanSvg {
   out.push('</g>')
 
   const prim = (q: Prim) => {
+    if (q.layer === 'stairs') {
+      if (q.t === 'poly') return `<polygon points="${pts(q.pts)}" fill="#ffffff" stroke="#8a847a" stroke-width="0.015"/>`
+      if (q.t === 'line') return `<line x1="${n(q.a[0])}" y1="${n(q.a[1])}" x2="${n(q.b[0])}" y2="${n(q.b[1])}" stroke="#4a463f" stroke-width="0.02"/>`
+      return q.t === 'text' ? `<text x="${n(q.at[0])}" y="${n(q.at[1])}" font-size="${n(q.size)}" font-weight="600" fill="#4a463f" text-anchor="middle" dominant-baseline="central">${q.text}</text>` : ''
+    }
     if (q.t === 'poly') return `<polygon points="${pts(q.pts)}" ${q.layer === 'walls' ? 'fill="#2b2b2b"' : 'fill="#ffffff" stroke="#4c7f9b" stroke-width="0.025"'}/>`
     if (q.t === 'line') return `<line x1="${n(q.a[0])}" y1="${n(q.a[1])}" x2="${n(q.b[0])}" y2="${n(q.b[1])}" stroke="${q.layer === 'windows' ? '#4c7f9b' : '#3a3a3a'}" stroke-width="0.025"/>`
     if (q.t === 'arc') {
@@ -69,7 +76,7 @@ export function planSvg(p: Project): PlanSvg {
     return ''
   }
   out.push('<g id="walls">')
-  for (const layer of ['walls', 'windows', 'doors']) for (const q of d.prims) if (q.layer === layer) out.push(prim(q))
+  for (const layer of ['stairs', 'walls', 'windows', 'doors']) for (const q of d.prims) if (q.layer === layer) out.push(prim(q))
   out.push('</g>')
 
   // Furniture: rugs first, then the rest; names on pieces big enough to hold them.
@@ -78,10 +85,13 @@ export function planSvg(p: Project): PlanSvg {
   for (const f of order) {
     const fp = footprint(f)
     if (f.kind === 'rug') out.push(`<polygon points="${pts(fp)}" fill="rgba(47,93,80,0.05)" stroke="${ACCENT}" stroke-width="0.018" stroke-dasharray="0.08 0.05"/>`)
+    // Cabinets on the wall hang over the counter, so only their outline is drawn, dashed as on an architect's plan.
+    else if (f.kind === 'wall-cabinet') out.push(`<polygon points="${pts(fp)}" fill="none" stroke="${ACCENT}" stroke-width="0.018" stroke-dasharray="0.08 0.05"/>`)
     else out.push(`<polygon points="${pts(fp)}" fill="${(f.elevation ?? 0) > 0 ? 'rgba(18,18,20,0.75)' : 'rgba(255,255,255,0.85)'}" stroke="${ACCENT}" stroke-width="0.025" stroke-linejoin="round"/>`)
+    for (const s of fixtureSymbol(f)) out.push(`<${s.closed ? 'polygon' : 'polyline'} points="${pts(s.pts)}" fill="none" stroke="${ACCENT}" stroke-width="0.015"/>`)
   }
   for (const f of order) {
-    if ((f.elevation ?? 0) > 0 || NO_LABEL.has(f.kind)) continue
+    if ((f.elevation ?? 0) > 0 || NO_LABEL.has(f.kind) || drawnAsSymbol(f.kind)) continue
     const fp = footprint(f)
     const bw = Math.max(...fp.map((q) => q[0])) - Math.min(...fp.map((q) => q[0]))
     const bh = Math.max(...fp.map((q) => q[1])) - Math.min(...fp.map((q) => q[1]))
@@ -96,7 +106,7 @@ export function planSvg(p: Project): PlanSvg {
   out.push('</g>')
 
   // Room names and areas, in the clearest spot of each room.
-  const pieces = p.furniture.filter((f) => f.kind !== 'rug' && !(f.elevation ?? 0)).map((f) => footprint(f))
+  const pieces = p.furniture.filter((f) => f.kind !== 'rug' && !(f.elevation ?? 0)).map((f) => footprint(f)).concat((p.stairs ?? []).flatMap(stairSteps))
   out.push('<g id="room-labels">')
   const halo = 'stroke="#ffffff" stroke-width="0.07" stroke-linejoin="round" paint-order="stroke"'
   for (const r of p.rooms) {

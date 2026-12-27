@@ -128,3 +128,47 @@ export function floorTexture(finish: FloorFinish, color: string): THREE.CanvasTe
   cache.set(key, tex)
   return tex
 }
+
+let plaster: THREE.CanvasTexture | null | undefined
+/** The slight unevenness of a painted wall, as a height picture covering half a metre. */
+export function plasterTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  if (plaster) return plaster
+  const N = 256, r = rng(4177)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = N
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#808080'
+  ctx.fillRect(0, 0, N, N)
+  // Soft dabs of a roller, drawn at every edge they cross so the picture repeats without a seam.
+  for (let i = 0; i < 2600; i++) {
+    const x = r() * N, y = r() * N, s = 1 + r() * 3
+    ctx.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.09)'
+    for (const dx of [0, -N, N]) for (const dy of [0, -N, N]) { ctx.beginPath(); ctx.arc(x + dx, y + dy, s, 0, Math.PI * 2); ctx.fill() }
+  }
+  plaster = new THREE.CanvasTexture(canvas)
+  plaster.wrapS = plaster.wrapT = THREE.RepeatWrapping
+  plaster.repeat.set(2, 2)
+  plaster.anisotropy = 4
+  return plaster
+}
+
+/** A clear, slightly hazy sky, as seen through the windows in walk mode. */
+export function skyTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  const canvas = document.createElement('canvas')
+  canvas.width = 8
+  canvas.height = 512
+  const ctx = canvas.getContext('2d')!
+  const g = ctx.createLinearGradient(0, 0, 0, 512)
+  g.addColorStop(0, '#8fb6d8')
+  g.addColorStop(0.35, '#b9d3e6')
+  g.addColorStop(0.5, '#e6edf0')
+  g.addColorStop(1, '#dfe7e6')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 8, 512)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.mapping = THREE.EquirectangularReflectionMapping
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}

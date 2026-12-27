@@ -2,17 +2,20 @@
 // the table, everything else with its back to a wall, facing into the room, clear of walls,
 // doors and other pieces. People adjust from there.
 import { add, convexOverlap, dist, doorSwingZone, footprint, labelPoint, pointInPolygon, polygonArea, scale, sub, wallFootprint, wallPieces } from './geometry'
+import { stairSteps } from './stairs'
 import type { FurnitureItem, FurnitureKind, Project, Room, Vec2 } from './types'
 
 export interface ArrangeInput {
   item: Omit<FurnitureItem, 'x' | 'y' | 'rotation'>
   /** Name of the room the piece should go in, if known. */
   room?: string
+  /** Places to try first, best first, such as right beside the last kitchen counter. */
+  spots?: Pick<FurnitureItem, 'x' | 'y' | 'rotation'>[]
 }
 
 export interface ArrangeResult { items: FurnitureItem[]; unplaced: string[] }
 
-const CENTRE: FurnitureKind[] = ['rug', 'dining-table', 'coffee-table', 'ottoman']
+const CENTRE: FurnitureKind[] = ['rug', 'dining-table', 'coffee-table', 'ottoman', 'kitchen-island']
 /** Big pieces sit in the middle of a wall; small ones go to the corners first. */
 const MIDDLE_OF_WALL: FurnitureKind[] = ['bed', 'sofa', 'tv-console', 'sideboard', 'desk', 'wardrobe', 'dresser', 'crib', 'bookcase', 'tv']
 
@@ -30,24 +33,34 @@ function findRoom(rooms: Room[], name: string | undefined, kind: FurnitureKind):
   const guess: Partial<Record<FurnitureKind, RegExp>> = {
     bed: /master|bed/, nightstand: /master|bed/, wardrobe: /master|bed/, crib: /nursery|kid|bed/, desk: /study|office|bed/, 'office-chair': /study|office|bed/,
     'dining-table': /dining/, 'dining-chair': /dining/, 'high-chair': /dining/, sideboard: /dining|living/,
+    toilet: /bath|toilet|\bwc\b|powder/, basin: /bath|toilet|\bwc\b|powder/, shower: /bath|shower/, bathtub: /bath/,
+    'kitchen-counter': /kitchen/, 'kitchen-sink': /kitchen/, hob: /kitchen/, 'wall-cabinet': /kitchen/, 'kitchen-island': /kitchen/, fridge: /kitchen/, dishwasher: /kitchen/,
+    'washing-machine': /laundry|utility|yard|kitchen/, dryer: /laundry|utility|yard|kitchen/,
   }
   const re = guess[kind]
   return (re && byName(re)) || byName(/living|lounge|family/) || [...usable].sort((a, b) => polygonArea(b.polygon) - polygonArea(a.polygon))[0]
 }
 
-export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'rooms'>, inputs: ArrangeInput[], existing: FurnitureItem[] = []): ArrangeResult {
+/** `ok` can turn down a spot for reasons of its own, on top of the checks made here. */
+export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'stairs' | 'rooms'>, inputs: ArrangeInput[], existing: FurnitureItem[] = [], ok: (it: FurnitureItem) => boolean = () => true): ArrangeResult {
   const placed: FurnitureItem[] = [...existing]
   const unplaced: string[] = []
   const wallShapes = p.walls.flatMap((w) => wallPieces(w, p.openings).filter((pc) => pc.bottom < 0.05).map((pc) => wallFootprint(w, pc.from, pc.to)))
+  const steps = (p.stairs ?? []).flatMap(stairSteps)
   const doorZones = p.openings.flatMap((o) => { const w = p.walls.find((x) => x.id === o.wallId); const z = w && doorSwingZone(w, o); return z ? [z] : [] })
+
+  // A cabinet on the wall can hang above a counter, but not where a tall fridge stands.
+  const sameHeight = (a: FurnitureItem, b: FurnitureItem) => (a.elevation ?? 0) + 0.02 < (b.elevation ?? 0) + b.h && (b.elevation ?? 0) + 0.02 < (a.elevation ?? 0) + a.h
 
   const fits = (it: FurnitureItem, room: Room | undefined): boolean => {
     const fp = footprint(it)
     if (room && !fp.every((c) => pointInPolygon(c, room.polygon))) return false
+    if (!ok(it)) return false
     if (it.kind === 'rug') return true
     if (wallShapes.some((s) => convexOverlap(fp, s, 0.01))) return false
+    if (steps.some((s) => convexOverlap(fp, s, 0.02))) return false
     if (doorZones.some((z) => convexOverlap(fp, z, 0.02))) return false
-    return !placed.some((o) => o.kind !== 'rug' && !o.elevation && convexOverlap(fp, footprint(o), 0.01))
+    return !placed.some((o) => o.kind !== 'rug' && sameHeight(it, o) && convexOverlap(fp, footprint(o), 0.01))
   }
 
   // Rugs first, then large pieces, so the big things get the best walls.
@@ -55,12 +68,17 @@ export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'rooms'
   // Chairs go after the table they belong to.
   order.sort((a, b) => (a.item.kind === 'dining-chair' ? 1 : 0) - (b.item.kind === 'dining-chair' ? 1 : 0))
 
-  for (const { item, room: roomName } of order) {
+  for (const { item, room: roomName, spots } of order) {
     const room = findRoom(p.rooms, roomName, item.kind)
     const base = { ...item, x: 0, y: 0, rotation: 0 } as FurnitureItem
     let done: FurnitureItem | null = null
 
-    if (room && CENTRE.includes(item.kind)) {
+    for (const s of spots ?? []) {
+      const cand = { ...base, ...s }
+      if (!done && fits(cand, room)) done = cand
+    }
+
+    if (!done && room && CENTRE.includes(item.kind)) {
       const c = labelPoint(room.polygon)
       const xs = room.polygon.map((q) => q[0]), ys = room.polygon.map((q) => q[1])
       const tall = Math.max(...ys) - Math.min(...ys) > Math.max(...xs) - Math.min(...xs)
@@ -96,15 +114,14 @@ export function arrangeFurniture(p: Pick<Project, 'walls' | 'openings' | 'rooms'
       const poly = room.polygon
       const edges = poly.map((a, i) => ({ a, b: poly[(i + 1) % poly.length] })).filter((e) => dist(e.a, e.b) >= item.w + 0.05).sort((e1, e2) => dist(e2.a, e2.b) - dist(e1.a, e1.b))
       const middleFirst = MIDDLE_OF_WALL.includes(item.kind)
-      for (const e of edges) {
+      // Room edges run along wall centrelines, so step in by half a wall plus a little. Thicker walls need a bigger step.
+      for (const [gap, e] of [0.115, 0.165, 0.215].flatMap((g) => edges.map((x) => [g, x] as const))) {
         if (done) break
         const L = dist(e.a, e.b)
         const dir = scale(sub(e.b, e.a), 1 / L)
         let inward: Vec2 = [-dir[1], dir[0]]
         const mid = add(e.a, scale(dir, L / 2))
         if (!pointInPolygon(add(mid, scale(inward, 0.05)), poly)) inward = scale(inward, -1)
-        // Room edges run along wall centrelines, so step in by half a wall plus a little.
-        const gap = 0.1 + 0.015
         const ts: number[] = []
         for (let s = item.w / 2 + 0.02; s <= L - item.w / 2 - 0.02 + 1e-6; s += 0.1) ts.push(s)
         if (middleFirst) ts.sort((s1, s2) => Math.abs(s1 - L / 2) - Math.abs(s2 - L / 2))

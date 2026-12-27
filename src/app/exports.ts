@@ -50,6 +50,7 @@ export function dxfFile(p: Project, mark: boolean): File {
 
 const STYLE: Record<Layer, { stroke?: string; fill?: string; width: number; text?: string }> = {
   rooms: { stroke: '#d9d4ca', fill: '#f7f5f0', width: 0.02 },
+  stairs: { stroke: '#8a847a', fill: '#ffffff', width: 0.015, text: '#4a463f' },
   walls: { fill: '#2b2b2b', width: 0 },
   windows: { stroke: '#4c7f9b', fill: '#ffffff', width: 0.02 },
   doors: { stroke: '#2b2b2b', width: 0.018 },
@@ -57,7 +58,7 @@ const STYLE: Record<Layer, { stroke?: string; fill?: string; width: number; text
   'room-text': { text: '#4a463f', width: 0 },
   'furniture-text': { text: '#1f4a3f', width: 0 },
 }
-const ORDER: Layer[] = ['rooms', 'walls', 'windows', 'doors', 'furniture', 'room-text', 'furniture-text']
+const ORDER: Layer[] = ['rooms', 'stairs', 'walls', 'windows', 'doors', 'furniture', 'room-text', 'furniture-text']
 
 export function drawPlan(d: Drawing, maxPx: number): HTMLCanvasElement {
   const pad = 0.6

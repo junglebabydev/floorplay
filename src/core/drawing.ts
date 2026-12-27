@@ -1,9 +1,11 @@
 // A 2D drawing of a plan as simple primitives (polygons, lines, arcs, text) in plan metres.
 // Shared by the CAD (DXF) and PDF exports so both show the same thing.
-import { add, labelPoint, lerp, openingSpan, roomAreaText, scale, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
+import { add, foldingPanels, labelPoint, lerp, openingSpan, roomAreaText, scale, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
+import { fixtureSymbol } from './fixtures'
+import { stairArrow, stairLabel, stairLabelPoint, stairSteps } from './stairs'
 import type { Opening, Project, Vec2, Wall } from './types'
 
-export type Layer = 'walls' | 'windows' | 'doors' | 'rooms' | 'room-text' | 'furniture' | 'furniture-text'
+export type Layer = 'stairs' | 'walls' | 'windows' | 'doors' | 'rooms' | 'room-text' | 'furniture' | 'furniture-text'
 
 export type Prim =
   | { t: 'poly'; layer: Layer; pts: Vec2[]; closed: boolean }
@@ -14,7 +16,7 @@ export type Prim =
 
 export interface Drawing { prims: Prim[]; min: Vec2; max: Vec2 }
 
-const GAP_KINDS = new Set(['door', 'double-door', 'sliding-door', 'opening'])
+const GAP_KINDS = new Set(['door', 'double-door', 'sliding-door', 'folding-door', 'opening'])
 
 function wallPrims(w: Wall, openings: Opening[]): Prim[] {
   const out: Prim[] = []
@@ -40,6 +42,8 @@ function wallPrims(w: Wall, openings: Opening[]): Prim[] {
     } else if (o.kind === 'sliding-door') {
       out.push({ t: 'line', layer: 'doors', a: at(s0, -w.thickness * 0.15), b: at(s0 + width * 0.55, -w.thickness * 0.15) })
       out.push({ t: 'line', layer: 'doors', a: at(s1 - width * 0.55, w.thickness * 0.15), b: at(s1, w.thickness * 0.15) })
+    } else if (o.kind === 'folding-door') {
+      for (const [a, b] of foldingPanels(w, o, w.thickness / 2)) out.push({ t: 'line', layer: 'doors', a, b })
     } else if (o.kind === 'door' || o.kind === 'double-door') {
       const side = o.flip ? -1 : 1
       const leaves: [number, number, number][] = o.kind === 'double-door' ? [[s0, width / 2, 1], [s1, width / 2, -1]] : [[s0, width, 1]]
@@ -72,15 +76,24 @@ export function planDrawing(p: Project, opts: DrawingOptions = {}): Drawing {
     prims.push({ t: 'text', layer: 'room-text', at: [c[0], c[1] - 0.14], text: r.name, size: 0.2 })
     prims.push({ t: 'text', layer: 'room-text', at: [c[0], c[1] + 0.14], text: `${roomAreaText(r)} m2`, size: 0.16 })
   }
+  for (const s of p.stairs ?? []) {
+    const steps = stairSteps(s)
+    if (!steps.length) continue
+    for (const pts of steps) prims.push({ t: 'poly', layer: 'stairs', pts, closed: true })
+    for (const [a, b] of stairArrow(s)) prims.push({ t: 'line', layer: 'stairs', a, b })
+    prims.push({ t: 'text', layer: 'stairs', at: stairLabelPoint(s), text: stairLabel(s), size: 0.14 })
+  }
   for (const w of p.walls) prims.push(...wallPrims(w, p.openings))
   if (opts.furniture !== false) {
     p.furniture.forEach((f, i) => {
       const fp = footprint(f)
       prims.push({ t: 'poly', layer: 'furniture', pts: fp, closed: true })
+      for (const s of fixtureSymbol(f)) prims.push({ t: 'poly', layer: 'furniture', ...s })
       const label = opts.numbered ? String(i + 1) : f.name
       const size = opts.numbered ? Math.min(0.24, Math.max(0.12, Math.min(f.w, f.d) * 0.45)) : Math.min(0.14, Math.max(0.07, f.w / Math.max(6, f.name.length) * 1.4))
       // Rugs sit under other pieces, so their label goes near a corner instead of the middle.
-      const at = f.kind === 'rug' ? lerp([f.x, f.y], fp[0], 0.72) : ([f.x, f.y] as Vec2)
+      // So does the label of a wall cabinet, which hangs over the counter.
+      const at = f.kind === 'rug' || f.kind === 'wall-cabinet' ? lerp([f.x, f.y], fp[0], 0.72) : ([f.x, f.y] as Vec2)
       prims.push({ t: 'text', layer: 'furniture-text', at, text: label, size: f.kind === 'rug' ? Math.min(size, 0.14) : size })
     })
   }

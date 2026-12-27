@@ -10,9 +10,12 @@ export interface Wall {
   b: Vec2
   thickness: number
   height: number
+  /** Colour picked for one side (left and right as you walk from a to b). Without one, the side takes the wall colour of the room it faces. */
+  leftColor?: string
+  rightColor?: string
 }
 
-export type OpeningKind = 'door' | 'double-door' | 'sliding-door' | 'window' | 'opening'
+export type OpeningKind = 'door' | 'double-door' | 'sliding-door' | 'folding-door' | 'window' | 'opening'
 
 export interface Opening {
   id: string
@@ -26,6 +29,19 @@ export interface Opening {
   sill: number
   /** Door swings to the other side of the wall. */
   flip?: boolean
+  /** Colour of a door and its frame. */
+  color?: string
+}
+
+export interface Stair {
+  id: string
+  /** The line you walk, along the middle of the steps: starts on this floor, one point per turn, ends at the far end. */
+  path: Vec2[]
+  width: number
+  /** Which way the steps go from this floor. */
+  direction: 'up' | 'down'
+  /** Colour of the whole flight. Without one: wooden steps with light fronts. */
+  color?: string
 }
 
 export type FloorFinish = 'marble' | 'parquet' | 'wood' | 'tile' | 'carpet' | 'concrete' | 'deck' | 'plain'
@@ -36,6 +52,7 @@ export interface Room {
   polygon: Vec2[]
   floor: FloorFinish
   floorColor: string
+  /** Colour of the walls as seen from inside this room. */
   wallColor?: string
   /** Area printed on the source plan, if any. Used to check the scale. */
   labelledArea?: number
@@ -45,7 +62,9 @@ export type FurnitureKind =
   | 'sofa' | 'armchair' | 'ottoman' | 'coffee-table' | 'side-table' | 'tv-console' | 'tv'
   | 'sideboard' | 'dining-table' | 'dining-chair' | 'high-chair' | 'bed' | 'nightstand'
   | 'wardrobe' | 'dresser' | 'desk' | 'office-chair' | 'bookcase' | 'crib' | 'rug'
-  | 'floor-lamp' | 'plant' | 'cabinet' | 'other'
+  | 'floor-lamp' | 'plant' | 'cabinet' | 'toilet' | 'basin' | 'shower' | 'bathtub'
+  | 'kitchen-counter' | 'kitchen-sink' | 'hob' | 'wall-cabinet' | 'kitchen-island' | 'fridge' | 'dishwasher'
+  | 'washing-machine' | 'dryer' | 'other'
 
 export interface FurnitureItem {
   id: string
@@ -83,6 +102,8 @@ export interface PlanImage {
   y: number
   opacity: number
   visible: boolean
+  /** True while nobody has checked the scale. Missing on homes saved before this was recorded: see scaleIsGuess. */
+  scaleGuess?: boolean
 }
 
 export interface Project {
@@ -95,6 +116,8 @@ export interface Project {
   image?: PlanImage
   walls: Wall[]
   openings: Opening[]
+  /** Missing on homes saved before stairs existed. */
+  stairs?: Stair[]
   rooms: Room[]
   furniture: FurnitureItem[]
 }
