@@ -36,8 +36,8 @@ export function RealLook({ item, onChange }: { item: FurnitureItem; onChange: (p
             <Button onClick={() => onChange({ model: { ...item.model!, turn: nextTurn(item.model!.turn) } })} data-testid="model-turn"><RotateCw size={14} /> Turn the front</Button>
             <Button onClick={() => onChange({ model: undefined })} data-testid="model-remove">Simple shape</Button>
           </div>
-          <p className="mt-2 text-xs text-[#6b665e]">It fills the exact size below.</p>
-          {off && <div className="mt-2" data-testid="model-stretched"><Callout tone="warn">This model is stretched to fit the size below. At {cm(item.w)} cm wide, its own shape is about {cm(off.d)} cm deep and {cm(off.h)} cm high. Check the size, or turn the front.</Callout></div>}
+          <p className="mt-2 text-xs text-[#6b665e]">It fills the exact size above.</p>
+          {off && <div className="mt-2" data-testid="model-stretched"><Callout tone="warn">This model is stretched to fit the size above. At {cm(item.w)} cm wide, its own shape is about {cm(off.d)} cm deep and {cm(off.h)} cm high. Check the size, or turn the front.</Callout></div>}
         </>
       ) : (
         <div className="space-y-2">
@@ -48,7 +48,7 @@ export function RealLook({ item, onChange }: { item: FurnitureItem; onChange: (p
             </div>
           ) : <Button className="w-full" onClick={() => signIn()}><Sparkles size={14} /> Sign in to make it from a photo</Button>)}
           <Button className="w-full" onClick={() => file.current?.click()} data-testid="model-file-button">Use a 3D file (.glb)</Button>
-          <p className="text-xs text-[#8a847a]">{photos && user ? 'Best with one clear photo of the whole piece, a little from the side. It is sent to OpenRouter and Tencent to make the model.' : 'Some shops and phone scanning apps offer one. It stays the size you set below.'}</p>
+          <p className="text-xs text-[#8a847a]">{photos && user ? 'Best with one clear photo of the whole piece, a little from the side. It is sent to OpenRouter and Tencent to make the model.' : 'Some shops and phone scanning apps offer one. It stays the size you set above.'}</p>
         </div>
       )}
       <input ref={file} type="file" accept=".glb,model/gltf-binary" className="hidden" data-testid="model-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run(() => modelFromFile(item, f)) }} />

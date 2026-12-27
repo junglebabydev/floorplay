@@ -20,6 +20,7 @@ import { openSample, Start } from './components/Start'
 import { ProDialog } from './components/ProDialog'
 import { RenderDialog } from './components/RenderDialog'
 import { FloorBar } from './components/Floors'
+import { SizeBar } from './components/SizeFields'
 import { ViewMode } from './components/ViewMode'
 import { WalkMode } from './components/WalkMode'
 import { runAction, stopVideo } from './actions'
@@ -180,9 +181,10 @@ export function App() {
             <div className="max-h-[45vh] min-h-0 overflow-hidden md:max-h-none"><Sidebar /></div>
             <main className="flex min-h-0 min-w-0 flex-1 flex-col">
               <FloorBar />
-              <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+              <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
               {view !== '3d' && <div className="min-h-[280px] min-w-0 flex-1 border-black/8 lg:border-r"><PlanEditor /></div>}
               {view !== '2d' && <div className="min-h-[280px] min-w-0 flex-1"><Viewer3D onWalk={() => useStore.setState({ walkOpen: {} })} onRender={() => useStore.setState({ renderOpen: true })} onVideo={() => runAction('video')} onStopVideo={stopVideo} /></div>}
+              <SizeBar />
               </div>
             </main>
           </div>
