@@ -1,6 +1,6 @@
 # Agents guide: Floorimate
 
-A static web app (Vite, React 19, TypeScript, three.js via react-three-fiber, Tailwind v4). AI calls go from the browser to the user's provider with the user's key. An optional Supabase backend (accounts, saved homes, AI with our key) is built but off unless the build has `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+A static web app (Vite, React 19, TypeScript, three.js via react-three-fiber, Tailwind v4). AI calls go from the browser to the user's provider with the user's key. An optional Supabase backend (accounts, saved homes, AI with our key) is built but off unless `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY` are filled in (`.env.production` for the live site).
 
 ## Commands
 

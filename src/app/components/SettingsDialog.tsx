@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { CheckCircle2, ExternalLink, KeyRound, Lock, X } from 'lucide-react'
 import { listModels } from '../../ai/client'
 import { PROVIDERS, PROVIDER_IDS, defaultAISettings, type AISettings } from '../../ai/providers'
+import { cloudOn, signIn } from '../cloud'
 import { useStore } from '../store'
 import { Button, Callout, Field, inputCls, Spinner } from './ui'
 
 export function SettingsDialog() {
-  const { ai, setAI, openSettings, notify } = useStore()
+  const { ai, user, setAI, openSettings, notify } = useStore()
   const [draft, setDraft] = useState<AISettings>(ai)
   const [models, setModels] = useState<Record<string, string[]>>({})
   const [testing, setTesting] = useState(false)
@@ -43,7 +44,17 @@ export function SettingsDialog() {
           <button onClick={() => openSettings(false)} className="rounded p-1 hover:bg-black/5"><X size={18} /></button>
         </div>
         <div className="overflow-y-auto px-5 py-4">
-          <p className="mb-3 text-sm text-[#4a463f]">Floorimate uses your own AI account to read plans and photos. Pick a provider and paste an API key, or point it at a model running on your computer.</p>
+          {cloudOn && (
+            <div className="mb-4 rounded-xl border border-[#2f6f5e]/25 bg-[#2f6f5e]/6 p-4 text-sm" data-testid="settings-account">
+              {user ? <p>You are signed in, so you can use the Floorimate AI without a key. If you add a key below, Floorimate uses that one instead.</p> : (
+                <>
+                  <p>You do not need a key. Sign in, and the Floorimate AI reads your plan and photos, up to a free limit.</p>
+                  <Button variant="primary" className="mt-3" onClick={() => signIn()} data-testid="settings-google">Continue with Google</Button>
+                </>
+              )}
+            </div>
+          )}
+          <p className="mb-3 text-sm text-[#4a463f]">{cloudOn ? 'With a key, Floorimate' : 'Floorimate'} uses your own AI account to read plans and photos. Pick a provider and paste an API key, or point it at a model running on your computer.</p>
           <div className="mb-4 grid gap-1.5 sm:grid-cols-2">
             {PROVIDER_IDS.map((p) => (
               <button key={p} onClick={() => { setOk(null); setDraft({ ...draft, active: p }) }} data-testid={`provider-${p}`}
@@ -95,7 +106,7 @@ export function SettingsDialog() {
           </div>
 
           <Callout>
-            Your key is kept only in this browser and sent only to {id === 'custom' ? 'your server' : info.label.split(' (')[0]}. Floorimate has no server of its own. Usage is billed by your provider. On a shared computer, use Forget keys when you are done.
+            Your key is kept only in this browser and sent only to {id === 'custom' ? 'your server' : info.label.split(' (')[0]}. {cloudOn ? 'It never goes to Floorimate.' : 'Floorimate has no server of its own.'} Usage is billed by your provider. On a shared computer, use Forget keys when you are done.
           </Callout>
           <details className="mt-3 text-sm text-[#4a463f]">
             <summary className="cursor-pointer font-medium">Why can't I sign in with ChatGPT or Claude?</summary>
