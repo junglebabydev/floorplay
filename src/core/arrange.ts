@@ -19,7 +19,7 @@ const CENTRE: FurnitureKind[] = ['rug', 'dining-table', 'coffee-table', 'ottoman
 /** Big pieces sit in the middle of a wall; small ones go to the corners first. */
 const MIDDLE_OF_WALL: FurnitureKind[] = ['bed', 'sofa', 'tv-console', 'sideboard', 'desk', 'wardrobe', 'dresser', 'crib', 'bookcase', 'tv']
 
-const rotFacing = (f: Vec2): number => (((Math.atan2(-f[0], f[1]) * 180) / Math.PI) % 360 + 360) % 360
+export const rotFacing = (f: Vec2): number => (((Math.atan2(-f[0], f[1]) * 180) / Math.PI) % 360 + 360) % 360
 
 function findRoom(rooms: Room[], name: string | undefined, kind: FurnitureKind): Room | undefined {
   const usable = rooms.filter((r) => r.polygon.length >= 3)

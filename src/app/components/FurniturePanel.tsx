@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, Copy, ImagePlus, RotateCw, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Copy, ImagePlus, RotateCw, Trash2, WandSparkles, X } from 'lucide-react'
 import { prepareImage, thumbnail } from '../../ai/image'
 import { identifyFurniture, type FurnitureGuess } from '../../ai/tasks'
 import { aiReady } from '../../ai/hosted'
@@ -87,7 +87,9 @@ export function FurniturePanel() {
 
   return (
     <div>
-      <div className="px-4 pt-4"><Button className="w-full" onClick={() => useStore.setState({ addOpen: true })} data-testid="panel-add"><ImagePlus size={15} /> Add several pieces at once</Button></div>
+      <div className="space-y-2 px-4 pt-4"><Button className="w-full" onClick={() => useStore.setState({ addOpen: true })} data-testid="panel-add"><ImagePlus size={15} /> Add several pieces at once</Button>
+        {p.rooms.length > 0 && <Button className="w-full" onClick={() => useStore.setState({ suggestOpen: true })} data-testid="panel-suggest"><WandSparkles size={15} /> Suggest a layout for empty rooms</Button>}
+      </div>
       <Section title="Add from photos">
         {!guess ? (
           <div className="space-y-2">
