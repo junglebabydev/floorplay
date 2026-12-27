@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Copy, ImagePlus, RotateCw, Trash2, WandSparkles, X } from 'lucide-react'
 import { prepareImage, thumbnail } from '../../ai/image'
 import { identifyFurniture, type FurnitureGuess } from '../../ai/tasks'
@@ -8,9 +8,11 @@ import { BATHROOM_KINDS, fixtureRooms, KITCHEN_KINDS, LAUNDRY_KINDS, placeFixtur
 import { clearances, gapText, SIDES } from '../../core/clearance'
 import { findClashes, labelPoint } from '../../core/geometry'
 import { uid, type FurnitureItem, type FurnitureKind, type Project, type Vec2 } from '../../core/types'
+import { toCm } from '../../core/resize'
 import { withAllStairs } from '../../core/floors'
 import { useStore } from '../store'
 import { RealLook } from './RealLook'
+import { ItemSize, SizeInput, SIZES } from './SizeFields'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
 
 /** Where a new piece lands: the selected room, else the middle of the plan. */
@@ -43,6 +45,10 @@ export function FurniturePanel() {
 
   const gaps = useMemo(() => (item ? clearances(here, item) : []), [p.walls, p.openings, p.stairs, p.furniture, item]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Picking a piece on the plan, in 3D or in the list brings its settings into view. Adding one leaves the Add buttons in place.
+  const details = useRef<HTMLDivElement>(null), added = useRef<string | null>(null)
+  useEffect(() => { if (item && item.id !== added.current) details.current?.scrollIntoView({ block: 'start' }) }, [item?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const identify = async () => {
     if (!photos.length) return
     if (!aiReady(ai)) { openSettings(true); notify('Connect an AI provider to identify furniture from photos, or add pieces by type below.'); return }
@@ -61,6 +67,7 @@ export function FurniturePanel() {
 
   const show = (it: FurnitureItem) => {
     update((pr) => ({ ...pr, furniture: [...pr.furniture, it] }))
+    added.current = it.id
     select({ type: 'furniture', id: it.id })
     useStore.getState().showFurniture || useStore.getState().toggle('showFurniture')
   }
@@ -128,8 +135,8 @@ export function FurniturePanel() {
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              {(['w', 'd', 'h'] as const).map((k) => (
-                <Field key={k} label={{ w: 'Width', d: 'Depth', h: 'Height' }[k] + ' cm'}><input type="number" className={inputCls} value={cmInput(guess[k])} onChange={(e) => setGuess({ ...guess, [k]: Math.max(1, +e.target.value) / 100 })} /></Field>
+              {SIZES.map(([k, label]) => (
+                <Field key={k} label={`${label} cm`}><SizeInput value={guess[k]} onChange={(v) => setGuess({ ...guess, [k]: v })} /></Field>
               ))}
             </div>
             {guess.notes && <p className="text-xs text-[#6b665e]">{guess.notes}</p>}
@@ -165,7 +172,7 @@ export function FurniturePanel() {
       </Section>
 
       {item && (
-        <Section title="Selected piece" aside={
+        <div ref={details}><Section title="Selected piece" aside={
           <div className="flex gap-1">
             <button title="Rotate 90°" className="rounded p-1 hover:bg-black/5" onClick={() => setItem({ rotation: (item.rotation + 90) % 360 })}><RotateCw size={15} /></button>
             <button title="Duplicate" className="rounded p-1 hover:bg-black/5" onClick={() => { const c = { ...item, id: uid('item'), x: item.x + 0.3, y: item.y + 0.3 }; update((pr) => ({ ...pr, furniture: [...pr.furniture, c] })); select({ type: 'furniture', id: c.id }) }}><Copy size={15} /></button>
@@ -173,6 +180,9 @@ export function FurniturePanel() {
           </div>
         }>
           {clashIds.has(item.id) && <div className="mb-2"><Callout tone="error">This piece overlaps something, sits in a wall, or blocks a door.</Callout></div>}
+          <div className="grid grid-cols-3 gap-2" key={`size:${item.id}`}>
+            {SIZES.map(([k, label]) => <Field key={k} label={`${label} cm`}><ItemSize item={item} side={k} data-testid={`size-${k}`} /></Field>)}
+          </div>
           {gaps.length > 0 && (
             <div className="mb-3 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm" data-testid="space-around">
               <h4 className="mb-1 text-xs font-medium text-[#4a463f]">Space around it</h4>
@@ -198,11 +208,6 @@ export function FurniturePanel() {
               {FURNITURE_KIND_LIST.map((k) => <option key={k} value={k}>{FURNITURE_KINDS[k].label}</option>)}
             </select>
           </Field>
-          <div className="grid grid-cols-3 gap-2">
-            {(['w', 'd', 'h'] as const).map((k) => (
-              <Field key={k} label={{ w: 'Width', d: 'Depth', h: 'Height' }[k] + ' cm'}><input type="number" className={inputCls} value={cmInput(item[k])} onChange={(e) => setItem({ [k]: Math.max(1, +e.target.value) / 100, sizeSource: 'manual' }, `isize:${item.id}:${k}`)} /></Field>
-            ))}
-          </div>
           <div className={`grid ${item.model ? '' : 'grid-cols-[auto_auto_1fr]'} items-end gap-2`}>
             {!item.model && <><Field label="Colour"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={item.color} onChange={(e) => setItem({ color: e.target.value }, `icol:${item.id}`)} /></Field>
             <Field label="Accent"><input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={item.accent ?? item.color} onChange={(e) => setItem({ accent: e.target.value }, `iacc:${item.id}`)} /></Field></>}
@@ -211,8 +216,8 @@ export function FurniturePanel() {
           <Field label="Raised off the floor (cm)" hint="For pieces that sit on something else, like a TV on a console.">
             <input type="number" className={inputCls} value={cmInput(item.elevation ?? 0)} onChange={(e) => setItem({ elevation: Math.max(0, +e.target.value) / 100 || undefined }, `ielev:${item.id}`)} />
           </Field>
-          <p className="text-xs text-[#8a847a]">Drag it on the plan. R rotates 90°, Shift+R 15°, arrow keys nudge.</p>
-        </Section>
+          <p className="text-xs text-[#8a847a]">Drag it on the plan to move it, or drag its edges and corners to resize it. R rotates 90°, Shift+R 15°, arrow keys nudge.</p>
+        </Section></div>
       )}
 
       <Section title={`Your furniture (${p.furniture.length})`}>
@@ -224,7 +229,7 @@ export function FurniturePanel() {
                 {f.photo ? <img src={f.photo} className="h-6 w-6 flex-none rounded object-cover" alt="" /> : <span className="h-6 w-6 flex-none rounded border border-black/15" style={{ background: f.color }} />}
                 <span className="flex-1 truncate">{f.name}</span>
                 {clashIds.has(f.id) && <AlertTriangle size={14} className="flex-none text-[#d23c3c]" />}
-                <span className="text-[11px] tabular-nums text-[#8a847a]">{cmInput(f.w)}×{cmInput(f.d)}</span>
+                <span className="text-[11px] tabular-nums text-[#8a847a]">{toCm(f.w)}×{toCm(f.d)}</span>
               </button>
             </li>
           ))}

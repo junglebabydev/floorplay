@@ -168,7 +168,8 @@ export const useStore = create<State>((setState, getState) => ({
     if (!s.project || !s.future.length) return
     setState({ project: s.future[0], future: s.future.slice(1), past: [...s.past, s.project], selection: null, lastEditKey: null, toast: s.toast?.undo ? null : s.toast })
   },
-  select: (selection) => setState({ selection }),
+  // A picked piece shows its settings, wherever it was picked.
+  select: (selection) => setState(selection?.type === 'furniture' ? { selection, panel: 'furniture' } : { selection }),
   setTool: (tool) => setState({ tool, selection: tool === 'select' ? getState().selection : null }),
   setView: (view) => setState({ view }),
   setPanel: (panel) => setState({ panel }),
