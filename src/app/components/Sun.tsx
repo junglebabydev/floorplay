@@ -42,7 +42,7 @@ export function Lights() {
 
 function SunLight({ dir, strength, color, sky }: { dir: [number, number, number]; strength: number; color: string; sky: number }) {
   const project = useStore((s) => s.project)!
-  const all = useStore((s) => s.allFloors) && Boolean(project.otherFloors?.length)
+  const all = useStore((s) => s.allFloors || s.showRoof) && Boolean(project.otherFloors?.length)
   const { walls, rooms, otherFloors } = project
   const { centre: [x, z], span } = useMemo(() => homeBounds(all ? wholePlan(project) : project), [walls, rooms, otherFloors, all]) // eslint-disable-line react-hooks/exhaustive-deps
   const light = useRef<THREE.DirectionalLight>(null)

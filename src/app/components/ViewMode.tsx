@@ -15,6 +15,7 @@ import { planSvg } from '../../core/plansvg'
 import { useStore } from '../store'
 import { Mark } from './Mark'
 import { SharePanel } from './SharePanel'
+import { Roof } from './Roof'
 import { Furniture, Home, HomeGround, OtherFloors, Registrar, StillShadows, sceneRegistry, useHouse } from './Viewer3D'
 
 type Command = { kind: 'goto'; preset: CameraPreset; instant?: boolean } | { kind: 'zoom'; k: number }
@@ -156,6 +157,7 @@ export function ViewMode() {
   const showFloor = useStore((s) => s.showFloor)
   const floors = useMemo(() => floorsOf(project), [project]), openId = openFloorId(project)
   const house = useHouse()
+  const roofed = useStore((s) => s.showRoof) && Boolean(project.roof)
   const presets = useMemo(() => {
     if (!house) return viewPresets(project).map((p) => (p.id === 'overview' && floors.length > 1 ? { ...p, label: 'Whole floor' } : p))
     // The whole house: from further away, looking at its middle.
@@ -263,7 +265,7 @@ export function ViewMode() {
   const reset = () => (mode === '2d' ? fit() : goto(place))
   const close = () => useStore.setState({ viewOpen: false })
   const roomCount = floors.reduce((n, f) => n + f.rooms.length, 0), pieceCount = floors.reduce((n, f) => n + f.furniture.length, 0)
-  const showAll = (on: boolean) => { if (on !== useStore.getState().allFloors) toggle('allFloors') }
+  const showAll = (on: boolean) => { useStore.setState({ showRoof: false }); if (on !== useStore.getState().allFloors) toggle('allFloors') }
 
   return (
     <div className="fixed inset-0 z-40 bg-gradient-to-b from-[#eef0ef] to-[#e4e1da] text-[#1f1d1a]" data-testid="view-mode">
@@ -277,14 +279,15 @@ export function ViewMode() {
           <HomeGround />
           <Home />
           <OtherFloors />
+          <Roof />
           <Furniture />
           <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI * 0.495} />
           <Registrar />
-          <StillShadows />
-          <Rig bus={bus} lowWalls={lowWalls} cutAt={house?.top ?? 0} frame={frame} />
-          {names && !house && <RoomLabels els={labelEls} lowWalls={lowWalls} mainIds={mainIds} />}
+          <StillShadows also={roofed} />
+          <Rig bus={bus} lowWalls={lowWalls && !roofed} cutAt={house?.top ?? 0} frame={frame} />
+          {names && !house && !roofed && <RoomLabels els={labelEls} lowWalls={lowWalls} mainIds={mainIds} />}
         </Canvas>
-        {names && !house && (
+        {names && !house && !roofed && (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
             {project.rooms.filter((r) => r.polygon.length >= 3).map((r) => (
               <div key={r.id} ref={(el) => { if (el) labelEls.current.set(r.id, el); else labelEls.current.delete(r.id) }} style={{ display: 'none' }}
@@ -342,7 +345,7 @@ export function ViewMode() {
         )}
         {mode === '3d' && house ? null : mode === '3d' ? (
           <div className="grid grid-cols-3 gap-1.5 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none sm:gap-2" role="group" aria-label="Go to a room">
-            {presets.map((p) => <Choice key={p.id} label={p.label} on={place === p.id} onClick={() => goto(p.id)} testId={`view-place-${p.id}`} />)}
+            {presets.map((p) => <Choice key={p.id} label={p.label} on={place === p.id} onClick={() => { useStore.setState({ showRoof: false }); goto(p.id) }} testId={`view-place-${p.id}`} />)}
           </div>
         ) : hasOriginal ? (
           <div className="grid grid-cols-2 gap-1.5 sm:gap-2" role="group" aria-label="Which plan">
@@ -350,11 +353,12 @@ export function ViewMode() {
             <Choice label="Original plan" on={plan === 'original'} onClick={() => setPlan('original')} testId="view-plan-original" />
           </div>
         ) : null}
-        <div className={`grid gap-1.5 sm:gap-2 ${(mode === '3d' ? !house : hasMarks) ? 'grid-cols-3' : 'grid-cols-2'}`} role="group" aria-label="Show or hide">
+        <div className={`grid gap-1.5 sm:gap-2 ${['grid-cols-2', 'grid-cols-3', 'grid-cols-2 sm:grid-cols-4'][mode === '3d' ? Number(!house) + Number(Boolean(project.roof)) : Number(hasMarks)]}`} role="group" aria-label="Show or hide">
           <Switch label="Furniture" on={showFurniture} onClick={() => toggle('showFurniture')} testId="view-furniture" />
           {!(house && mode === '3d') && <Switch label="Room names" on={names} onClick={() => setNames(!names)} testId="view-names" />}
           {mode === '2d' && hasMarks && <Switch label="Markers" on={showMarks} onClick={() => toggle('showMarks')} testId="view-marks" />}
-          {mode === '3d' && <Switch label="Low walls" on={lowWalls} onClick={() => setLowWalls(!lowWalls)} testId="view-walls" />}
+          {mode === '3d' && project.roof && <Switch label="Roof" on={roofed} onClick={() => toggle('showRoof')} testId="view-roof" />}
+          {mode === '3d' && <Switch label="Low walls" on={lowWalls && !roofed} onClick={() => roofed ? (useStore.setState({ showRoof: false }), setLowWalls(true)) : setLowWalls(!lowWalls)} testId="view-walls" />}
         </div>
       </nav>
       {sharing && <SharePanel onClose={() => setSharing(false)} />}

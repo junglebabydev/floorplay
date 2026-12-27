@@ -1,7 +1,7 @@
 // A 2D drawing of a plan as simple primitives (polygons, lines, arcs, text) in plan metres.
 // Shared by the CAD (DXF) and PDF exports so both show the same thing.
 import { add, dist, foldingPanels, labelPoint, lerp, normalize, openingSpan, roomAreaText, scale, sub, wallDir, wallFootprint, wallLength, wallNormal, footprint } from './geometry'
-import { fixtureSymbol, isHung } from './fixtures'
+import { fixtureSymbol, planOutline, isHung } from './fixtures'
 import { MARK_KINDS, markSymbol, wrapText } from './marks'
 import { planSizes, sizeText, textTurn } from './measure'
 import { stairArrow, stairLabel, stairLabelPoint, stairSteps } from './stairs'
@@ -95,7 +95,7 @@ export function planDrawing(p: Project, opts: DrawingOptions = {}): Drawing {
   if (opts.furniture !== false) {
     p.furniture.forEach((f, i) => {
       const fp = footprint(f)
-      prims.push({ t: 'poly', layer: 'furniture', pts: fp, closed: true })
+      prims.push({ t: 'poly', layer: 'furniture', pts: planOutline(f), closed: true })
       for (const s of fixtureSymbol(f)) prims.push({ t: 'poly', layer: 'furniture', ...s })
       if (opts.unnamed) return
       const label = opts.numbered ? String(i + 1) : f.name

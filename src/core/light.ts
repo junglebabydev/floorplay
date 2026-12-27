@@ -19,7 +19,7 @@ const CELL = 0.1
 
 /** Flat tops on legs only shade what is under them. */
 const ON_LEGS = new Set<FurnitureKind>(['dining-table', 'coffee-table', 'desk', 'side-table'])
-const SEE_THROUGH = new Set<FurnitureKind>(['rug', 'shower', 'dining-chair', 'high-chair', 'office-chair', 'floor-lamp', 'plant', 'crib', 'bookcase'])
+const SEE_THROUGH = new Set<FurnitureKind>(['rug', 'shower', 'dining-chair', 'high-chair', 'office-chair', 'floor-lamp', 'plant', 'crib', 'bookcase', 'tree', 'bush', 'fence', 'pool', 'parasol', 'sun-lounger', 'garden-bench'])
 
 /** Evenly spread directions around +z, more of them near it, as light falls on a surface. */
 const DIRECTIONS: P3[] = Array.from({ length: RAYS }, (_, i) => {

@@ -3,14 +3,14 @@ import { AlertTriangle, Copy, ImagePlus, RotateCw, Sofa, Trash2, WandSparkles, X
 import { prepareImage, thumbnail } from '../../ai/image'
 import { identifyFurniture, type FurnitureGuess } from '../../ai/tasks'
 import { aiReady } from '../../ai/hosted'
-import { FURNITURE_KINDS, FURNITURE_KIND_LIST } from '../../core/catalog'
+import { FURNITURE_KINDS, FURNITURE_KIND_LIST, GARDEN_KINDS } from '../../core/catalog'
 import { BATHROOM_KINDS, fixtureRooms, KITCHEN_KINDS, LAUNDRY_KINDS, placeFixture } from '../../core/fixtures'
 import { clearances, gapText, SIDES } from '../../core/clearance'
 import { findClashes } from '../../core/geometry'
 import { uid, type FurnitureItem, type FurnitureKind } from '../../core/types'
 import { toCm } from '../../core/resize'
 import { withAllStairs } from '../../core/floors'
-import { deletePicked, dropPoint, duplicatePicked, pickedIds, pickPiece, turnPicked } from '../arrange'
+import { deletePicked, dropPoint, gardenPoint, duplicatePicked, pickedIds, pickPiece, turnPicked } from '../arrange'
 import { onTouch } from '../device'
 import { useStore } from '../store'
 import { LookReal, openLibrary } from './Library'
@@ -81,6 +81,11 @@ export function FurniturePanel() {
     const it: FurnitureItem = { ...base, id: uid('item'), x, y, rotation: 0 }
     show(it)
     return it
+  }
+
+  const addGarden = (kind: FurnitureKind) => {
+    const { label, ...size } = FURNITURE_KINDS[kind], [x, y] = gardenPoint(p, size, lastRoom)
+    show({ ...size, kind, name: label, id: uid('item'), x, y, rotation: 0, sizeSource: 'manual' })
   }
 
   const addGuess = () => {
@@ -167,6 +172,13 @@ export function FurniturePanel() {
           {[...KITCHEN_KINDS, ...LAUNDRY_KINDS].map((k) => <Button key={k} onClick={() => addFixture(k)} data-testid={`add-${k}`}>{FURNITURE_KINDS[k].label}</Button>)}
         </div>
         <p className="mt-2 text-xs text-[#8a847a]">Pieces line up side by side along the wall. Wall cabinets hang above the counter. Pick a room first to choose where they go.</p>
+      </Section>
+
+      <Section title="Garden and outside">
+        <div className="grid grid-cols-2 gap-2">
+          {GARDEN_KINDS.map((k) => <Button key={k} onClick={() => addGarden(k)} data-testid={`add-${k}`}>{FURNITURE_KINDS[k].label}</Button>)}
+        </div>
+        <p className="mt-2 text-xs text-[#8a847a]">Goes in your garden or balcony, or next to the home when there is none. For a lawn, draw a room outside with the Room tool and pick Grass as its floor.</p>
       </Section>
 
       {picked.length > 1 && (

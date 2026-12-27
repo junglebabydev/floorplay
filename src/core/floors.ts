@@ -4,6 +4,8 @@ import { dist, dot, lerp, normalize, pointInPolygon, polygonCentroid, projectOnS
 import { checkedMarks } from './marks'
 import { SLAB, stairOutline, stairSteps, stairWidth, stepsOf, validStairPath } from './stairs'
 import { checkedCurve, freshCurves } from './curve'
+import { checkedCeiling } from './ceiling'
+import { checkedRoof } from './roof'
 import { PLACES } from './sun'
 import { DEFAULT_CEILING, uid, type Floor, type Project, type Stair, type SurfacePicture, type Vec2, type Wall } from './types'
 
@@ -331,8 +333,8 @@ const list = (v: unknown): boolean => Array.isArray(v)
 export function checkedProject(data: unknown, wrong: string): Project {
   const p = checkedFloors(data, wrong)
   const clean = <T extends Floor | Project>(f: T): T => { const { marks, ...rest } = checkedPictures(f), ok = checkedMarks(marks); return { ...rest, ...(ok ? { marks: ok } : {}) } as T }
-  const { sun, ...home } = clean(p)
-  return { ...home, ...(sun && typeof sun === 'object' && { sun: { ...(PLACES.some((x) => x.name === sun.city) && { city: sun.city }), north: Number.isFinite(sun.north) ? ((sun.north! % 360) + 360) % 360 : 0 } }), ...(p.otherFloors && { otherFloors: p.otherFloors.map(clean) }) }
+  const { sun, roof, ...home } = clean(p), top = checkedRoof(roof)
+  return { ...home, ...(top && { roof: top }), ...(sun && typeof sun === 'object' && { sun: { ...(PLACES.some((x) => x.name === sun.city) && { city: sun.city }), north: Number.isFinite(sun.north) ? ((sun.north! % 360) + 360) % 360 : 0 } }), ...(p.otherFloors && { otherFloors: p.otherFloors.map(clean) }) }
 }
 
 /** A picture from a file or link is used only when it is inside the home itself, so opening one never calls another site. */
@@ -344,7 +346,7 @@ function checkedPictures<T extends Pick<Floor, 'walls' | 'rooms'>>(f: T): T {
     for (const k of keys) if (!ok(out[k])) delete out[k]
     return out
   }
-  return { ...f, walls: f.walls.map((w) => clean(checkedCurve(w), ['leftPicture', 'rightPicture'])), rooms: f.rooms.map((r) => clean(r, ['floorPicture', 'wallPicture'])) }
+  return { ...f, walls: f.walls.map((w) => clean(checkedCurve(w), ['leftPicture', 'rightPicture'])), rooms: f.rooms.map((r) => { const { ceiling, ...room } = clean(r, ['floorPicture', 'wallPicture']) ?? r, ok = checkedCeiling(ceiling); return { ...room, ...(ok && { ceiling: ok }) } }) }
 }
 
 function checkedFloors(data: unknown, wrong: string): Project {

@@ -10,6 +10,7 @@ import type { FloorFinish, Room } from '../../core/types'
 import { duplicateRoom, pickInRoom } from '../arrange'
 import { laterOnThisFloor, useStore } from '../store'
 import { PicturePick } from './SurfacePicture'
+import { CeilingFields } from './CeilingFields'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
 
 export function RoomsPanel() {
@@ -79,6 +80,7 @@ export function RoomsPanel() {
           </div>
           <PicturePick key={`f${room.id}`} testId="floor-picture" what="Use your own floor or tile picture" width={0.6} picture={room.floorPicture}
             onChange={(floorPicture, color) => setRoom({ floorPicture, floorColor: color ?? (floorPicture ? room.floorColor : FLOOR_FINISHES[room.floor].color) }, color || !floorPicture ? undefined : `rfpic:${room.id}`)} />
+          <CeilingFields key={`c${room.id}`} room={room} setRoom={setRoom} />
           {!room.wallPicture && <Field label="Wall colour" hint="Every wall in this room, on this side only. A wall you coloured on its own keeps its colour.">
             <input type="color" className="h-[34px] w-12 cursor-pointer rounded-lg border border-black/12" value={room.wallColor ?? WALL_COLOR} onChange={(e) => update((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, wallColor: e.target.value } : r)) }), `rwcol:${room.id}`)} data-testid="room-wall-color" />
           </Field>}

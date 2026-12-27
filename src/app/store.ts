@@ -34,6 +34,10 @@ interface State {
   showImage: boolean
   /** Every floor of the house in 3D, instead of the open one. */
   allFloors: boolean
+  /** The whole home from outside, under its roof. */
+  showRoof: boolean
+  /** Its settings are open. */
+  roofPanel: boolean
   /** The floor below (or above) shown faintly on the plan. */
   showOtherFloor: boolean
   /** Every size written on the plan. */
@@ -91,7 +95,7 @@ interface State {
   setTool: (t: Tool) => void
   setView: (v: ViewMode) => void
   setPanel: (p: Panel) => void
-  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls' | 'outsideWalls' | 'stepBack' | 'allFloors' | 'showOtherFloor' | 'showSizes' | 'showMarks') => void
+  toggle: (k: 'showFurniture' | 'cutWalls' | 'showLabels' | 'showImage' | 'throughWalls' | 'outsideWalls' | 'stepBack' | 'allFloors' | 'showRoof' | 'showOtherFloor' | 'showSizes' | 'showMarks') => void
   setAI: (ai: AISettings) => void
   openSettings: (open: boolean) => void
   setLicense: (l: License | null) => void
@@ -133,6 +137,8 @@ export const useStore = create<State>((setState, getState) => ({
   showLabels: true,
   showImage: true,
   allFloors: false,
+  showRoof: false,
+  roofPanel: false,
   showOtherFloor: true,
   showSizes: false,
   sun: null,

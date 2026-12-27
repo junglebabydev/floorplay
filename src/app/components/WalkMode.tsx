@@ -12,6 +12,10 @@ import { sunDirection } from '../../core/light'
 import { EYE, roomSpot, storeyBlocks, walkFree, walkRooms, walkStep, type Blocks, type Spot } from '../../core/walk'
 import { backWish, cutBehind, gentleBack, TRIM, viewSolids } from '../../core/smallroom'
 import type { Vec2 } from '../../core/types'
+import { ceilingOver } from '../../core/ceiling'
+import { roofAt, roofShape } from '../../core/roof'
+import { buildRoof } from '../../three/roof'
+import { disposeObject } from '../../three/scene'
 import { buildInterior, type Interior as InteriorFloor } from '../../three/interior'
 import type { NearPhoto } from '../../three/nearphoto'
 import { skyTexture } from '../../three/textures'
@@ -83,14 +87,19 @@ function Interior({ walker, house, blocks, phone, near, onReady, onRoom }: { wal
   const modelsReady = useStore((s) => s.modelsReady)
   const { gl, invalidate } = useThree()
   const inside = useMemo(() => {
-    const floors: InteriorFloor[] = house.map((s) => buildInterior(s, { cell: phone ? 0.3 : 0.25, furniture: showFurniture }))
+    const shape = roofShape(project)
+    const floors: InteriorFloor[] = house.map((s) => buildInterior(s, { roof: shape && ((q) => roofAt(shape, q)), cell: phone ? 0.3 : 0.25, furniture: showFurniture }))
     const root = new THREE.Group()
     root.add(...floors.map((f) => f.root))
-    return { root, floors }
+    // Seen from the garden or a balcony. It keeps the sun out as a real one does.
+    const roof = buildRoof(project)
+    if (roof) root.add(roof)
+    return { root, floors, roof }
   }, [house, showFurniture, phone, modelsReady]) // eslint-disable-line react-hooks/exhaustive-deps
   const throughWalls = useStore((s) => s.throughWalls)
   const outsideWalls = useStore((s) => s.outsideWalls)
   const stepBack = useStore((s) => s.stepBack)
+  const over = useMemo(() => house.map((s) => (s.floor.rooms.some((r) => r.ceiling) ? ceilingOver(s.floor, s.covered) : null)), [house])
   const solids = useMemo(() => house.map((s) => viewSolids(s, showFurniture)), [house, showFurniture])
   // Leaves out what is behind the person when the view has stepped back through it. Always there, because adding
   // it later would make every surface be prepared again, with a stutter.
@@ -103,7 +112,7 @@ function Interior({ walker, house, blocks, phone, near, onReady, onRoom }: { wal
     gl.clippingPlanes = [cutter]
     return () => { gl.clippingPlanes = []; sceneRegistry.standing = undefined }
   }, [gl, cutter])
-  useEffect(() => { inside.floors.forEach((f) => f.showOutside(outsideWalls)); near?.showOutside(outsideWalls); invalidate() }, [inside, near, outsideWalls, invalidate])
+  useEffect(() => { inside.floors.forEach((f) => f.showOutside(outsideWalls)); near?.showOutside(outsideWalls); if (inside.roof) inside.roof.visible = outsideWalls; invalidate() }, [inside, near, outsideWalls, invalidate])
   useEffect(() => {
     sceneRegistry.home = near ? near.root : inside.root
     invalidate()
@@ -130,7 +139,7 @@ function Interior({ walker, house, blocks, phone, near, onReady, onRoom }: { wal
       timer = window.setTimeout(work, 0)
     }
     timer = window.setTimeout(work, 30)
-    return () => { clearTimeout(timer); gl.shadowMap.autoUpdate = true; inside.floors.forEach((f) => f.dispose()) }
+    return () => { clearTimeout(timer); gl.shadowMap.autoUpdate = true; inside.floors.forEach((f) => f.dispose()); if (inside.roof) disposeObject(inside.roof) }
   }, [inside]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useFrame(({ camera, size }, delta) => {
@@ -174,7 +183,9 @@ function Interior({ walker, house, blocks, phone, near, onReady, onRoom }: { wal
     const settling = Math.abs(wish - w.back) > 0.003
     if (!settling) w.back = wish
     const fx = Math.cos(w.facing), fy = Math.sin(w.facing), eye: Vec2 = [w.at[0] - fx * w.back, w.at[1] - fy * w.back]
-    cam.position.set(eye[0], w.shown + EYE, eye[1])
+    // Under a low slope you bend down.
+    const head = w.climbing ? null : over[w.storey], height = head ? Math.max(0.6, Math.min(EYE, head(eye) - 0.15, head(w.at) - 0.15)) : EYE
+    cam.position.set(eye[0], w.shown + height, eye[1])
     sceneRegistry.standing = w.at
     const cut = w.back > 0 ? cutBehind(w.at, w.facing, w.back, solids[w.storey]) : null
     if (cut) { cutter.normal.set(cut.n[0], 0, cut.n[1]); cutter.constant = -(cut.at[0] * cut.n[0] + cut.at[1] * cut.n[1]) - TRIM } else { cutter.normal.set(0, 1, 0); cutter.constant = 1e4 }

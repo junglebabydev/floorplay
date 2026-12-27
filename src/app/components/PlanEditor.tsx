@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ROUND_KINDS } from '../../core/catalog'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, MapPin, Maximize, Minus, Move, Plus, RulerDimensionLine, SquareDashedMousePointer, X } from 'lucide-react'
 import { dist, findClashes, foldingPanels, footprint, labelPoint, openingSpan, projectOnSegment, roomAreaText, snapOrtho, wallDir, wallFootprint, wallLength, wallNormal } from '../../core/geometry'
 import { floorName, lineUp, neighbours, openFloorId, shiftFloor, withAllStairs, borrowedStairs } from '../../core/floors'
@@ -13,7 +14,7 @@ import { MARK_COLOR, MARK_KINDS, markSymbol, snapMark, wrapText } from '../../co
 import { liftRoom, placeRoom, snapRoom, type RoomPart } from '../../core/moveroom'
 import { bendWall, curveLength, hangAt, keepRound, pickedWall, wallMiddle, wholeWall } from '../../core/curve'
 import { insideLength, planSizes, sizeText, snapTape, textTurn } from '../../core/measure'
-import { drawnAsSymbol, fixtureSymbol, isFixture, isHung } from '../../core/fixtures'
+import { drawnAsSymbol, fixtureSymbol, planOutline, isFixture, isHung } from '../../core/fixtures'
 import { DEFAULT_WALL_THICKNESS, uid, type FurnitureItem, type Opening, type Project, type Stair, type Vec2, type Wall } from '../../core/types'
 import { onTouch } from '../device'
 import { editKeys, pickedIds, pickPiece } from '../arrange'
@@ -81,8 +82,8 @@ const Piece = memo(function Piece({ f, lw, clash, isSel, showLabels, movable, ac
   const front = [fp[3], fp[2]]
   return (
     <g data-grab data-item={f.id} onPointerDown={(e) => act.current.onItemDown(e, f)} style={{ cursor: movable ? 'move' : undefined }} opacity={f.elevation ? 0.75 : 1}>
-      <polygon points={pts(fp)} fill={f.color} fillOpacity={isHung(f.kind) ? 0.15 : f.kind === 'rug' ? 0.45 : 0.85} stroke={clash ? '#d23c3c' : isSel ? ACCENT : '#3a3631'} strokeWidth={(clash || isSel ? 2.5 : 1) * lw} strokeDasharray={clash || isHung(f.kind) ? `${5 * lw} ${3 * lw}` : undefined} />
-      <line x1={front[0][0]} y1={front[0][1]} x2={front[1][0]} y2={front[1][1]} stroke={clash ? '#d23c3c' : '#3a3631'} strokeWidth={2.5 * lw} />
+      <polygon points={pts(planOutline(f))} fill={f.color} fillOpacity={isHung(f.kind) ? 0.15 : f.kind === 'rug' ? 0.45 : 0.85} stroke={clash ? '#d23c3c' : isSel ? ACCENT : '#3a3631'} strokeWidth={(clash || isSel ? 2.5 : 1) * lw} strokeDasharray={clash || isHung(f.kind) ? `${5 * lw} ${3 * lw}` : undefined} />
+      {!ROUND_KINDS.includes(f.kind) && <line x1={front[0][0]} y1={front[0][1]} x2={front[1][0]} y2={front[1][1]} stroke={clash ? '#d23c3c' : '#3a3631'} strokeWidth={2.5 * lw} />}
       {fixtureSymbol(f).map((s, i) => <path key={i} d={`M${s.pts.map((q) => q.join(' ')).join('L')}${s.closed ? 'Z' : ''}`} fill="none" stroke="#3a3631" strokeWidth={lw} pointerEvents="none" />)}
       {showLabels && Math.min(f.w, f.d) / lw > 26 && f.kind !== 'rug' && !drawnAsSymbol(f.kind) && (
         <text x={f.x} y={f.y} fontSize={Math.min(12 * lw, Math.min(f.w, f.d) * 0.28, isFixture(f.kind) ? (f.w * 1.6) / f.name.length : 12 * lw)} textAnchor="middle" dy="0.35em" fill="#1f1d1a" pointerEvents="none" style={{ paintOrder: 'stroke', stroke: '#ffffffcc', strokeWidth: 3 * lw }}>{f.name.length > 18 ? `${f.name.slice(0, 17)}…` : f.name}</text>

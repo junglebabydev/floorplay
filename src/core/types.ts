@@ -81,6 +81,27 @@ export interface PlanMark { id: string; kind: MarkKind; at: Vec2; text?: string;
 export type FloorFinish = 'marble' | 'parquet' | 'wood' | 'herringbone' | 'chevron' | 'tile' | 'large-tile' | 'hex-tile' | 'checker' | 'mosaic' | 'terrazzo'
   | 'carpet' | 'concrete' | 'deck' | 'brick' | 'stone' | 'grass' | 'plain'
 
+/** `slope` rises from one side of the room to the other. `peak` rises from two sides to the middle. */
+export interface CeilingShape {
+  shape: 'slope' | 'peak'
+  /** Heights above the floor at the lowest and the highest place. */
+  low: number
+  high: number
+  /** The side of the plan where it is lowest. For a peak, that side and the one across. */
+  side: 'top' | 'right' | 'bottom' | 'left'
+}
+
+export interface Roof {
+  kind: 'gable' | 'hip' | 'shed' | 'flat'
+  /** Degrees. */
+  pitch: number
+  /** How far it runs out past the walls. */
+  overhang: number
+  /** Quarter turns: which way the ridge runs, or which side a single slope faces. */
+  turn?: 1 | 2 | 3
+  color?: string
+}
+
 export interface Room {
   id: string
   name: string
@@ -93,6 +114,8 @@ export interface Room {
   wallColor?: string
   /** The person's own picture on those walls. `wallColor` is then its average. */
   wallPicture?: SurfacePicture
+  /** A sloping ceiling. Without one it is flat, at the height of the walls. See ceiling.ts. */
+  ceiling?: CeilingShape
   /** Area printed on the source plan, if any. Used to check the scale. */
   labelledArea?: number
 }
@@ -103,7 +126,8 @@ export type FurnitureKind =
   | 'wardrobe' | 'dresser' | 'desk' | 'office-chair' | 'bookcase' | 'crib' | 'rug'
   | 'floor-lamp' | 'plant' | 'cabinet' | 'toilet' | 'basin' | 'shower' | 'bathtub'
   | 'kitchen-counter' | 'kitchen-sink' | 'hob' | 'wall-cabinet' | 'cooker-hood' | 'kitchen-island' | 'fridge' | 'dishwasher'
-  | 'washing-machine' | 'dryer' | 'other'
+  | 'washing-machine' | 'dryer'
+  | 'tree' | 'bush' | 'hedge' | 'flower-bed' | 'fence' | 'pool' | 'parasol' | 'sun-lounger' | 'garden-bench' | 'barbecue' | 'shed' | 'car' | 'other'
 
 /** A real 3D model of a piece, in place of the simple shape. The model itself is kept apart, under its id. */
 export interface ModelRef {
@@ -197,6 +221,8 @@ export interface Project {
   marks?: PlanMark[]
   /** For real sunlight: a city from `PLACES`, and where north is, in degrees clockwise from the top of the plan. */
   sun?: { city?: string; north?: number }
+  /** The roof over the whole home. See roof.ts. */
+  roof?: Roof
   /** Which floor is open. Missing on homes with one floor. */
   floor?: Pick<Floor, 'id' | 'name' | 'level'>
   otherFloors?: Floor[]

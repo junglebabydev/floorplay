@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three/addons/controls/OrbitControls.js'
-import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Sun, Clapperboard, Footprints, Layers, X } from 'lucide-react'
+import { Eye, EyeOff, Scissors, Tag, Rotate3d, Square, Sparkles, Sun, Clapperboard, Footprints, House as HouseIcon, Layers, X } from 'lucide-react'
 import { storeyHeight, storeysOf, wholePlan, withAllStairs, type Storey } from '../../core/floors'
 import { labelPoint, polygonArea, roomAreaText } from '../../core/geometry'
 import { moveItems, snapMove } from '../../core/move'
@@ -15,6 +15,7 @@ import { modelLoaded } from '../../three/modelstore'
 import { useStore } from '../store'
 import { editKeys, pickedIds, pickPiece } from '../arrange'
 import { Mark } from './Mark'
+import { Roof, RoofPanel } from './Roof'
 import { Lights, SunPanel, today } from './Sun'
 
 export const sceneRegistry: {
@@ -54,7 +55,7 @@ export interface House { storeys: Storey[]; /** The open floor, whose floor is a
 /** The whole house while it is shown, or null while only the open floor is. */
 export function useHouse(): House | null {
   const project = useStore((s) => s.project)!
-  const all = useStore((s) => s.allFloors)
+  const all = useStore((s) => s.allFloors || (s.showRoof && Boolean(s.project!.roof)))
   const { walls, openings, stairs, rooms, ceilingHeight, floor, otherFloors } = project
   return useMemo(() => {
     if (!all || !otherFloors?.length) return null
@@ -261,7 +262,8 @@ export function StillShadows({ also }: { also?: unknown }) {
 }
 
 function Clipping() {
-  const cut = useStore((s) => s.cutWalls)
+  // A roof hides what is cut anyway, and would be cut away itself.
+  const cut = useStore((s) => s.cutWalls && !(s.showRoof && s.project!.roof))
   const top = useHouse()?.top ?? 0
   const { gl } = useThree()
   useEffect(() => {
@@ -299,10 +301,11 @@ function CameraRig({ mode }: { mode: 'orbit' | 'top' }) {
 
 /** The web app passes the Walk, Render and Video actions; the in-chat view leaves them out (and their code). */
 export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: () => void; onRender?: () => void; onVideo?: () => void; onStopVideo?: () => void }) {
-  const { showFurniture, cutWalls, showLabels, toggle, select, recording, sun } = useStore()
+  const { showFurniture, cutWalls, showLabels, showRoof, roofPanel, toggle, select, recording, sun } = useStore()
+  const roofed = Boolean(useStore((s) => s.project!.roof)) && showRoof
   const hasRooms = useStore((s) => [s.project!, ...(s.project!.otherFloors ?? [])].some((f) => f.rooms.length > 0))
   const floors = useStore((s) => Boolean(s.project!.otherFloors?.length))
-  const allFloors = useStore((s) => s.allFloors) && floors
+  const allFloors = useStore((s) => s.allFloors || roofed) && floors
   const [mode, setMode] = useState<'orbit' | 'top'>('orbit')
   const labelEls = useRef(new Map<string, HTMLDivElement>())
   // The plan listens to these keys itself. Without it on screen they still have to work.
@@ -325,24 +328,27 @@ export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: 
         <HomeGround />
         <Home />
         <OtherFloors />
+        <Roof />
         <Furniture movable />
         <LabelProjector els={labelEls} />
         <Clipping />
-        <StillShadows also={`${cutWalls} ${showLabels} ${mode} ${sun?.day} ${sun?.minutes}`} />
+        <StillShadows also={`${cutWalls} ${showLabels} ${showRoof} ${mode} ${sun?.day} ${sun?.minutes}`} />
         <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI * 0.495} />
         <CameraRig mode={mode} />
         <Registrar />
       </Canvas>
       <SunPanel />
-      {!allFloors && <LabelOverlay els={labelEls} />}
+      <RoofPanel />
+      {!allFloors && !roofed && <LabelOverlay els={labelEls} />}
       <Mark className="absolute bottom-3 right-3" />
-      <div className={`absolute right-3 top-3 z-10 flex-wrap justify-end gap-1.5 ${sun ? 'hidden md:flex' : 'flex'}`}>
-        {floors && <ToolbarButton active={allFloors} onClick={() => toggle('allFloors')} icon={<Layers size={15} />} label="All floors" testId="toggle-all-floors" />}
+      <div className={`absolute right-3 top-3 z-10 flex-wrap justify-end gap-1.5 ${sun || (showRoof && roofPanel) ? 'hidden md:flex' : 'flex'}`}>
+        {floors && <ToolbarButton active={allFloors} onClick={() => { if (roofed) useStore.setState({ showRoof: false, allFloors: false }); else toggle('allFloors') }} icon={<Layers size={15} />} label="All floors" testId="toggle-all-floors" />}
         <ToolbarButton active={showFurniture} onClick={() => toggle('showFurniture')} icon={showFurniture ? <Eye size={15} /> : <EyeOff size={15} />} label={showFurniture ? 'Hide furniture' : 'Show furniture'} testId="toggle-furniture" />
         <ToolbarButton active={cutWalls} onClick={() => toggle('cutWalls')} icon={<Scissors size={15} />} label="Cut walls" />
         <ToolbarButton active={showLabels} onClick={() => toggle('showLabels')} icon={<Tag size={15} />} label="Labels" />
         <ToolbarButton active={mode === 'top'} onClick={() => setMode(mode === 'top' ? 'orbit' : 'top')} icon={mode === 'top' ? <Rotate3d size={15} /> : <Square size={15} />} label={mode === 'top' ? '3D view' : 'Top view'} />
-        {hasRooms && <ToolbarButton active={Boolean(sun)} onClick={() => useStore.setState({ sun: sun ? null : { day: today(), minutes: 15 * 60 } })} icon={<Sun size={15} />} label="Sunlight" testId="toggle-sun" />}
+        {hasRooms && <ToolbarButton active={Boolean(sun)} onClick={() => useStore.setState({ roofPanel: false, sun: sun ? null : { day: today(), minutes: 15 * 60 } })} icon={<Sun size={15} />} label="Sunlight" testId="toggle-sun" />}
+        {hasRooms && <ToolbarButton active={showRoof} onClick={() => useStore.setState({ showRoof: !showRoof, roofPanel: !showRoof, ...(!showRoof && { sun: null }) })} icon={<HouseIcon size={15} />} label="Roof" testId="toggle-roof" />}
         {onWalk && hasRooms && recording == null && <ToolbarButton active={false} onClick={onWalk} icon={<Footprints size={15} />} label="Walk inside" testId="open-walk" />}
         {onRender && <ToolbarButton active={false} onClick={() => { select(null); onRender() }} icon={<Sparkles size={15} />} label="Render" testId="open-render" />}
         {onVideo && <ToolbarButton active={false} onClick={onVideo} icon={<Clapperboard size={15} />} label="Video" testId="record-video" />}

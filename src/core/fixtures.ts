@@ -1,5 +1,6 @@
 // Bathroom, kitchen and laundry pieces: their symbols on a floor plan, and which room and wall a new one belongs at.
 import { arrangeFurniture } from './arrange'
+import { ROUND_KINDS } from './catalog'
 import { add, convexOverlap, footprint, openingSpan, pointInPolygon, rotate, wallFootprint } from './geometry'
 import type { FurnitureItem, FurnitureKind, Project, Room, Vec2 } from './types'
 
@@ -33,6 +34,10 @@ export interface SymbolLine { pts: Vec2[]; closed: boolean }
 
 const ellipse = (cx: number, cy: number, rx: number, ry: number, seg = 28): SymbolLine =>
   ({ pts: Array.from({ length: seg }, (_, i): Vec2 => { const t = (i / seg) * Math.PI * 2; return [cx + Math.cos(t) * rx, cy + Math.sin(t) * ry] }), closed: true })
+
+/** What a piece looks like from above: its box, or a circle for trees and parasols. */
+export const planOutline = (f: Pick<FurnitureItem, 'kind' | 'x' | 'y' | 'w' | 'd' | 'rotation'>): Vec2[] =>
+  ROUND_KINDS.includes(f.kind) ? ellipse(0, 0, f.w / 2, f.d / 2, 36).pts.map((q) => add(rotate(q, f.rotation), [f.x, f.y])) : footprint(f)
 
 function roundedRect(x0: number, y0: number, x1: number, y1: number, r: number): SymbolLine {
   const pts: Vec2[] = []
@@ -72,6 +77,10 @@ export function fixtureSymbol(f: Pick<FurnitureItem, 'kind' | 'x' | 'y' | 'w' | 
     const bw = Math.min(w * 0.7, 0.6) / 2
     lines = [roundedRect(-bw, -d * 0.24, bw, d * 0.36, small * 0.08), ellipse(0, d * 0.06, small * 0.05, small * 0.05, 12), { pts: [[0, -d * 0.4], [0, -d * 0.12]], closed: false }]
   } else if (f.kind === 'hob') lines = [-1, 1].flatMap((sx) => [-1, 1].map((sy) => ellipse(sx * w * 0.22, sy * d * 0.21, small * (sx === sy ? 0.16 : 0.12), small * (sx === sy ? 0.16 : 0.12), 20)))
+  else if (f.kind === 'tree' || f.kind === 'bush') lines = [ellipse(0, 0, w * 0.32, d * 0.32), ellipse(0, 0, small * 0.04, small * 0.04, 10)]
+  else if (f.kind === 'parasol') lines = [0, 1, 2, 3].map((i) => { const t = (i * Math.PI) / 4, c = Math.cos(t) / 2, s = Math.sin(t) / 2; return { pts: [[-c * w, -s * d], [c * w, s * d]], closed: false } })
+  else if (f.kind === 'pool') { const m = Math.min(0.3, w * 0.1, d * 0.1); lines = [roundedRect(-w / 2 + m, -d / 2 + m, w / 2 - m, d / 2 - m, 0.05)] }
+  else if (f.kind === 'car') lines = [roundedRect(-w * 0.42, -d * 0.3, w * 0.42, d * 0.05, small * 0.12), { pts: [[-w * 0.46, d * 0.22], [w * 0.46, d * 0.22]], closed: false }]
   else return []
   return lines.map((l) => ({ ...l, pts: l.pts.map((q) => add(rotate(q, f.rotation), [f.x, f.y])) }))
 }
