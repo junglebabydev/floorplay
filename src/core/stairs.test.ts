@@ -7,7 +7,7 @@ import { toDXF } from './dxf'
 import { findClashes, pointInPolygon, polygonArea } from './geometry'
 import { guessScale, parseLength, rescaleProject, scaleIsGuess } from './ops'
 import { planSvg } from './plansvg'
-import { stairOutline, stairRiser, stairSteps, stairWidth, subtractConvex, validStairPath } from './stairs'
+import { endGap, fitToWalls, moveSide, runWidths, sideLine, stairOutline, stairRiser, stairSides, stairSteps, stairWidth, subtractConvex, turned, validStairPath, wallGap, widthTo } from './stairs'
 import { normalizeTrace } from './trace'
 import { emptyProject, type PlanImage, type Project, type Stair, type Vec2 } from './types'
 
@@ -139,5 +139,68 @@ describe('plan scale', () => {
     const q = rescaleProject(p, 2.4)
     expect(q.openings.map((o) => o.width)).toEqual([0.9, expect.closeTo(0.96)])
     expect(q.stairs![0]).toMatchObject({ path: [[0, 0], [2.4, 0]], width: expect.closeTo(0.96) })
+  })
+})
+
+describe('stairs against walls', () => {
+  const wall = (id: string, a: Vec2, b: Vec2) => ({ id, a, b, thickness: 0.2, height: 2.7 })
+  // A stairwell 1.4 m wide inside its walls, with the stairs 1 m wide against the inner wall on the left.
+  const well = [wall('in', [-0.1, 1], [-0.1, -4]), wall('out', [1.5, 1], [1.5, -4])]
+  const straight = stair([[0.5, 0], [0.5, -3]])
+  const right = { run: 0, side: 1 } as const, left = { run: 0, side: -1 } as const
+
+  it('sees the space to the wall on each side, also when a side is inside the wall', () => {
+    expect(wallGap(well, straight, right)).toBeCloseTo(0.4)
+    expect(wallGap(well, straight, left)).toBeCloseTo(0)
+    expect(wallGap(well, { ...straight, width: 1.1 }, left)).toBeCloseTo(-0.05)
+    expect(wallGap([], straight, right)).toBe(Infinity)
+    expect(endGap([wall('end', [-1, -3.5], [2, -3.5])], straight, 1)).toBeCloseTo(0.4)
+  })
+
+  it('fits to both walls, and leaves stairs alone that already do', () => {
+    const fit = fitToWalls(well, straight)
+    expect(fit.width).toBeCloseTo(1.4)
+    expect(fit.path[0][0]).toBeCloseTo(0.7)
+    expect(fitToWalls(well, fit)).toBe(fit)
+    expect(fitToWalls([], straight)).toBe(straight)
+    // A wall that only points at the stairs.
+    expect(fitToWalls([wall('end-on', [1.3, -1.5], [4, -1.5])], straight)).toBe(straight)
+    expect(fitToWalls([wall('far', [3, 1], [3, -4])], straight)).toBe(straight)
+  })
+
+  it('grows a typed width away from the wall it stands against', () => {
+    const wide = widthTo(well, straight, 1.4)
+    expect(wallGap(well, wide, right)).toBeCloseTo(0)
+    expect(wallGap(well, wide, left)).toBeCloseTo(0)
+    expect(widthTo([], straight, 1.4).path).toEqual(straight.path)
+  })
+
+  it('moves one side of an L and keeps the other three', () => {
+    for (const at of stairSides(L)) {
+      const to = moveSide(L, at, 0.3)!
+      expect(runWidths(to)[at.run]).toBeCloseTo(1.3)
+      for (const o of stairSides(L)) {
+        const was = sideLine(L, o), now = sideLine(to, o)
+        const by = (now.a[0] - was.a[0]) * was.out[0] + (now.a[1] - was.a[1]) * was.out[1]
+        expect(by).toBeCloseTo(o.run === at.run && o.side === at.side ? 0.3 : 0)
+      }
+      const steps = stairSteps(to)
+      expect(area(steps)).toBeCloseTo(polygonArea(stairOutline(to)))
+      expect(area(stairSteps(turned(to)))).toBeCloseTo(area(steps))
+    }
+    expect(moveSide(straight, right, -0.8)).toBeNull()
+  })
+
+  it('widens a U outwards, where its two turns stop it from growing inwards', () => {
+    const u = stair([[0, 0], [2, 0], [2, 1], [0, 1]])
+    expect(stairWidth({ ...u, width: 1.4 })).toBeCloseTo(1)
+    const wide = widthTo([], u, 1.4)
+    expect(runWidths(wide).every((w) => Math.abs(w - 1.4) < 0.005)).toBe(true)
+    expect(area(stairSteps(wide))).toBeCloseTo(polygonArea(stairOutline(wide)))
+  })
+
+  it('scales the width of each part with the plan', () => {
+    const p: Project = { ...emptyProject('t'), stairs: [moveSide(L, right, 0.2)!] }
+    expect(runWidths(rescaleProject(p, 2).stairs![0])).toEqual([2.4, 2])
   })
 })

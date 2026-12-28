@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DoorOpen, MapPin, MousePointer2, PenLine, Ruler, RulerDimensionLine, Shapes, Sparkles, SquareDashed, TrendingUp, Trash2 } from 'lucide-react'
 import { prepareImage } from '../../ai/image'
 import { tracePlan } from '../../ai/tasks'
@@ -6,7 +6,8 @@ import { isConfigured, PROVIDERS } from '../../ai/providers'
 import { aiReady } from '../../ai/hosted'
 import { normalizeTrace } from '../../core/trace'
 import { guessScale } from '../../core/ops'
-import { STAIR_COLOR, stairSteps } from '../../core/stairs'
+import { editStair } from '../../core/floors'
+import { fitToWalls, runWidths, STAIR_COLOR, stairSteps, widthTo } from '../../core/stairs'
 import { isHinged } from '../../core/geometry'
 import type { MarkKind, OpeningKind, PlanMark, Project, Stair, Wall } from '../../core/types'
 import { doorColor, WALL_COLOR, WALL_SIDES, wallPaint, wallSideNames, type WallSide } from '../../core/paint'
@@ -14,6 +15,7 @@ import { MARK_KINDS, markKinds, markSymbol, NOTE_LENGTH } from '../../core/marks
 import { bendWall, bowOf, curveLength, refit, wholeWall } from '../../core/curve'
 import { measureLength, sizeText } from '../../core/measure'
 import { SizeInput } from './SizeFields'
+import { toCm } from '../../core/resize'
 import { WallLength } from './WallLength'
 import { PlanDrop } from './PlanDrop'
 import { lineUp, openFloorId } from '../../core/floors'
@@ -69,6 +71,36 @@ function BowInput({ bow, onDone }: { bow: number; onDone: (metres: number) => vo
 }
 
 const colorCls = 'h-[34px] w-12 cursor-pointer rounded-lg border border-black/12'
+
+/** One box for the width, or one for each straight run when they differ. */
+function StairWidths({ stair }: { stair: Stair }) {
+  // Typing 120 passes through 1 and 12. Each is worked out from the stairs as they were.
+  const start = useRef<Stair | null>(null)
+  // Shown while typing, also when it is still too narrow to build.
+  const [typed, setTyped] = useState<{ run?: number; metres: number } | null>(null)
+  const widths = runWidths(stair), same = widths.every((w) => Math.abs(w - widths[0]) < 0.0005)
+  const change = (metres: number, run?: number) => {
+    const from = (start.current ??= stair)
+    setTyped({ run, metres })
+    if (metres < 0.3) return
+    useStore.getState().update((p) => editStair(p, stair.id, () => widthTo(p.walls, from, Math.min(metres, 10), run)), `stair-w:${stair.id}:${run ?? 'all'}`)
+  }
+  const done = () => {
+    const got = widths[typed?.run ?? 0]
+    if (typed && Math.abs(got - typed.metres) > 0.004) useStore.getState().notify(`These stairs can't be ${toCm(typed.metres)} cm wide here. They are ${toCm(got)} cm.`)
+    start.current = null
+    setTyped(null)
+  }
+  return (
+    <div className="flex-1">
+      <Field label={same ? 'Width (cm)' : 'Width of each part (cm)'}>
+        <div className="flex gap-1.5">
+          {(same ? widths.slice(0, 1) : widths).map((w, i) => <SizeInput key={same ? 'all' : i} value={typed && (typed.run ?? 0) === i ? typed.metres : w} onChange={(v) => change(v, same ? undefined : i)} onDone={done} aria-label={same ? 'Width' : `Width of part ${i + 1}`} data-testid={same ? 'stairs-width' : `stairs-width-${i + 1}`} />)}
+        </div>
+      </Field>
+    </div>
+  )
+}
 
 export function PlanPanel() {
   const { project, tool, setTool, update, ai, openSettings, notify, selection, showImage, toggle, select } = useStore()
@@ -141,7 +173,13 @@ export function PlanPanel() {
   const markKind = useStore((s) => s.markKind)
   const selMark = selection?.type === 'mark' ? p.marks?.find((m) => m.id === selection.id) : undefined
   const setMark = (patch: Partial<PlanMark>, key?: string) => update((pr) => ({ ...pr, marks: pr.marks?.map((m) => (m.id === selMark?.id ? { ...m, ...patch } : m)) }), key)
-  const setStair = (patch: Partial<Stair>, key?: string) => update((pr) => ({ ...pr, stairs: pr.stairs?.map((s) => (s.id === selStair?.id ? { ...s, ...patch } : s)) }), key)
+  const setStair = (patch: Partial<Stair>, key?: string) => selStair && update((pr) => editStair(pr, selStair.id, (s) => ({ ...s, ...patch })), key)
+  const fitStair = () => {
+    if (!selStair) return
+    const to = fitToWalls(p.walls, selStair)
+    if (to === selStair) notify('No wall within 75 cm that these stairs do not already touch. Drag a side to the wall instead.')
+    else update((pr) => editStair(pr, selStair.id, () => to))
+  }
   const toolHint = onTouch() ? TOUCH_HINTS[tool] : TOOLS.find((t) => t.id === tool)?.hint
 
   return (
@@ -286,16 +324,17 @@ export function PlanPanel() {
             {(['up', 'down'] as const).map((d) => <Button key={d} variant={selStair.direction === d ? 'primary' : 'secondary'} aria-pressed={selStair.direction === d} onClick={() => setStair({ direction: d })} data-testid={`stairs-${d}`}>{d === 'up' ? 'Up' : 'Down'}</Button>)}
           </div>
           <div className="flex gap-2">
-            <div className="flex-1"><Field label="Width (cm)"><input type="number" className={inputCls} value={Math.round(selStair.width * 100)} onChange={(e) => setStair({ width: Math.max(0.3, +e.target.value / 100) }, 'stair-w')} data-testid="stairs-width" /></Field></div>
+            <StairWidths key={selStair.id} stair={selStair} />
             <Field label="Colour"><input type="color" className={colorCls} value={selStair.color ?? STAIR_COLOR} onChange={(e) => setStair({ color: e.target.value }, `scol:${selStair.id}`)} data-testid="stairs-color" /></Field>
           </div>
+          <Button className="mb-2.5 w-full" onClick={fitStair} data-testid="stairs-fit">Fit to the walls</Button>
           {!p.otherFloors?.length && (
             <div className="mb-2.5" data-testid="stairs-add-floor">
               <Button className="w-full" onClick={() => startFloor(selStair.direction === 'up' ? 'upstairs' : 'downstairs')}>Add the floor {selStair.direction === 'up' ? 'upstairs' : 'downstairs'}</Button>
               <p className="mt-1 text-xs text-[#6b665e]">With both floors in, you can take these stairs in Walk inside.</p>
             </div>
           )}
-          <p className="text-xs text-[#8a847a]">Drag the stairs to move them, or a round handle to move one end or corner.{!onTouch() && ' Press Delete to remove them.'}</p>
+          <p className="text-xs text-[#8a847a]">Drag a square handle to move one side to the wall. Drag a round handle to move an end or corner, or the stairs to move them.{!onTouch() && ' Press Delete to remove them.'}</p>
         </Section>
       )}
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { addFloor, borrowedStairs, checkedProject, copyLayout, floorName, floorsOf, footing, heightOn, lineUp, MAX_FLOORS, neighbours, onFloor, openFloor, openFloorId, removeFloor, renameFloor, shiftFloor, stairsMiss, storeysOf, houseWalls, type Footing, type Storey } from './floors'
+import { addFloor, borrowedStairs, checkedProject, copyLayout, editStair, floorName, floorsOf, footing, heightOn, lineUp, MAX_FLOORS, neighbours, onFloor, openFloor, openFloorId, removeFloor, renameFloor, shiftFloor, stairsMiss, storeysOf, houseWalls, type Footing, type Storey } from './floors'
 import { dist } from './geometry'
 import { sampleProject } from './sample'
+import { moveSide, runWidths, sideLine } from './stairs'
 import { emptyProject, type FurnitureItem, type Project, type Stair, type Vec2, type Wall } from './types'
 import { roomSpot, storeyBlocks, walkStep } from './walk'
 
@@ -141,6 +142,36 @@ describe('stairs between floors', () => {
     expect(borrowedStairs(openFloor(q, neighbours(q).below!.id))).toMatchObject([{ direction: 'up', path: UP.path }])
     expect(borrowedStairs(house())).toEqual([])
     expect(borrowedStairs(sampleProject())).toEqual([])
+  })
+
+  it('changes both drawings of the same stairs, whichever floor is open and whichever is built', () => {
+    const short: Stair = { ...DOWN, path: [[4.5, 1.5], [4.5, 4]] }
+    // The last run up the page is made 0.3 m wider to the right, from the floor where it is `run`.
+    for (const [p, id, run, side] of [[house([UP], [short]), 'd', 0, -1], [openFloor(house([UP], [short]), neighbours(house([UP], [short])).below!.id), 'u', 1, 1]] as const) {
+      const q = editStair(p, id, (s) => ({ ...moveSide(s, { run, side }, 0.3)!, color: '#123456' }))
+      const f = storeysOf(q)[0].flights[0]
+      expect(f.color).toBe('#123456')
+      expect(Math.max(...f.outline.map((v) => v[0]))).toBeCloseTo(5.25)
+      expect(runWidths(f.lower!).map((w) => +w.toFixed(3))).toEqual([0.9, 1.2])
+      expect(sideLine(f.upper!, { run: 0, side: -1 }).a[0]).toBeCloseTo(5.25)
+    }
+  })
+
+  it('keeps the runs straight when only one of the two drawings goes on', () => {
+    const p = house([UP], [{ ...DOWN, path: [[4.5, 2.5], [4.5, 4], [2, 4]] }])
+    const wide = storeysOf(editStair(p, 'd', (s) => moveSide(s, { run: 0, side: -1 }, 0.3)!))[0].flights[0]
+    expect(wide.lower!.path.map((v) => v.map((n) => +n.toFixed(3)))).toEqual([[2, 4], [4.65, 4], [4.65, 1.5]])
+    const longer = storeysOf(editStair(p, 'd', (s) => ({ ...s, path: [...s.path.slice(0, 2), [1.5, 4]] })))[0].flights[0]
+    expect(longer.lower!.path).toEqual([[1.5, 4], [4.5, 4], [4.5, 1.5]])
+  })
+
+  it('moves both drawings together, and leaves other stairs alone', () => {
+    const p = house([UP, { ...UP, id: 'cellar', direction: 'down', path: [[1, 1], [3, 1]] }])
+    const q = editStair(p, 'd', (s) => ({ ...s, path: s.path.map((v): Vec2 => [v[0] + 0.5, v[1]]) }))
+    const [low] = storeysOf(q)
+    expect(low.flights).toHaveLength(1)
+    expect(low.flights[0].lower!.path).toEqual([[2.5, 4], [5, 4], [5, 1.5]])
+    expect(low.loose.map((s) => s.path)).toEqual([[[1, 1], [3, 1]]])
   })
 
   it('keeps stairs that lead nowhere as they were', () => {

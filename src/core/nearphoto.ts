@@ -20,7 +20,7 @@ function looks(p: Project): unknown[] {
       f.level, mm(f.ceilingHeight),
       f.walls.map((w) => [w.a.map(mm), w.b.map(mm), mm(w.thickness), mm(w.height), w.leftColor ?? 0, w.rightColor ?? 0, ...pics(w.leftPicture, w.rightPicture)]),
       f.openings.map((o) => [wallAt.get(o.wallId) ?? -1, o.kind, mm(o.t), mm(o.width), mm(o.height), mm(o.sill), o.flip ? 1 : 0, o.color ?? 0]),
-      (f.stairs ?? []).map((s) => [s.path.map((q) => q.map(mm)), mm(s.width), s.direction, s.color ?? 0]),
+      (f.stairs ?? []).map((s) => [s.path.map((q) => q.map(mm)), mm(s.width), s.direction, s.color ?? 0, ...(s.widths ? [s.widths.map(mm)] : [])]),
       f.rooms.map((r) => [r.polygon.map((q) => q.map(mm)), r.floor, r.floorColor, r.wallColor ?? 0, isOutdoor(r) ? 1 : 0, ...pics(r.floorPicture, r.wallPicture)]),
       f.furniture.map((i) => [i.kind, mm(i.w), mm(i.d), mm(i.h), mm(i.x), mm(i.y), Math.round(i.rotation * 10), mm(i.elevation), i.color, i.accent ?? 0, i.model ? [i.model.id, i.model.turn] : 0]),
     ]

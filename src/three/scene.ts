@@ -69,7 +69,13 @@ function stepMeshes(steps: Vec2[][], tops: number[], bottom: number, riser: numb
 /** The sides of an opening for stairs, between two heights. They face into the opening. */
 function wellMesh(outline: Vec2[], top: number, bottom: number): THREE.Mesh {
   const turn = outline.reduce((sum, [x1, y1], i) => { const [x2, y2] = outline[(i + 1) % outline.length]; return sum + x1 * y2 - x2 * y1 }, 0)
-  const o = turn < 0 ? [...outline].reverse() : outline
+  const line = turn < 0 ? [...outline].reverse() : outline
+  // A hair outside the opening, so where the stairs meet a wall only the wall shows.
+  const out = line.map(([x1, y1], i) => { const [x2, y2] = line[(i + 1) % line.length], l = Math.hypot(x2 - x1, y2 - y1) || 1; return [(y2 - y1) / l, (x1 - x2) / l] })
+  const o = line.map(([x, y], i): Vec2 => {
+    const [n, m] = [out[(i + out.length - 1) % out.length], out[i]], k = 0.003 / Math.max(0.2, 1 + n[0] * m[0] + n[1] * m[1])
+    return [x + (n[0] + m[0]) * k, y + (n[1] + m[1]) * k]
+  })
   const quads = o.flatMap(([x1, y1], i) => { const [x2, y2] = o[(i + 1) % o.length]; return [x1, top, y1, x1, bottom, y1, x2, bottom, y2, x1, top, y1, x2, bottom, y2, x2, top, y2] })
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.Float32BufferAttribute(quads, 3))
