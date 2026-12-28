@@ -34,8 +34,8 @@ export interface Interior {
   showOutside: (show: boolean) => void
   /** Hides door leaves that hang between the person and a view that has stepped back behind them. Null hides none. */
   clearDoors: (eye: Vec2 | null, at: Vec2) => boolean
-  /** Works out the light a little at a time, so the page stays usable. Finished when it returns. */
-  bake: Generator<void, void>
+  /** Works out the light a little at a time, so the page stays usable. Yields the fraction processed. */
+  bake: Generator<number, void>
   /** Where the ceiling lights are on the plan. */
   lamps: Vec2[]
   /** Puts every door as it stands in a saved picture of the home: inner doors open, outer doors shut. */
@@ -191,11 +191,12 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
     return { ...d, rest, k: rest }
   })
 
-  function* bake(): Generator<void, void> {
+  function* bake(): Generator<number, void> {
     const field: LightField = lightField({ ...storey.floor, furniture: opts.furniture ? p.furniture : [] })
     const known = new Map<string, number>()
     const done: { attr: THREE.BufferAttribute; colors: Float32Array }[] = []
-    let n = 0
+    const total = lit.reduce((sum, { mesh }) => sum + mesh.geometry.getAttribute('position').count, pieces.length)
+    let n = 0, processed = 0
     for (const { mesh, room, key } of lit) {
       const pos = mesh.geometry.getAttribute('position'), nor = mesh.geometry.getAttribute('normal')
       const colors = new Float32Array(pos.count * 3)
@@ -203,16 +204,17 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
         const at: P3 = [pos.getX(i), pos.getY(i) + mesh.position.y, pos.getZ(i)], normal: P3 = [nor.getX(i), nor.getY(i), nor.getZ(i)]
         const id = `${key}|${at.map((v) => Math.round(v * 200)).join()}|${normal.map((v) => Math.round(v * 20)).join()}`
         let v = known.get(id)
-        if (v === undefined) { known.set(id, (v = tone(field.at(at, normal, room)))); if (++n % 40 === 0) yield }
+        if (v === undefined) { known.set(id, (v = tone(field.at(at, normal, room)))); if (++n % 40 === 0) yield (processed + i) / total }
         colors.fill(v, i * 3, i * 3 + 3)
       }
+      processed += pos.count
       done.push({ attr: mesh.geometry.getAttribute('color') as THREE.BufferAttribute, colors })
     }
     for (const { item, g } of pieces) {
       // One brightness for the whole piece, a little darker towards the floor.
       const y = (item.elevation ?? 0) + item.h + 0.05
       const v = item.kind === 'rug' ? tone(field.at([item.x, 0.03, item.y], [0, 1, 0])) : tone(field.at([item.x, y, item.y], [0, 1, 0]))
-      yield
+      yield processed++ / total
       const base = new THREE.Vector3(), low = item.kind === 'rug' ? 1 : 0.62
       g.updateMatrixWorld(true)
       g.traverse((o) => {

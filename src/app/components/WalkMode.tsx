@@ -3,12 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { daylight, daylightEnvironment, DAYLIGHT_LOOK } from '../../three/daylight'
 import { Camera, Footprints, SlidersHorizontal, X } from 'lucide-react'
 import { homeBounds } from '../../core/cameras'
-import { floorName, footing, openFloorId, storeyHeight, storeysOf, wholePlan, type Storey } from '../../core/floors'
+import { floorName, footing, openFloorId, storeysOf, wholePlan, type Storey } from '../../core/floors'
 import { pointInPolygon } from '../../core/geometry'
-import { sunDirection } from '../../core/light'
 import { EYE, roomSpot, storeyBlocks, walkFree, walkRooms, walkStep, type Blocks, type Spot } from '../../core/walk'
 import { backWish, cutBehind, gentleBack, TRIM, viewSolids } from '../../core/smallroom'
 import type { Vec2 } from '../../core/types'
@@ -18,7 +17,6 @@ import { buildRoof } from '../../three/roof'
 import { disposeObject } from '../../three/scene'
 import { buildInterior, type Interior as InteriorFloor } from '../../three/interior'
 import type { NearPhoto } from '../../three/nearphoto'
-import { skyTexture } from '../../three/textures'
 import { onTouch } from '../device'
 import { nearPhotoOn, useNearPhoto } from '../nearphoto'
 import { useStore } from '../store'
@@ -36,8 +34,6 @@ const KEYS: Record<string, [forward: number, side: number, turn: number]> = {
 /** Everything the controls change between frames, kept out of React so moving stays smooth. */
 interface Walker { at: Vec2; /** Which floor, and the height of the feet: where they are, and as shown while they catch up. */ storey: number; y: number; climbing: boolean; shown: number; facing: number; tilt: number; /** How fast the keys turn the view, and how far it stands behind the person in a small room. */ turning: number; back: number; keys: Set<string>; fast: boolean; stick: Vec2; speed: Vec2; wake: () => void }
 
-const DAYLIGHT_LOOK = { toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 0.95 }
-
 const NOWHERE: Vec2 = [1e6, 1e6]
 /** Two floors may have rooms with the same id. */
 const roomKey = (storey: number, id: string) => `${storey}:${id}`
@@ -45,40 +41,15 @@ const roomKey = (storey: number, id: string) => `${storey}:${id}`
 const dialogOpen = () => { const s = useStore.getState(); return s.renderOpen || s.settingsOpen || s.proOpen != null }
 
 function Daylight({ phone, house, start }: { phone: boolean; house: Storey[]; start: number }) {
-  const { gl, scene } = useThree()
-  const project = useStore((s) => s.project)!
-  const { centre: [cx, cy], span: wide } = useMemo(() => homeBounds(wholePlan(project)), [project])
-  const last = house[house.length - 1], roof = last.elevation + storeyHeight(last.floor), bottom = house[0].elevation
-  // Room for a house that is taller than it is wide.
-  const span = house.length > 1 ? Math.max(wide, roof - bottom) + (roof - bottom) * 0.4 : wide
-  // The sun picked in the 3D view, while it is up. Otherwise it stands where it lights the rooms best.
-  const real = useSun(), plain = useMemo(() => sunDirection(house[start].floor), [house, start])
-  const shines = real && real.height > 1, sun = shines ? real.dir : plain
-  const light = useRef<THREE.DirectionalLight>(null)
+  const { gl, scene, invalidate } = useThree()
+  const sun = useSun()
+  useEffect(() => daylightEnvironment(gl, scene), [gl, scene])
   useEffect(() => {
-    const pmrem = new THREE.PMREMGenerator(gl)
-    const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    const sky = skyTexture()
-    scene.environment = env
-    scene.environmentIntensity = 0.4
-    scene.background = sky
-    scene.fog = new THREE.Fog('#dfe7e6', 18, 76)
-    return () => { scene.environment = null; scene.background = null; scene.fog = null; env.dispose(); sky?.dispose(); pmrem.dispose() }
-  }, [gl, scene])
-  useEffect(() => {
-    const l = light.current!
-    l.target.position.set(cx, 0, cy)
-    l.target.updateMatrixWorld()
-  }, [cx, cy])
-  const reach = span * 0.8, size = phone ? 2048 : 4096
-  return (
-    <>
-      <hemisphereLight args={['#ffffff', '#e9e2d8', 1.75]} />
-      <directionalLight ref={light} color={shines ? real.color : '#fff1dc'} position={[cx + sun[0] * span * 1.6, sun[1] * span * 1.6, cy + sun[2] * span * 1.6]} intensity={shines ? 2.6 * real.strength : real ? 0 : 2.3} castShadow shadow-mapSize={[size, size]} shadow-bias={-0.00004} shadow-normalBias={0.02}>
-        <orthographicCamera attach="shadow-camera" args={[-reach, reach, reach, -reach, 0.5, span * 3.4]} />
-      </directionalLight>
-    </>
-  )
+    const dispose = daylight(gl, scene, house, start, phone, sun)
+    invalidate()
+    return dispose
+  }, [gl, scene, house, start, phone, sun, invalidate])
+  return null
 }
 
 function Interior({ walker, house, blocks, phone, near, onReady, onRoom }: { walker: React.MutableRefObject<Walker>; house: Storey[]; blocks: Blocks[]; phone: boolean; near: NearPhoto | null; onReady: () => void; onRoom: (storey: number, id: string | null) => void }) {

@@ -19,11 +19,13 @@ const placeOf = (p: Project) => PLACES.find((x) => x.name === p.sun?.city) ?? ho
 export function useSun() {
   const project = useStore((s) => s.project)!
   const sun = useStore((s) => s.sun)
-  return useMemo(() => {
-    if (!sun) return null
-    const place = placeOf(project), spot = sunAt(momentAt(sun.day, sun.minutes, place.zone), place.lat, place.lon)
-    return { ...spot, dir: sunVector(spot, project.sun?.north ?? 0), ...sunLook(spot.height) }
-  }, [sun, project.sun]) // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => selectedSun(project, sun), [sun, project.sun]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+export function selectedSun(project: Project, sun: { day: string; minutes: number } | null) {
+  if (!sun) return null
+  const place = placeOf(project), spot = sunAt(momentAt(sun.day, sun.minutes, place.zone), place.lat, place.lon)
+  return { ...spot, dir: sunVector(spot, project.sun?.north ?? 0), ...sunLook(spot.height) }
 }
 
 /** The light in the editor's 3D view: from a fixed side, or from the real sun. */
