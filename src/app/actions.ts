@@ -25,10 +25,10 @@ export async function makeFile(a: Action): Promise<File | null> {
     if (a === 'pdf') return await pdfFile(p, mark)
     if (a === 'dxf') return dxfFile(p, mark)
     if (a === 'model') return await modelFile(p)
-    if (s.view === '2d' && !s.viewOpen) { s.setView('split'); await new Promise((r) => setTimeout(r, 600)) }
+    if (s.view === '2d' && !s.viewOpen) s.setView('split')
     videoAbort = new AbortController()
-    useStore.setState({ recording: 0, selection: null })
-    const { blob, ext } = await recordTour(p, mark, (f) => useStore.setState({ recording: f }), videoAbort.signal)
+    useStore.setState({ recording: 0 })
+    const { blob, ext } = await recordTour(p, mark, (f) => useStore.setState({ recording: f }), videoAbort.signal, s)
     return new File([blob], `${slug(p.name)}-walkthrough.${ext}`, { type: blob.type })
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') s.notify('Recording stopped.')

@@ -356,7 +356,7 @@ export function Viewer3D({ onWalk, onRender, onVideo, onStopVideo }: { onWalk?: 
       {recording != null && (
         <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#1f1d1a] px-4 py-2 text-xs font-medium text-white shadow-lg" data-testid="recording">
           <span className="h-2 w-2 animate-pulse rounded-full bg-[#e25b4b]" />
-          Recording walkthrough {Math.round(recording * 100)}%
+          {recording < 0.2 ? 'Preparing lighting' : 'Recording walkthrough'} {Math.round(recording * 100)}%
           {onStopVideo && <button className="ml-1 rounded-full p-0.5 hover:bg-white/15" title="Stop" onClick={onStopVideo}><X size={13} /></button>}
         </div>
       )}

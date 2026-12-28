@@ -11,7 +11,7 @@ import { Spinner } from './ui'
 const CHOICES: { id: Action; label: string; hint: string; icon: React.ReactNode; pro?: boolean }[] = [
   { id: 'image', label: 'Picture', hint: 'The 3D view as you left it', icon: <ImageIcon size={22} /> },
   { id: 'pdf', label: 'Plan to print', hint: 'PDF with a list of the furniture', icon: <FileText size={22} />, pro: true },
-  { id: 'video', label: 'Video tour', hint: 'Takes up to a minute to record', icon: <Clapperboard size={22} />, pro: true },
+  { id: 'video', label: 'Video tour', hint: 'Allow time for lighting, then about 3 seconds per room plus overviews', icon: <Clapperboard size={22} />, pro: true },
   { id: 'model', label: '3D model', hint: 'GLB file for other 3D apps', icon: <Box size={22} /> },
   { id: 'dxf', label: 'CAD drawing', hint: 'DXF file for a contractor', icon: <Ruler size={22} />, pro: true },
 ]
@@ -50,7 +50,7 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-[45] flex items-end justify-center bg-black/35 p-3 sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="max-h-[94vh] w-full max-w-md overflow-y-auto rounded-[20px] bg-white p-4 shadow-2xl" role="dialog" aria-modal="true" aria-label="Share this home" data-testid="share-panel">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-bold">{busy === 'video' ? 'Recording the tour' : ready ? 'Ready to share' : 'Share this home'}</h2>
+          <h2 className="text-lg font-bold">{busy === 'video' ? ((recording ?? 0) < 0.2 ? 'Preparing lighting' : 'Recording the tour') : ready ? 'Ready to share' : 'Share this home'}</h2>
           {!busy && <button onClick={onClose} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-xl hover:bg-black/5"><X size={22} /></button>}
         </div>
         {busy === 'video' ? (
