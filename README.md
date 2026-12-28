@@ -152,7 +152,13 @@ The detailed furniture is from [Amazon Berkeley Objects](https://amazon-berkeley
 
 Each account holds up to 100 MB of pictures and 30 homes (`supabase/migrations`). If the AI says it has a problem on our side, look at the logs of the `ai` function in Supabase.
 
-Not built yet: payments (nothing fills the `subscriptions` table), emailing files, phone sign-in, and automatic deletion after a set time.
+To give one account Pro by hand (no watermark and the `pro` limits), run this in the SQL editor. The person must have signed in once:
+```sql
+insert into subscriptions (owner, status) select id, 'active' from auth.users where lower(email) = lower('someone@example.com')
+on conflict (owner) do update set status = 'active', renews_at = null;
+```
+
+Not built yet: payments (nothing fills the `subscriptions` table by itself), emailing files, phone sign-in, and automatic deletion after a set time.
 
 ## Bring your own AI
 

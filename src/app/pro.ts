@@ -49,6 +49,13 @@ export function saveLicense(l: License | null) {
   } catch { /* storage blocked */ }
 }
 
+/** Pro that belongs to a signed-in account (the subscriptions table). Kept out of this browser's storage, so it ends at sign-out. */
+export const ACCOUNT_KEY = 'account'
+export function accountLicense(row: { status: string; renews_at: string | null } | null): License | null {
+  if (row?.status !== 'active' || (row.renews_at && Date.parse(row.renews_at) <= Date.now())) return null
+  return { key: ACCOUNT_KEY, plan: 'pro', validUntil: row.renews_at ?? undefined, checkedAt: new Date().toISOString() }
+}
+
 export const isPro = (l: License | null) => Boolean(l)
 /** Before checkout is live, every feature is open (with the watermark). */
 export const canUse = (_f: ProFeature, l: License | null) => isPro(l) || !PRO.checkoutLive

@@ -6,6 +6,7 @@ import { setHosted } from '../ai/hosted'
 import type { Project } from '../core/types'
 import { getModel, keepFile, ownModels } from './models'
 import { packHome, unpackHome, type Picture } from './homes'
+import { accountLicense, loadLicense } from './pro'
 import { useStore, type ProjectMeta } from './store'
 import { forgetVersions } from './versions'
 
@@ -32,12 +33,19 @@ export async function startCloud() {
   c.auth.onAuthStateChange((_event, session) => {
     const user = session?.user ? { id: session.user.id, email: session.user.email ?? '' } : null
     if (user?.id === userId()) return
-    useStore.setState({ user, cloudHomes: [] })
+    useStore.setState({ user, cloudHomes: [], license: loadLicense() })
     known.clear()
     setHosted(user ? { url: `${URL_}/functions/v1/ai`, headers: authHeaders } : null)
     // Supabase asks for no other calls from inside this callback.
-    if (user) setTimeout(() => { loadCloudHomes().catch(() => notify('Your saved homes could not be loaded.', 'error')); queueSave() }, 0)
+    if (user) setTimeout(() => { loadPro(user.id).catch(() => {}); loadCloudHomes().catch(() => notify('Your saved homes could not be loaded.', 'error')); queueSave() }, 0)
   })
+}
+
+/** Turns Pro on when the account has it. The server checks its own limits, so this only decides what the app shows. */
+async function loadPro(id: string) {
+  const { data } = must(await (await client()).from('subscriptions').select('status, renews_at').maybeSingle())
+  const license = accountLicense(data)
+  if (license && userId() === id) useStore.setState({ license })
 }
 
 const PENDING = 'pending-plan'

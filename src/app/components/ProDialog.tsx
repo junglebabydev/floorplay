@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BadgeCheck, Crown, X } from 'lucide-react'
-import { PRO, PRO_FEATURES, verifyLicense } from '../pro'
+import { ACCOUNT_KEY, PRO, PRO_FEATURES, verifyLicense } from '../pro'
 import { useStore } from '../store'
 import { Button, Callout, inputCls, Spinner } from './ui'
 
@@ -27,7 +27,7 @@ export function ProDialog() {
         </div>
         <div className="overflow-y-auto px-5 py-4 text-sm">
           {license ? (
-            <Callout>You have Pro on this browser. Thank you for supporting Floorimate.</Callout>
+            <Callout>You have Pro on {license.key === ACCOUNT_KEY ? 'your account' : 'this browser'}. Thank you for supporting Floorimate.</Callout>
           ) : asked ? (
             <p className="mb-3 text-[#4a463f]"><b>{asked.title}</b> is part of Pro.</p>
           ) : null}
@@ -58,7 +58,7 @@ export function ProDialog() {
           )}
         </div>
         <div className="flex justify-end gap-2 border-t border-black/8 px-5 py-3">
-          {license && <Button variant="danger" onClick={() => { setLicense(null); notify('Pro removed from this browser.') }}>Remove licence</Button>}
+          {license && license.key !== ACCOUNT_KEY && <Button variant="danger" onClick={() => { setLicense(null); notify('Pro removed from this browser.') }}>Remove licence</Button>}
           <Button onClick={close}>Close</Button>
         </div>
       </div>
