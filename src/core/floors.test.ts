@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addFloor, borrowedStairs, checkedProject, copyLayout, editStair, floorName, floorsOf, footing, heightOn, lineUp, MAX_FLOORS, neighbours, onFloor, openFloor, openFloorId, removeFloor, renameFloor, shiftFloor, stairsMiss, storeysOf, houseWalls, type Footing, type Storey } from './floors'
+import { addFloor, borrowedStairs, checkedProject, copyLayout, editStair, floorName, floorsOf, footing, heightOn, lineUp, MAX_FLOORS, neighbours, onFloor, openFloor, openFloorId, removeFloor, renameFloor, settleStairs, shiftFloor, stairsMiss, storeysOf, houseWalls, type Footing, type Storey } from './floors'
 import { dist } from './geometry'
 import { sampleProject } from './sample'
 import { moveSide, runWidths, sideLine } from './stairs'
@@ -165,6 +165,27 @@ describe('stairs between floors', () => {
     expect(longer.lower!.path).toEqual([[1.5, 4], [4.5, 4], [4.5, 1.5]])
   })
 
+  it('turns stairs the right way when they would leave the home through its lowest or highest floor', () => {
+    const wrong: Stair = { ...UP, id: 'w', direction: 'down' }
+    const p = settleStairs(house([wrong]))
+    const [low] = storeysOf(p)
+    expect([low.loose, low.floorHoles]).toEqual([[], []])
+    expect(low.flights).toHaveLength(1)
+    expect(low.flights[0]).toMatchObject({ path: UP.path, lower: { id: 'w', direction: 'up' }, upper: { id: 'd' } })
+    // Also when it was drawn from the far end.
+    expect(storeysOf(settleStairs(house([{ ...DOWN, id: 'w' }])))[0].flights).toMatchObject([{ path: UP.path, lower: { id: 'w', path: UP.path } }])
+    expect(storeysOf(settleStairs(house([UP], [{ ...DOWN, direction: 'up' }])))[0].flights).toMatchObject([{ lower: { id: 'u' }, upper: { id: 'd', path: DOWN.path } }])
+    expect(settleStairs(p)).toBe(p)
+  })
+
+  it('leaves stairs down to a basement, and stairs down somewhere else', () => {
+    for (const p of [house(), house([{ ...UP, id: 'cellar', direction: 'down', path: [[1, 1], [3, 1]] }]), addFloor(house([UP, { ...DOWN, id: 'cellar' }]), 'basement')]) expect(settleStairs(p)).toBe(p)
+    // Drawn before the basement is there: kept, but no hole in the ground yet.
+    const p = house([UP, { ...DOWN, id: 'cellar' }])
+    expect(settleStairs(p)).toBe(p)
+    expect(storeysOf(p)[0]).toMatchObject({ loose: [], floorHoles: [] })
+  })
+
   it('moves both drawings together, and leaves other stairs alone', () => {
     const p = house([UP, { ...UP, id: 'cellar', direction: 'down', path: [[1, 1], [3, 1]] }])
     const q = editStair(p, 'd', (s) => ({ ...s, path: s.path.map((v): Vec2 => [v[0] + 0.5, v[1]]) }))
@@ -175,7 +196,7 @@ describe('stairs between floors', () => {
   })
 
   it('keeps stairs that lead nowhere as they were', () => {
-    const [low, high] = storeysOf(house([UP, { ...DOWN, id: 'cellar' }], [DOWN, { ...UP, id: 'attic' }]))
+    const [low, high] = storeysOf(house([UP, { ...UP, id: 'cellar', direction: 'down', path: [[1, 1], [3, 1]] }], [DOWN, { ...UP, id: 'attic' }]))
     expect(low.loose.map((s) => s.id)).toEqual(['cellar'])
     expect(high.loose.map((s) => s.id)).toEqual(['attic'])
   })

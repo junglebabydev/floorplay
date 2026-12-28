@@ -206,6 +206,38 @@ export function editStair(p: Project, id: string, edit: (s: Stair) => Stair): Pr
   return onFloor(next, other.id, (f) => ({ ...f, stairs: f.stairs?.map((s) => (s.id === twin.id ? { ...moved, color } : s)) }))
 }
 
+/**
+ * Stairs cannot go down from the lowest floor, or up from the highest, when the next floor shows the very same ones
+ * as leading there. They would cut a hole in the floor, so they are turned the right way.
+ */
+export function settleStairs(p: Project): Project {
+  if (!p.otherFloors?.length) return p
+  const floors = floorsOf(p), top = floors.length - 1
+  for (const [i, j, wrong] of [[0, 1, 'down'], [top, top - 1, 'up']] as const) {
+    const own = floors[i].stairs ?? []
+    if (!own.some((s) => s.direction === wrong)) continue
+    const taken = new Set((i < j ? flightsBetween(floors[i], floors[j]).map((f) => f.lower && f.upper?.id) : flightsBetween(floors[j], floors[i]).map((f) => f.upper && f.lower?.id)))
+    const theirs = (floors[j].stairs ?? []).filter((s) => s.direction === wrong && validStairPath(s.path) && !taken.has(s.id))
+    const stairs = own.map((s): Stair => {
+      const k = s.direction === wrong && validStairPath(s.path) ? theirs.findIndex((t) => sameStairs(s.path, t.path)) : -1
+      if (k < 0) return s
+      const [t] = theirs.splice(k, 1), a = s.path, b = t.path, ends = (q: Vec2[]) => [q[0], q[q.length - 1]]
+      const [a0, a1] = ends(a), [b0, b1] = ends(b)
+      // One path is walked from this floor and the other towards it, so they run opposite ways.
+      const alike = dot(sub(a1, a0), sub(b1, b0)) > 0
+      return { ...(alike ? turned(s) : s), direction: wrong === 'down' ? 'up' : 'down' }
+    })
+    if (stairs.some((s, k) => s !== own[k])) return settleStairs(onFloor(p, floors[i].id, (f) => ({ ...f, stairs })))
+  }
+  return p
+}
+
+/** Whether most of these stairs lie on a flight. */
+const onFlight = (s: Stair, fs: Flight[]) => {
+  const steps = stairSteps(s)
+  return steps.length > 0 && fs.some((f) => steps.filter((q) => pointInPolygon(polygonCentroid(q), f.outline)).length >= steps.length / 2)
+}
+
 /** Stairs on the open floor that are drawn only on the floor next to it. None while the two floors are not lined up. */
 export function borrowedStairs(p: Project): Stair[] {
   if (!p.otherFloors?.length) return []
@@ -309,7 +341,9 @@ export function storeysOf(p: Project): Storey[] {
     const elevation = y, flights = between[i] ?? []
     y += storeyHeight(floor)
     const joined = new Set([...flights.map((f) => f.lower?.id), ...(between[i - 1] ?? []).map((f) => f.upper?.id)])
-    return { floor, elevation, flights, loose: (floor.stairs ?? []).filter((s) => !joined.has(s.id)), floorHoles: holes(between[i - 1]), ceilingHoles: holes(flights), covered: i < floors.length - 1 }
+    // Under the stairs to the next floor, the lowest floor has ground and not a second flight.
+    const loose = (floor.stairs ?? []).filter((s) => !joined.has(s.id) && !(i === 0 && s.direction === 'down' && onFlight(s, flights)))
+    return { floor, elevation, flights, loose, floorHoles: holes(between[i - 1]), ceilingHoles: holes(flights), covered: i < floors.length - 1 }
   })
   const ground = out.find((s) => s.floor.level === 0)?.elevation ?? 0
   return out.map((s) => ({ ...s, elevation: s.elevation - ground }))

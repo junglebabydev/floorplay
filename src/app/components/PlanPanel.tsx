@@ -174,6 +174,11 @@ export function PlanPanel() {
   const selMark = selection?.type === 'mark' ? p.marks?.find((m) => m.id === selection.id) : undefined
   const setMark = (patch: Partial<PlanMark>, key?: string) => update((pr) => ({ ...pr, marks: pr.marks?.map((m) => (m.id === selMark?.id ? { ...m, ...patch } : m)) }), key)
   const setStair = (patch: Partial<Stair>, key?: string) => selStair && update((pr) => editStair(pr, selStair.id, (s) => ({ ...s, ...patch })), key)
+  const turnStair = (direction: Stair['direction']) => {
+    setStair({ direction })
+    const now = useStore.getState().project?.stairs?.find((s) => s.id === selStair?.id)
+    if (now && now.direction !== direction) notify(`There is no floor ${direction === 'down' ? 'below' : 'above'} this one yet, so these stairs go ${now.direction}.`)
+  }
   const fitStair = () => {
     if (!selStair) return
     const to = fitToWalls(p.walls, selStair)
@@ -321,7 +326,7 @@ export function PlanPanel() {
         <Section title="Selected stairs" reveal={selStair.id} aside={<button title="Delete stairs" aria-label="Delete stairs" className="text-[#b42f2f]" onClick={deleteSelected} data-testid="delete-selected"><Trash2 size={15} /></button>}>
           <p className="mb-2 text-sm">{stairSteps(selStair).length} steps. From this floor they go:</p>
           <div className="mb-2 grid grid-cols-2 gap-2">
-            {(['up', 'down'] as const).map((d) => <Button key={d} variant={selStair.direction === d ? 'primary' : 'secondary'} aria-pressed={selStair.direction === d} onClick={() => setStair({ direction: d })} data-testid={`stairs-${d}`}>{d === 'up' ? 'Up' : 'Down'}</Button>)}
+            {(['up', 'down'] as const).map((d) => <Button key={d} variant={selStair.direction === d ? 'primary' : 'secondary'} aria-pressed={selStair.direction === d} onClick={() => turnStair(d)} data-testid={`stairs-${d}`}>{d === 'up' ? 'Up' : 'Down'}</Button>)}
           </div>
           <div className="flex gap-2">
             <StairWidths key={selStair.id} stair={selStair} />
