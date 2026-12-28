@@ -1,8 +1,8 @@
 // Homes with more than one floor: adding, opening and removing floors, lining them up, and the stairs that join them.
 // The open floor lives at the top level of the project and the others in `otherFloors` (see types.ts).
-import { dist, dot, lerp, normalize, pointInPolygon, polygonCentroid, projectOnSegment, round, sub, wallDir, wallLength } from './geometry'
+import { add, dist, dot, lerp, normalize, pointInPolygon, polygonCentroid, projectOnSegment, round, scale, sub, wallDir, wallLength } from './geometry'
 import { checkedMarks } from './marks'
-import { SLAB, stairOutline, stairSteps, stairWidth, stepsOf, validStairPath } from './stairs'
+import { alignSides, SLAB, stairOutline, stairSteps, stairWidth, stepsOf, turned, validStairPath } from './stairs'
 import { checkedCurve, freshCurves } from './curve'
 import { checkedCeiling } from './ceiling'
 import { checkedRoof } from './roof'
@@ -140,7 +140,7 @@ const length = (path: Vec2[]) => path.reduce((sum, q, i) => (i ? sum + dist(q, p
 function flight(lower: Stair | undefined, upper: Stair | undefined, rise: number): Flight {
   // Plans often cut the stairs off half way on one of the two floors, so the longer drawing is the real one.
   const s = lower && upper ? (length(upper.path) > length(lower.path) ? upper : lower) : (lower ?? upper)!
-  const path = upwards(s), width = stairWidth(s), shape = { path, width }
+  const shape = s.direction === 'up' ? s : turned(s), path = shape.path, width = stairWidth(s)
   // Drawn with too few steps to climb a whole floor, it gets narrower ones.
   let going = 0.25, steps = stairSteps(shape)
   while (rise / (steps.length + 1) > 0.2 && going > 0.13) steps = stepsOf(shape, (going -= 0.02))
@@ -176,11 +176,41 @@ export function flightsBetween(below: Floor, above: Floor): Flight[] {
 /** Whether both floors have stairs to each other that are drawn in different places. */
 const missing = (fs: Flight[]) => fs.some((f) => !f.upper) && fs.some((f) => !f.lower)
 
+/**
+ * Changes stairs on the open floor. When the floor next to it has its own drawing of the same stairs, that one
+ * changes with it: only one of the two is built, and people cannot know which.
+ */
+export function editStair(p: Project, id: string, edit: (s: Stair) => Stair): Project {
+  const was = p.stairs?.find((s) => s.id === id)
+  if (!was) return p
+  const now = edit(was), own = openFloorOf(p), { below, above } = neighbours(p)
+  const next = { ...p, stairs: p.stairs!.map((s) => (s.id === id ? now : s)) }
+  const other = was.direction === 'up' ? above : below
+  if (!other || now.direction !== was.direction) return next
+  const twin = (was.direction === 'up' ? flightsBetween(own, other).find((f) => f.lower?.id === id)?.upper : flightsBetween(other, own).find((f) => f.upper?.id === id)?.lower)
+  if (!twin) return next
+  const by = was.path.map((q, i): Vec2 => sub(now.path[i] ?? q, q)), whole = by.every((d) => dist(d, by[0]) < 0.001)
+  const last = was.path.length - 1, run = (path: Vec2[], i: number) => normalize(sub(path[i + 1], path[i]))
+  // While every run keeps its direction, `alignSides` puts them in line, and only the ends are left to do.
+  const straight = now.path.length === was.path.length && was.path.slice(1).every((_, i) => dot(run(was.path, i), run(now.path, i)) > 0.9999)
+  const path = twin.path.map((q): Vec2 => {
+    const i = whole ? 0 : was.path.findIndex((o) => dist(o, q) < 0.4)
+    if (i < 0) return q
+    if (whole || !straight) return add(q, by[i])
+    if (i > 0 && i < last) return q
+    const d = run(was.path, i ? i - 1 : 0)
+    return add(q, scale(d, dot(by[i], d)))
+  })
+  const moved = alignSides({ ...twin, path: validStairPath(path) ? path : twin.path }, now)
+  const color = now.color !== was.color ? now.color : twin.color
+  return onFloor(next, other.id, (f) => ({ ...f, stairs: f.stairs?.map((s) => (s.id === twin.id ? { ...moved, color } : s)) }))
+}
+
 /** Stairs on the open floor that are drawn only on the floor next to it. None while the two floors are not lined up. */
 export function borrowedStairs(p: Project): Stair[] {
   if (!p.otherFloors?.length) return []
   const own = openFloorOf(p), { below, above } = neighbours(p), out: Stair[] = []
-  const borrow = (s: Stair, direction: Stair['direction']) => out.push({ ...s, id: `${s.id}-from-${direction}`, path: [...s.path].reverse(), direction })
+  const borrow = (s: Stair, direction: Stair['direction']) => out.push({ ...turned(s), id: `${s.id}-from-${direction}`, direction })
   const under = below ? flightsBetween(below, own) : [], over = above ? flightsBetween(own, above) : []
   if (!missing(under)) for (const f of under) if (!f.upper) borrow(f.lower!, 'down')
   if (!missing(over)) for (const f of over) if (!f.lower) borrow(f.upper!, 'up')

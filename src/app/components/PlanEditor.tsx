@@ -1,10 +1,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ROUND_KINDS } from '../../core/catalog'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, MapPin, Maximize, Minus, Move, Plus, RulerDimensionLine, SquareDashedMousePointer, X } from 'lucide-react'
-import { dist, findClashes, foldingPanels, footprint, labelPoint, openingSpan, projectOnSegment, roomAreaText, snapOrtho, wallDir, wallFootprint, wallLength, wallNormal } from '../../core/geometry'
-import { floorName, lineUp, neighbours, openFloorId, shiftFloor, withAllStairs, borrowedStairs } from '../../core/floors'
+import { dist, findClashes, foldingPanels, footprint, labelPoint, lerp, openingSpan, projectOnSegment, roomAreaText, snapOrtho, wallDir, wallFootprint, wallLength, wallNormal } from '../../core/geometry'
+import { floorName, lineUp, neighbours, openFloorId, shiftFloor, withAllStairs, borrowedStairs, editStair } from '../../core/floors'
 import { parseLength, rescaleProject, scaleIsGuess } from '../../core/ops'
-import { stairArrow, stairLabel, stairLabelPoint, stairOutline, stairSteps, validStairPath } from '../../core/stairs'
+import { endGap, moveSide, runWidths, sideLine, stairArrow, stairLabel, stairLabelPoint, stairOutline, stairSides, stairSteps, validStairPath, wallGap, type StairSide } from '../../core/stairs'
 import { FLOOR_FINISHES } from '../../core/catalog'
 import { clearances, gapText, type Gap } from '../../core/clearance'
 import { CORNERS, EDGES, handleAt, handleCursor, fromCm, resizeItem, toCm, type Handle } from '../../core/resize'
@@ -43,6 +43,8 @@ type Drag =
   | { kind: 'opening'; id: string; wallId: string }
   | { kind: 'stair'; id: string; start: Vec2; path: Vec2[] }
   | { kind: 'stair-point'; id: string; i: number }
+  /** One side of one run. `gap` is the space to the wall at the start. */
+  | { kind: 'stair-side'; id: string; at: StairSide; was: Project; start: Vec2; out: Vec2; gap: number; key: string }
   | { kind: 'mark'; id: string; start: Vec2; at: Vec2 }
   | { kind: 'tape'; id: string; end: 'a' | 'b' }
   | null
@@ -381,7 +383,7 @@ export function PlanEditor() {
     svgRef.current!.setPointerCapture(e.pointerId)
   }
 
-  const setStairPath = (id: string, path: Vec2[], key: string) => update((pr) => ({ ...pr, stairs: pr.stairs?.map((s) => (s.id === id ? { ...s, path } : s)) }), key)
+  const setStairPath = (id: string, path: Vec2[], key: string) => update((pr) => editStair(pr, id, (s) => ({ ...s, path })), key)
 
   const onMove = (e: React.PointerEvent) => {
     if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, onScreen(e))
@@ -478,12 +480,23 @@ export function PlanEditor() {
       const q = snapTape(project, p, m[drag.end === 'a' ? 'b' : 'a'], snapTol, e.shiftKey)
       update((pr) => ({ ...pr, measures: pr.measures?.map((x) => (x.id === drag.id ? { ...x, [drag.end]: q } : x)) }), `tape:${drag.id}:${drag.end}`)
     } else if (drag.kind === 'stair-point') {
-      const path = project.stairs?.find((s) => s.id === drag.id)?.path
-      if (!path) return
+      const stair = project.stairs?.find((s) => s.id === drag.id), path = stair?.path
+      if (!stair || !path) return
       let q = p
       if (!e.shiftKey) for (const k of [drag.i - 1, drag.i + 1]) if (path[k]) q = squarePoint(q, path[k], false)
       const next = path.map((v, i) => (i === drag.i ? squarePoint(q, null, true) : v))
+      // An end that comes close to a wall meets it.
+      const end = drag.i === 0 ? 1 : drag.i === path.length - 1 ? drag.i - 1 : -1
+      if (end >= 0 && !e.shiftKey && validStairPath(next)) {
+        const gap = endGap(project.walls, { ...stair, path: next }, drag.i), l = dist(next[drag.i], next[end])
+        if (Math.abs(gap) <= Math.min(0.1, snapTol)) next[drag.i] = [0, 1].map((k) => next[drag.i][k] + ((next[drag.i][k] - next[end][k]) / l) * gap) as Vec2
+      }
       if (validStairPath(next)) setStairPath(drag.id, next, `stair:${drag.id}:${drag.i}`)
+    } else if (drag.kind === 'stair-side') {
+      const by = (p[0] - drag.start[0]) * drag.out[0] + (p[1] - drag.start[1]) * drag.out[1]
+      const to = !e.shiftKey && Math.abs(by - drag.gap) <= Math.max(0.05, Math.min(0.1, snapTol)) ? drag.gap : Math.round(by * 100) / 100
+      const s = drag.was.stairs?.find((x) => x.id === drag.id), moved = s && moveSide(s, drag.at, to)
+      if (moved) update(() => editStair(drag.was, drag.id, () => moved), drag.key)
     }
   }
 
@@ -741,6 +754,27 @@ export function PlanEditor() {
             <Grip key={i} at={p} lw={lw} touch={touch}
               onDown={(e) => { e.stopPropagation(); setDrag({ kind: 'stair-point', id: selStair.id, i }); svgRef.current!.setPointerCapture(e.pointerId) }} />
           ))}
+          {selStair && tool === 'select' && stairSides(selStair).map((at) => {
+            const { a, b, out } = sideLine(selStair, at)
+            if (dist(a, b) / lw < (touch ? 44 : 28)) return null
+            const [x, y] = lerp(a, b, 0.5)
+            return (
+              <g key={`${at.run}${at.side}`} data-grab style={{ cursor: handleCursor([1, 0], (Math.atan2(out[1], out[0]) * 180) / Math.PI) }} data-testid={`stair-side-${at.run}-${at.side > 0 ? 'right' : 'left'}`}
+                onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); setDrag({ kind: 'stair-side', id: selStair.id, at, was: project, start: toPlan(e), out, gap: wallGap(project.walls, selStair, at), key: `stair-side:${selStair.id}:${Date.now()}` }); svgRef.current!.setPointerCapture(e.pointerId) }}>
+                <circle cx={x} cy={y} r={(touch ? 16 : 9) * lw} fill="transparent" />
+                <rect x={x - 4.5 * lw} y={y - 4.5 * lw} width={9 * lw} height={9 * lw} rx={2 * lw} fill="#fff" stroke={ACCENT} strokeWidth={1.75 * lw} />
+              </g>
+            )
+          })}
+          {selStair && drag?.kind === 'stair-side' && (() => {
+            const [x, y] = lerp(selStair.path[drag.at.run], selStair.path[drag.at.run + 1], 0.5), text = `${toCm(runWidths(selStair)[drag.at.run])} cm`, w = (text.length * 7 + 14) * lw
+            return (
+              <g pointerEvents="none" data-testid="stair-width-label">
+                <rect x={x - w / 2} y={y - 11 * lw} width={w} height={22 * lw} rx={5 * lw} fill={ACCENT} />
+                <text x={x} y={y} fontSize={12.5 * lw} fontWeight={600} textAnchor="middle" dy="0.35em" fill="#fff">{text}</text>
+              </g>
+            )
+          })()}
           {validStairPath(stairDraft) && <g pointerEvents="none" opacity={0.7}>{stairGlyph({ id: 'draft', path: stairDraft, width: DEFAULT_STAIR_WIDTH, direction: 'up' }, true)}</g>}
           {gaps.map((g) => {
             const text = gapText(g.distance), size = 11.5 * lw

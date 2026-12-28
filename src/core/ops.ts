@@ -39,7 +39,7 @@ export function rescaleProject(p: Project, factor: number): Project {
     walls: p.walls.map((w) => ({ ...w, a: f(w.a), b: f(w.b), ...(w.curve && { curve: { ...w.curve, at: w.curve.at * factor } }) })),
     rooms: p.rooms.map((r) => ({ ...r, polygon: r.polygon.map(f) })),
     openings: p.openings.map((o) => ({ ...o, width: rescaleOpening(o, factor) })),
-    stairs: p.stairs?.map((s) => ({ ...s, path: s.path.map(f), width: round(s.width * factor, 0.01) })),
+    stairs: p.stairs?.map((s) => ({ ...s, path: s.path.map(f), width: round(s.width * factor, 0.01), ...(s.widths ? { widths: s.widths.map((w) => round(w * factor)) } : {}) })),
     ...(p.measures ? { measures: p.measures.map((m) => ({ ...m, a: f(m.a), b: f(m.b) })) } : {}),
     ...(p.marks ? { marks: p.marks.map((m) => ({ ...m, at: f(m.at) })) } : {}),
     furniture: p.furniture.map((it) => ({ ...it, x: round(it.x * factor), y: round(it.y * factor) })),

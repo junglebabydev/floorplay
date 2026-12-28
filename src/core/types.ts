@@ -64,6 +64,8 @@ export interface Stair {
   /** The line you walk, along the middle of the steps: starts on this floor, one point per turn, ends at the far end. */
   path: Vec2[]
   width: number
+  /** One width per straight run, when they are not all `width`. */
+  widths?: number[]
   /** Which way the steps go from this floor. */
   direction: 'up' | 'down'
   /** Colour of the whole flight. Without one: wooden steps with light fronts. */
