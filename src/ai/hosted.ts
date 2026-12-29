@@ -63,6 +63,14 @@ export async function checkModelJob(id: string, home?: HomeRef): Promise<{ statu
 
 /** Sends a home (gzip in base64) to have its light worked out. Returns the job to ask about. */
 export const startLightJob = async (scene: string, home = connection?.current?.()) => (await callHosted<{ job: string }>({ job: 'light', scene, home })).job
-export const checkLightJob = (id: string, home?: HomeRef) => callHosted<{ status: 'working' | 'failed' | 'gone' } | { status: 'done'; url: string }>({ job: 'light-check', id, home })
+
+export interface LightProgress {
+  step: 'build' | 'walls' | 'furniture' | 'rooms' | 'save'
+  done: number
+  total: number
+  share: number
+}
+
+export const checkLightJob = (id: string, home?: HomeRef) => callHosted<{ status: 'working'; progress?: LightProgress } | { status: 'failed' | 'gone' } | { status: 'done'; url: string }>({ job: 'light-check', id, home })
 /** Tells our server that the file is saved here, so its copy can go. */
 export const clearLightJob = (id: string, home?: HomeRef) => callHosted<true>({ job: 'light-done', id, home })

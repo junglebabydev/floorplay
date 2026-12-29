@@ -34,14 +34,24 @@ export function NearPhotoLoader({ phone, saved, onLoad, onFail }: { phone: boole
   return null
 }
 
+const steps = {
+  build: 'Building your home',
+  walls: 'Lighting the walls and floors',
+  furniture: 'Lighting the furniture',
+  rooms: 'Making room reflections',
+  save: 'Saving',
+}
+
 export function NearPhotoPanel({ on, setOn, open, setOpen }: { on: boolean; setOn: (v: boolean) => void; open: boolean; setOpen: (v: boolean) => void }) {
   const project = useStore((s) => s.project)!, notify = useStore((s) => s.notify)
   const { user, access, readOnly } = useStore()
-  const { home, saved, jobs } = useNearPhoto()
+  const { home, saved, jobs, progress } = useNearPhoto()
   const [busy, setBusy] = useState(false)
   const code = useMemo(() => lookCode(project), [project])
   const has = home === project.id && saved !== null, old = has && saved !== code
   const job = jobs.find((j) => j.home === project.id && (j.ref?.owner ?? j.owner) === (access?.owner ?? user?.id))
+  const current = job && progress[job.id]
+  const label = current && steps[current.step] + (current.total > 1 ? `, part ${current.done} of ${current.total}` : '')
   const make = async () => {
     setBusy(true)
     try { await makeNearPhoto(project) } catch (e) { notify((e as Error).message, 'error') } finally { setBusy(false) }
@@ -50,7 +60,20 @@ export function NearPhotoPanel({ on, setOn, open, setOpen }: { on: boolean; setO
   const owner = access?.owner === user?.id && !!user
   if (limited && (!has || (old && !owner))) return null
   const order = limited ? null : busy ? <Spinner label="Sending your home…" />
-    : job ? <div data-testid="near-making"><Spinner label="Working out the light" /><p className="mt-1.5 text-[13px] text-[#5d5850]">You can carry on, or close the page and come back.</p></div>
+    : job ? (
+      <div data-testid="near-making">
+        {current ? (
+          <>
+            <p className="text-sm font-semibold text-[#234c41]">{label}</p>
+            <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(current.share * 100)}
+              data-testid="near-progress" className="mt-2 h-2 overflow-hidden rounded-full bg-[#d6d1c7]">
+              <div className="h-full bg-[#234c41]" style={{ width: `${current.share * 100}%` }} />
+            </div>
+          </>
+        ) : <Spinner label="Working out the light" />}
+        <p className="mt-1.5 text-[13px] text-[#5d5850]">You can carry on, or close the page and come back.</p>
+      </div>
+    )
     : user && signedIn() ? <Button variant="primary" className="w-full !py-2.5" onClick={make} data-testid="near-make">{has ? 'Update it' : 'Make it for this home'}</Button>
     : cloudOn ? <Button variant="primary" className="w-full !py-2.5" onClick={() => signIn()}>Sign in to make it</Button> : null
   // Nothing to show, and no server to ask. With the sample only, the button goes once someone changes the sample home.

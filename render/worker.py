@@ -1,5 +1,6 @@
-"""Works out one home on a rented server. It runs in a container (render/Dockerfile) and only needs two addresses:
+"""Works out one home on a rented server. It runs in a container (render/Dockerfile) with these addresses:
 
+    PROGRESS_URL  optional address for progress updates
     HOME_URL    where to fetch the home, as gzipped JSON
     RESULT_URL  where to PUT the finished file, or the word "failed" as plain text
 
@@ -7,9 +8,11 @@ Nothing here belongs to one hosting company, so the container can run anywhere. 
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.request
 import zlib
 
@@ -38,15 +41,49 @@ def put(url, data, kind):
                 raise
 
 
+STEP = re.compile(rb"STEP (build|walls|furniture|rooms|save) ([0-9]{1,9}) ([1-9][0-9]{0,8}) (0(?:\.[0-9]+)?|1(?:\.0+)?)\n")
+
+
+def forward(output):
+    url = os.environ.get("PROGRESS_URL")
+    for line in output:
+        sys.stdout.buffer.write(line)
+        sys.stdout.buffer.flush()
+        if not url or len(line) > 100:
+            continue
+        match = STEP.fullmatch(line)
+        if not match:
+            continue
+        name, done, total, share = match.groups()
+        if int(done) > int(total):
+            continue
+        data = json.dumps(dict(step=name.decode(), done=int(done), total=int(total), share=float(share))).encode()
+        try:
+            req = urllib.request.Request(url, data=data, method="PUT", headers={"content-type": "application/json", "x-upsert": "true"})
+            urllib.request.urlopen(req, timeout=5).close()
+        except Exception:
+            pass  # Progress is optional, even if the address is broken.
+
+
 def work(text, limit):
     with tempfile.TemporaryDirectory() as folder:
         source, target = os.path.join(folder, "home.json"), os.path.join(folder, "out.bin")
         with open(source, "wb") as f:
             f.write(text)
-        # The home comes from a stranger, so the part that opens it does not get the two addresses.
-        env = {k: v for k, v in os.environ.items() if k not in ("HOME_URL", "RESULT_URL")}
+        # The home comes from a stranger, so the part that opens it does not get the addresses.
+        env = {k: v for k, v in os.environ.items() if k not in ("HOME_URL", "RESULT_URL", "PROGRESS_URL")}
         args = [sys.executable, os.path.join(HERE, "nearphoto.py"), source, target, os.environ.get("ASSETS", "/assets"), os.environ.get("QUALITY", "1")]
-        subprocess.run(args, env=env, timeout=limit, check=True, stdout=sys.stdout, stderr=sys.stderr)
+        with subprocess.Popen(args, env=env, stdout=subprocess.PIPE, stderr=sys.stderr) as child:
+            reader = threading.Thread(target=forward, args=(child.stdout,), daemon=True)
+            reader.start()
+            try:
+                code = child.wait(timeout=limit)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                raise
+            reader.join(timeout=2)
+            if code:
+                raise subprocess.CalledProcessError(code, args)
         with open(target, "rb") as f:
             return f.read()
 

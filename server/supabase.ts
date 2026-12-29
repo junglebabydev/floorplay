@@ -42,7 +42,7 @@ export function connect(): AIDeps & AccountDeps & ShareDeps {
   }
   const removeLight = async (refs: string[]) => {
     if (!refs.length) return
-    must((await light.remove(refs.flatMap((r) => [`${r}/home.gz`, `${r}/result`]))).error)
+    must((await light.remove(refs.flatMap((r) => [`${r}/home.gz`, `${r}/result`, `${r}/progress`]))).error)
     must((await db.from('light_jobs').update({ cleared: true }).in('ref', refs)).error)
   }
   return {
@@ -96,10 +96,19 @@ export function connect(): AIDeps & AccountDeps & ShareDeps {
     },
     storeHome: async (ref, home) => {
       must((await light.upload(`${ref}/home.gz`, home, { contentType: 'application/gzip' })).error)
-      const [read, put] = await Promise.all([light.createSignedUrl(`${ref}/home.gz`, 2 * 3600), light.createSignedUploadUrl(`${ref}/result`)])
+      const [read, put, progress] = await Promise.all([
+        light.createSignedUrl(`${ref}/home.gz`, 2 * 3600),
+        light.createSignedUploadUrl(`${ref}/result`),
+        light.createSignedUploadUrl(`${ref}/progress`, { upsert: true }),
+      ])
       must(read.error)
       must(put.error)
-      return { home: read.data!.signedUrl, result: put.data!.signedUrl }
+      must(progress.error)
+      return { home: read.data!.signedUrl, result: put.data!.signedUrl, progress: progress.data!.signedUrl }
+    },
+    progressOf: async (ref) => {
+      const { data } = await light.download(`${ref}/progress`)
+      return data && data.size <= 1024 ? JSON.parse(await data.text()) : null
     },
     resultOf: async (ref) => {
       const { data, error } = await light.list(ref)

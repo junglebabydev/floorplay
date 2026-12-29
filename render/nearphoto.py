@@ -41,6 +41,15 @@ def log(*words):
     print("LOG", round(time.time() - started), *words, flush=True)
 
 
+# Percentages based on a measured sample run, adjusted for heavier furniture models.
+SPANS = {"build": (0, 2), "walls": (2, 65), "furniture": (67, 18), "rooms": (85, 13), "save": (98, 2)}
+
+
+def step(name, done, total):
+    before, weight = SPANS[name]
+    print("STEP", name, done, total, (before + weight * done / total) / 100, flush=True)
+
+
 class BadHome(ValueError):
     """The description of the home cannot be used."""
 
@@ -679,6 +688,24 @@ def fill(rgb, ok):
     return np.where(ok[..., None], rgb, even[y, x])
 
 
+def bake_passes(name, target, samples, length, read):
+    cycles = bpy.context.scene.cycles
+    seed = cycles.seed
+    passes = min(8, samples)
+    result = np.zeros(length, np.float32)
+    part = np.empty_like(result)
+    for i in range(passes):
+        cycles.samples = (samples + i) // passes
+        cycles.seed = seed + i
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target=target, use_clear=True)
+        read(part)
+        part *= cycles.samples / samples
+        result += part
+        step(name, i + 1, passes)
+    cycles.seed = seed
+    return result
+
+
 def bake_shell(shell, size, rects, places, samples):
     im = bpy.data.images.new("light", size, size, float_buffer=True, alpha=True)
     im.colorspace_settings.name = "Non-Color"
@@ -687,16 +714,13 @@ def bake_shell(shell, size, rects, places, samples):
         n.image = im
         m.node_tree.nodes.active = n
     s = bpy.context.scene
-    s.cycles.samples = samples
     b = s.render.bake
     b.use_pass_direct = b.use_pass_indirect = True
     b.use_pass_color = False
     b.margin = 0
     shell.data.uv_layers.active = shell.data.uv_layers["Light"]
     select([shell])
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="IMAGE_TEXTURES", use_clear=True)
-    a = np.empty(size * size * 4, np.float32)
-    im.pixels.foreach_get(a)
+    a = bake_passes("walls", "IMAGE_TEXTURES", samples, size * size * 4, im.pixels.foreach_get)
     a = a.reshape(size, size, 4)
     for m in shell.data.materials:
         for n in [n for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image == im]:
@@ -784,23 +808,20 @@ def bake_furniture(pieces, samples):
     bm.to_mesh(fu.data)
     bm.free()
     mend_normals(fu.data)
-    bpy.context.scene.cycles.samples = samples
     ca = fu.data.color_attributes.new("Light", "FLOAT_COLOR", "CORNER")
     fu.data.color_attributes.active_color = ca
     select([fu])
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
-    smooth_furniture(fu)
+    colors = bake_passes("furniture", "VERTEX_COLORS", samples, len(ca.data) * 4, lambda a: ca.data.foreach_get("color", a))
+    smooth_furniture(fu, colors)
     log("furniture done", len(fu.data.polygons), "triangles")
     return fu
 
 
-def smooth_furniture(fu):
+def smooth_furniture(fu, colors):
     """Evens out the grain between points that face the same way, and lifts points buried in another piece."""
     me = fu.data
     ca = me.color_attributes["Light"]
-    v = np.empty(len(ca.data) * 4, np.float32)
-    ca.data.foreach_get("color", v)
-    v = v.reshape(-1, 4)
+    v = colors.reshape(-1, 4)
     vi = np.empty(len(ca.data), np.int64)
     me.loops.foreach_get("vertex_index", vi)
     nor = np.empty(len(ca.data) * 3, np.float32)
@@ -886,6 +907,7 @@ def panoramas(home, zones, folder, samples):
         Image.fromarray((np.sqrt(np.clip(a / PROBE_MAX, 0, 1)) * 255 + 0.5).astype(np.uint8)).save(os.path.join(folder, "probe-%s.webp" % name), quality=92)
         edge, top = 0.08, floor["elevation"] + (floor["ceiling"] - 0.015 if not outdoor else 6)
         out[name] = {"at": [x, z, y], "min": [x0 + edge, floor["elevation"], y0 + edge], "max": [x1 - edge, top, y1 - edge]}
+        step("rooms", len(out), len(zones.all))
     log("reflections done", len(out))
     return out
 
@@ -928,6 +950,7 @@ def pack(path, about, files):
 
 def make(home, target, assets, quality=1.0):
     check(home)
+    step("build", 0, 1)
     folder = tempfile.mkdtemp()
     try:
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -940,10 +963,13 @@ def make(home, target, assets, quality=1.0):
         log("built")
         about = {"furniture": used, "lamps": [[x, f["elevation"] + f["ceiling"], z] for f in home["floors"] for x, z in f["lamps"]]}
         size, rects, places = lay_out(shell)
+        step("build", 1, 1)
         save_light(bake_shell(shell, size, rects, places, max(4, round(48 * quality))), os.path.join(folder, "light.webp"))
         floor_of = [f for _, f in pieces]
         fu = bake_furniture(pieces, max(8, round(128 * quality))) if pieces else None
         about["zones"] = panoramas(home, zones, folder, max(8, round(24 * quality)))
+
+        step("save", 0, 1)
 
         def shell_zone(p, mats):
             parts = mats[p.material_index].name.split("|")

@@ -140,7 +140,9 @@ To set up the light server:
    ```
 7. Put `VITE_NEAR_PHOTO=on` in `.env.local` to try it, then in `.env.production` to show it to everyone. This also adds the light server to the privacy page. To stop it at once, run `update light_budget set monthly_usd = 0;`.
 
-To move the job to another host, run the same container there (`render/Dockerfile`). It only needs two addresses, `HOME_URL` and `RESULT_URL`. Then write its `start` in place of `server/cloudrun.ts`.
+Redeploy both the job image and the Edge Functions to enable the progress bar. The spinner stays until the job reports progress.
+
+To move the job to another host, run the same container there (`render/Dockerfile`). It needs `HOME_URL` and `RESULT_URL`. Set `PROGRESS_URL` for progress updates. Then write its `start` in place of `server/cloudrun.ts`.
 
 To make the sample home's file again after a change to that home or to `nearphoto.py` (about 40 minutes on 4 processor threads):
 
