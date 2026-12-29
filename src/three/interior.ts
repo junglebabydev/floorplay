@@ -32,7 +32,7 @@ export interface Interior {
   moveDoors: (at: Vec2, seconds: number) => boolean
   /** Shows or hides the outside walls with their windows and doors. Hidden, they still keep the sun out. */
   showOutside: (show: boolean) => void
-  /** Hides door leaves that hang between the person and a view that has stepped back behind them. Null hides none. */
+  /** Hides door leaves that hang between the person and a view that has stepped back behind them. Returns true if any leaf is hidden. Null hides none. */
   clearDoors: (eye: Vec2 | null, at: Vec2) => boolean
   /** Works out the light a little at a time, so the page stays usable. Yields the fraction processed. */
   bake: Generator<number, void>
@@ -254,7 +254,7 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
       ends.visible = !show
     },
     clearDoors(eye, at) {
-      let changed = false
+      let hidden = false
       const a = new THREE.Vector3(), b = new THREE.Vector3()
       for (const d of doors) for (const leaf of d.leaves) {
         let show = true
@@ -268,9 +268,10 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
             show = projectOnSegment(q, [a.x, a.z], [b.x, b.z]).distance > 0.3
           }
         }
-        if (leaf.visible !== show) { leaf.visible = show; changed = true }
+        leaf.visible = show
+        if (!show) hidden = true
       }
-      return changed
+      return hidden
     },
     bake: bake(),
     lamps: lampSpots,

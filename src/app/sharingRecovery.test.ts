@@ -152,10 +152,12 @@ it('keeps a paid light job through read-only and full storage, then clears it af
   db.full = true
   await vi.advanceTimersByTimeAsync(15000)
   expect(db).toMatchObject({ clears: 0, uploads: 1 })
+  expect(near.useNearPhoto.getState().saved).toBe(lookCode(home))
   expect(disk.get('near-jobs')).toHaveLength(1)
   db.full = false
   await vi.advanceTimersByTimeAsync(15000)
   expect(db).toMatchObject({ clears: 1, uploads: 2 })
+  expect(near.useNearPhoto.getState().saved).toBe(lookCode(home))
   expect(disk.get('near-jobs')).toEqual([])
 })
 
@@ -195,4 +197,47 @@ it('holds a finished model until the home is writable', async () => {
   await cloud.refresh(ref, 'start')
   expect(store.getState().project?.furniture[0].model).toEqual(ready)
   expect(disk.get('model-jobs')).toEqual([])
+})
+
+it('uses local light for the owner until a matching upload is available', async () => {
+  const { store } = await setup()
+  const { loadNearPhoto, showLight } = await import('./nearphoto')
+  const project = store.getState().project!, code = lookCode(project)
+  expect(store.getState().access?.owner).toBe(ref.owner)
+  disk.set('near:' + ref.id, { code, file: new Blob(['local']) })
+  vi.stubGlobal('fetch', async () => new Response('outside'))
+  const checkLight = async (expected: string) => {
+    for (const options of [undefined, { project, options: {} }]) {
+      expect(new TextDecoder().decode((await loadNearPhoto(ref.id, options)).data)).toBe(expected)
+    }
+  }
+  await checkLight('local')
+  showLight(ref.id, 'old', new Blob())
+  await checkLight('local')
+  showLight(ref.id, code, new Blob(['uploaded']))
+  await checkLight('uploaded')
+})
+
+it.each(['designer', 'viewer'])('uses only matching uploaded light for a shared %s walk and tour', async role => {
+  const { store } = await setup()
+  if (role === 'viewer') store.setState({ viewer: true, access: null })
+  if (role === 'designer') store.setState({ user: { id: 'other', email: 'other@example.org' } })
+  const { loadNearPhoto, showLight, startNearPhoto, useNearPhoto } = await import('./nearphoto')
+  const project = store.getState().project!, code = lookCode(project)
+  disk.set('near:' + ref.id, { code, file: new Blob(['local']) })
+  startNearPhoto()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(useNearPhoto.getState().saved).toBeNull()
+  vi.stubGlobal('fetch', async () => new Response('outside'))
+  const tour = { project, options: {} }
+  for (const options of [undefined, tour]) {
+    await expect(loadNearPhoto(ref.id, options)).rejects.toThrow('No matching light')
+  }
+  showLight(ref.id, 'old', new Blob())
+  await expect(loadNearPhoto(ref.id)).rejects.toThrow('No matching light')
+  showLight(ref.id, code, new Blob(['uploaded']))
+  for (const options of [undefined, tour]) {
+    expect(new TextDecoder().decode((await loadNearPhoto(ref.id, options)).data)).toBe('uploaded')
+  }
+  await expect(loadNearPhoto(ref.id, { project, options: { showFurniture: false } })).rejects.toThrow('No matching light')
 })

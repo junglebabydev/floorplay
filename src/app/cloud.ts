@@ -375,7 +375,6 @@ async function loadLight(ref: HomeRef, p: Project) {
 export async function shareLight(ref: HomeRef, light: { code: string; file: Blob }) {
   const { code, file } = light
   const active = currentHome()
-  if (active && key(active) === key(ref) && lookCode(useStore.getState().project!) === code) showLight(ref.id, code, file)
   let temporary = false
   try {
     if (active && key(active) === key(ref) && useStore.getState().readOnly) {
@@ -389,7 +388,11 @@ export async function shareLight(ref: HomeRef, light: { code: string; file: Blob
     if (!people.length && !must(await c.from('view_links').select('owner').match(where)).data!.length) return true
     const path = key(ref) + '__light-' + code
     const old = must(await c.from('files').select('path').match(where).eq('kind', 'light').maybeSingle()).data
-    if (old?.path === path) return true
+    if (old?.path === path) {
+      const current = currentHome()
+      if (current && key(current) === key(ref)) await loadLight(ref, useStore.getState().project!)
+      return true
+    }
     if (people.length && (!active || key(active) !== key(ref) || !useStore.getState().access?.editing)) {
       temporary = await lock(ref)
       if (!temporary) throw new Error()
@@ -401,6 +404,8 @@ export async function shareLight(ref: HomeRef, light: { code: string; file: Blob
       must(await c.from('files').update(values).match(where).eq('path', old.path).select('path').single())
       must(await bucket.remove([old.path]))
     } else must(await c.from('files').insert(values))
+    const current = currentHome()
+    if (current && key(current) === key(ref) && lookCode(useStore.getState().project!) === code) showLight(ref.id, code, file)
     return true
   } catch {
     notify('Could not share the near-photo view. Check the edit lock and storage limit.', 'error')

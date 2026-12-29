@@ -3,6 +3,8 @@
 import { del, get, keys, set } from 'idb-keyval'
 import { create } from 'zustand'
 import { checkLightJob, clearLightJob, modelsReady as signedIn, startLightJob } from '../ai/hosted'
+import { floorsOf } from '../core/floors'
+import type { TourOptions } from '../core/tour'
 import { lookCode } from '../core/nearphoto'
 import { allPieces } from '../core/pieces'
 import type { Project } from '../core/types'
@@ -33,14 +35,26 @@ export const useNearPhoto = create<{
 const memory = new Map<string, Kept>()
 export const kept = async (home: string) => memory.get(home) ?? (await get<Kept>(KEY + home).catch(() => undefined))
 
-/** Looks up what is saved for a home. */
-async function lookUp(home: string) {
-  const own = await kept(home)
-  const { project, viewer, access, user } = useStore.getState()
-  if (project?.id === home && !viewer && (!access || access.owner === user?.id) && remote?.home !== home) useNearPhoto.setState({ home, saved: own?.code ?? (lookCode(project) === SAMPLE_CODE ? SAMPLE_CODE : null) })
+let remote: (Kept & { home: string }) | undefined
+
+function matchingUpload(project: Project | null, home: string) {
+  return remote?.home === home && project?.id === home && remote.code === lookCode(project) ? remote : undefined
 }
 
-let remote: (Kept & { home: string }) | undefined
+function canUseLocalLight() {
+  const { viewer, access, user } = useStore.getState()
+  return !viewer && (!access || access.owner === user?.id)
+}
+
+/** Looks up what is saved for a home. */
+async function lookUp(home: string) {
+  if (!canUseLocalLight()) return
+  const own = await kept(home)
+  const { project } = useStore.getState()
+  if (project?.id !== home || !canUseLocalLight() || matchingUpload(project, home)) return
+  useNearPhoto.setState({ home, saved: own?.code ?? (lookCode(project) === SAMPLE_CODE ? SAMPLE_CODE : null) })
+}
+
 export function showLight(home: string, code: string, file: Blob) {
   remote = { home, code, file }
   useNearPhoto.setState({ home, saved: code })
@@ -52,9 +66,19 @@ async function download(name: string): Promise<Blob> {
   return res.blob()
 }
 
+/** Only use light that represents the rooms as shown in the tour. */
+export function tourLightMatches(p: Project, options: TourOptions, saved: string | undefined) {
+  if (options.showFurniture === false || (options.showRoof && p.roof)) return false
+  if (floorsOf(p).some((f) => f.rooms.some((r) => r.ceiling))) return false
+  return lookCode(p) === (saved ?? SAMPLE_CODE)
+}
+
 /** The saved light of a home, and the view outside its windows. */
-export async function loadNearPhoto(home: string): Promise<{ data: ArrayBuffer; outside: Blob }> {
-  const own = remote?.home === home ? remote : await kept(home)
+export async function loadNearPhoto(home: string, tour?: { project: Project; options: TourOptions }): Promise<{ data: ArrayBuffer; outside: Blob }> {
+  const uploaded = matchingUpload(useStore.getState().project, home)
+  if (!uploaded && !canUseLocalLight()) throw new Error('No matching light for this shared home.')
+  const own = uploaded ?? await kept(home)
+  if (tour && !tourLightMatches(tour.project, tour.options, own?.code)) throw new Error('No matching light for this tour.')
   const [file, outside] = await Promise.all([own?.file ?? download('sample.bin'), download('outside.jpg')])
   return { data: await file.arrayBuffer(), outside }
 }
@@ -131,10 +155,10 @@ async function tidy() {
 export function startNearPhoto() {
   if (!nearPhotoOn) return
   useStore.subscribe((s, prev) => {
-    if (s.project?.id === prev.project?.id && s.access?.owner === prev.access?.owner) return
+    if (s.project?.id === prev.project?.id && s.access?.owner === prev.access?.owner && s.viewer === prev.viewer) return
     remote = undefined
     useNearPhoto.setState({ home: null, saved: null })
-    if (s.project && (!s.access || s.access.owner === s.user?.id)) void lookUp(s.project.id)
+    if (s.project) void lookUp(s.project.id)
   })
   void (async () => {
     try {

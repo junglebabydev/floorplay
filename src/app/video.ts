@@ -12,10 +12,12 @@ import { tourShots, type Shot, type TourOptions } from '../core/tour'
 import type { Project } from '../core/types'
 import { daylight, daylightEnvironment, DAYLIGHT_LOOK } from '../three/daylight'
 import { buildInterior, type Interior } from '../three/interior'
+import type { NearPhoto } from '../three/nearphoto'
 import { buildRoof } from '../three/roof'
 import { disposeObject, groundGeometry } from '../three/scene'
 import { selectedSun } from './components/Sun'
 import { onTouch } from './device'
+import { loadNearPhoto, nearPhotoOn } from './nearphoto'
 import { stampCanvas } from './watermark'
 
 const W = 1920, H = 1080
@@ -122,7 +124,8 @@ export async function recordTour(p: Project, mark: boolean, progress: (fraction:
   try {
     const gpu = gl.getContext()
     gl.setSize(W, H, false)
-    Object.assign(gl, DAYLIGHT_LOOK, { toneMappingExposure: 0.88 })
+    const normalLook = { ...DAYLIGHT_LOOK, toneMappingExposure: 0.88 }
+    Object.assign(gl, normalLook)
     gl.shadowMap.enabled = true
     gl.shadowMap.type = THREE.PCFShadowMap
     gl.shadowMap.autoUpdate = false
@@ -132,8 +135,20 @@ export async function recordTour(p: Project, mark: boolean, progress: (fraction:
     scene.environmentIntensity = 0.28
     for (const light of scene.children) if (light instanceof THREE.HemisphereLight) light.intensity = 1.3
     const fog = scene.fog, sky = scene.background
+    let near: NearPhoto | undefined
+    if (nearPhotoOn && shots.some((s) => s.roomView)) {
+      try {
+        const { data, outside } = await loadNearPhoto(p.id, { project: p, options })
+        const { openNearPhoto } = await import('../three/nearphoto')
+        signal.throwIfAborted()
+        near = await openNearPhoto(gl, data, outside, phone ? 2048 : 4096)
+        cleanup.push(near.dispose)
+      } catch { /* Use the regular tour when saved light is unavailable. */ }
+      signal.throwIfAborted()
+    }
+
     // Poly Haven (CC0), the same panorama as near-photo walking.
-    const outside = await new THREE.TextureLoader().loadAsync('../nearphoto/outside.jpg').catch(() => null)
+    const outside = near ? null : await new THREE.TextureLoader().loadAsync('../nearphoto/outside.jpg').catch(() => null)
     if (outside) {
       outside.colorSpace = THREE.SRGBColorSpace
       outside.mapping = THREE.EquirectangularReflectionMapping
@@ -169,20 +184,26 @@ export async function recordTour(p: Project, mark: boolean, progress: (fraction:
 
     cleanup.push(isolateMaterials(scene, Math.min(phone ? 4 : 8, gl.capabilities.getMaxAnisotropy())))
     let composer: EffectComposer | undefined
-    try { composer = contactShadows(gl, scene, camera) } catch { /* Plain rendering is still available. */ }
+    if (!near || shots.some((s) => s.kind === 'overview')) {
+      try { composer = contactShadows(gl, scene, camera) } catch { /* Plain rendering is still available. */ }
+    }
     function disposeComposer() {
       composer?.passes.forEach((pass) => pass.dispose())
       composer?.dispose()
       composer = undefined
     }
     cleanup.push(disposeComposer)
+    let photo: NearPhoto | undefined
     function prepare(shot: Shot) {
       const overview = shot.kind === 'overview', view = shot.roomView
+      photo = view && near
       const { pos } = shot.pose(0)
       floors.forEach((f, i) => {
         f.root.visible = !overview || i === shot.floor
-        f.clearDoors(view && i === shot.floor ? [pos[0], pos[2]] : null, view?.ahead ?? [0, 0])
+        // Baked doors cannot be hidden. Use the regular scene for the entire pan.
+        if (f.clearDoors(view && i === shot.floor ? [pos[0], pos[2]] : null, view?.ahead ?? [0, 0])) photo = undefined
       })
+      Object.assign(gl, photo?.look ?? normalLook)
       if (roof) roof.visible = !!view || (shot.kind === 'orbit' && options.showRoof)
       const cut = overview || (shot.kind === 'orbit' && floors.length === 1 && !roof?.visible)
       gl.clippingPlanes = cut ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), house[shot.floor].elevation + 1.25)] : []
@@ -205,7 +226,9 @@ export async function recordTour(p: Project, mark: boolean, progress: (fraction:
       const { pos, look } = shot.pose(t)
       camera.position.set(...pos)
       camera.lookAt(...look)
-      if (composer && shot.kind !== 'orbit') {
+      // The shot poses already include the storey elevation, just like the saved home.
+      if (photo) gl.render(photo.root, camera)
+      else if (composer && shot.kind !== 'orbit') {
         try {
           composer.render()
           if (t === 0 && gpu.getError() !== gpu.NO_ERROR) disposeComposer()
@@ -216,12 +239,22 @@ export async function recordTour(p: Project, mark: boolean, progress: (fraction:
           gl.autoClear = true
         }
       }
-      if (!composer || shot.kind === 'orbit') gl.render(scene, camera)
+      if (!photo && (!composer || shot.kind === 'orbit')) gl.render(scene, camera)
       if (gpu.isContextLost()) throw new Error('The graphics device stopped during the tour.')
       ctx.drawImage(gl.domElement, 0, 0)
       caption(ctx, shot.title)
       ctx.fillStyle = 'rgba(20, 18, 16, ' + Math.max(0, 1 - Math.min(t, 1 - t) * shot.duration / 0.18) + ')'
       ctx.fillRect(0, 0, W, H)
+      if (photo) {
+        ctx.save()
+        ctx.font = '20px system-ui, sans-serif'
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.65)'
+        const credit = 'Furniture: Amazon Berkeley Objects, CC BY 4.0, changed'
+        ctx.fillRect(24, 24, ctx.measureText(credit).width + 24, 36)
+        ctx.fillStyle = '#fff'
+        ctx.fillText(credit, 36, 49)
+        ctx.restore()
+      }
       if (mark) stampCanvas(ctx, W, H)
     }
 
