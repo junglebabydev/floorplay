@@ -24,13 +24,13 @@ async function accessToken(key: ServiceKey, signal: AbortSignal): Promise<string
 export function cloudRun(job: string, keyFile: string): LightServer {
   const key = JSON.parse(keyFile) as ServiceKey
   return {
-    async start(home, result, signal) {
+    async start(home, result, progress, signal) {
       let token: string
       try { token = await accessToken(key, signal) } catch (e) {
         console.error('[light] Google', (e as Error)?.message)
         return false // it never got as far as the job
       }
-      const env = [{ name: 'HOME_URL', value: home }, { name: 'RESULT_URL', value: result }]
+      const env = [{ name: 'HOME_URL', value: home }, { name: 'RESULT_URL', value: result }, { name: 'PROGRESS_URL', value: progress }]
       const res = await fetch(`https://run.googleapis.com/v2/${job}:run`, {
         method: 'POST', signal, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ overrides: { taskCount: 1, containerOverrides: [{ env }] } }),

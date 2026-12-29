@@ -23,8 +23,8 @@ function deps(over: Partial<AIDeps> = {}) {
     modelKey: 'OUR-3D-KEY', reserveModel: vi.fn(async () => ({ id: 9 })), releaseModel: vi.fn(async () => {}), linkModel: vi.fn(async () => {}),
     modelOf: vi.fn(async (user: string, ref: string) => (user === 'ann' && ref === '3d-1' ? 9 : null)),
     lightServer: { start: vi.fn(async (_home: string, _result: string) => true) }, reserveLight: vi.fn(async () => ({ id: 5, ref: REF })), releaseLight: vi.fn(async () => {}), failLight: vi.fn(async () => {}),
-    lightOf: vi.fn(async (user: string, ref: string) => (user === 'ann' && ref === REF ? { id: 5, began: Date.now() - 60_000 } : null)), storeHome: vi.fn(async () => ({ home: 'https://files.test/home', result: 'https://files.test/result' })),
-    resultOf: vi.fn(async () => null as Awaited<ReturnType<AIDeps['resultOf']>>), removeLight: vi.fn(async () => {}), oldLight: vi.fn(async () => [] as string[]), ...over,
+    lightOf: vi.fn(async (user: string, ref: string) => (user === 'ann' && ref === REF ? { id: 5, began: Date.now() - 60_000 } : null)), storeHome: vi.fn(async () => ({ home: 'https://files.test/home', result: 'https://files.test/result', progress: 'https://files.test/progress' })),
+    progressOf: async () => null, resultOf: vi.fn(async () => null as Awaited<ReturnType<AIDeps['resultOf']>>), removeLight: vi.fn(async () => {}), oldLight: vi.fn(async () => [] as string[]), ...over,
   }
 }
 function provider(respond: () => Response) {
@@ -189,11 +189,11 @@ describe('Near-photo homes', () => {
   const START = { job: 'light', home: 'H4sIAAAA' }, CHECK = { job: 'light-check', id: REF }
   const status = async (res: Response) => (await res.json()).result?.status
 
-  it('books the home, stores it and starts the job with the two addresses', async () => {
+  it('books the home, stores it and starts the job with the three addresses', async () => {
     const d = deps()
     expect(await (await handleAI(post(START), d)).json()).toEqual({ result: { job: REF } })
     expect(d.reserveLight).toHaveBeenCalledWith('ann', 0.45)
-    expect(d.lightServer!.start).toHaveBeenCalledWith('https://files.test/home', 'https://files.test/result', expect.anything())
+    expect(d.lightServer!.start).toHaveBeenCalledWith('https://files.test/home', 'https://files.test/result', 'https://files.test/progress', expect.anything())
     expect(d.releaseLight).not.toHaveBeenCalled()
   })
 
@@ -213,6 +213,24 @@ describe('Near-photo homes', () => {
     const lost = deps({ lightServer: { start: async () => { throw new Error('cut off') } } })
     expect((await handleAI(post(START), lost)).status).toBe(503)
     expect(lost.releaseLight).not.toHaveBeenCalled()
+  })
+
+  it('reports job progress and limits the share to the range 0 to 1', async () => {
+    for (const [share, expected] of [[0.3, 0.3], [-1, 0], [2, 1]]) {
+      const progress = { step: 'walls', done: 3, total: 8, share }
+      const res = await handleAI(post(CHECK), deps({ progressOf: async () => progress }))
+      expect((await res.json()).result).toEqual({ status: 'working', progress: { ...progress, share: expected } })
+    }
+  })
+
+  it('keeps working without readable, valid progress', async () => {
+    const progress = { step: 'rooms', done: 1, total: 2, share: 0.9 }
+    for (const invalid of [{ step: 'other' }, { done: -1 }, { done: 3 }, { done: 0.5 }, { total: 2.5 }, { total: 0 }, { share: '1' }, { share: Infinity }]) {
+      const res = await handleAI(post(CHECK), deps({ progressOf: async () => ({ ...progress, ...invalid }) }))
+      expect((await res.json()).result).toEqual({ status: 'working' })
+    }
+    const res = await handleAI(post(CHECK), deps({ progressOf: async () => { throw new Error('missing') } }))
+    expect((await res.json()).result).toEqual({ status: 'working' })
   })
 
   it('says it is still working, then gives the address of the file, and only to its owner', async () => {
@@ -247,26 +265,26 @@ describe('Google Cloud Run', () => {
     return { pair, run: cloudRun('projects/p/locations/us-central1/jobs/light', JSON.stringify({ client_email: 'starter@p.test', private_key: pem })) }
   }
 
-  it('signs in with the key file and starts one task with the two addresses', async () => {
+  it('signs in with the key file and starts one task with the three addresses', async () => {
     const { pair, run } = await server()
     const f = vi.fn(async (url: string, _init: RequestInit) => (url.includes('oauth2') ? answer({ access_token: 'T' }) : answer({ name: 'x' })))
     vi.stubGlobal('fetch', f)
-    expect(await run.start('https://a.test', 'https://b.test', SIGNAL)).toBe(true)
+    expect(await run.start('https://a.test', 'https://b.test', 'https://c.test', SIGNAL)).toBe(true)
     const [head, claims, sig] = (f.mock.calls[0][1].body as URLSearchParams).get('assertion')!.split('.')
     expect(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', pair.publicKey, Buffer.from(sig, 'base64url'), new TextEncoder().encode(`${head}.${claims}`))).toBe(true)
     expect(JSON.parse(Buffer.from(claims, 'base64url').toString())).toMatchObject({ iss: 'starter@p.test', aud: 'https://oauth2.googleapis.com/token' })
     expect(f.mock.calls[1][0]).toBe('https://run.googleapis.com/v2/projects/p/locations/us-central1/jobs/light:run')
-    expect(JSON.parse(f.mock.calls[1][1].body as string).overrides).toEqual({ taskCount: 1, containerOverrides: [{ env: [{ name: 'HOME_URL', value: 'https://a.test' }, { name: 'RESULT_URL', value: 'https://b.test' }] }] })
+    expect(JSON.parse(f.mock.calls[1][1].body as string).overrides).toEqual({ taskCount: 1, containerOverrides: [{ env: [{ name: 'HOME_URL', value: 'https://a.test' }, { name: 'RESULT_URL', value: 'https://b.test' }, { name: 'PROGRESS_URL', value: 'https://c.test' }] }] })
   })
 
   it('says no when Google turns it away, and throws when the answer is lost', async () => {
     const { run } = await server(), first = { answers: [401] }
     vi.stubGlobal('fetch', async () => answer({}, first.answers.shift()!))
-    expect(await run.start('a', 'b', SIGNAL)).toBe(false)
+    expect(await run.start('a', 'b', 'c', SIGNAL)).toBe(false)
     first.answers = [200, 429]
-    expect(await run.start('a', 'b', SIGNAL)).toBe(false)
+    expect(await run.start('a', 'b', 'c', SIGNAL)).toBe(false)
     let calls = 0
     vi.stubGlobal('fetch', async () => { if (calls++) throw new Error('cut off'); return answer({ access_token: 'T' }) })
-    await expect(run.start('a', 'b', SIGNAL)).rejects.toThrow('cut off')
+    await expect(run.start('a', 'b', 'c', SIGNAL)).rejects.toThrow('cut off')
   })
 })

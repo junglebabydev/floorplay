@@ -27,7 +27,8 @@ export const useNearPhoto = create<{
   /** The home that was looked up, and the look its saved light belongs to. */
   home: string | null; saved: string | null
   jobs: Job[]
-}>(() => ({ home: null, saved: null, jobs: [] }))
+  progress: Record<string, import('../ai/hosted').LightProgress>
+}>(() => ({ home: null, saved: null, jobs: [], progress: {} }))
 
 /** Stands in where the browser refuses to store files. */
 const memory = new Map<string, Kept>()
@@ -89,7 +90,11 @@ async function checkJobs() {
     for (const job of useNearPhoto.getState().jobs.filter((j) => j.owner === useStore.getState().user?.id)) {
       try {
         const state = await checkLightJob(job.id)
-        if (state.status === 'working') continue
+        if (state.status === 'working') {
+          const update = state.progress
+          if (update) useNearPhoto.setState(({ progress }) => ({ progress: { ...progress, [job.id]: update } }))
+          continue
+        }
         if (state.status === 'done') {
           const res = await fetch(state.url)
           if (!res.ok) continue
@@ -114,10 +119,15 @@ async function tidy() {
 
 export function startNearPhoto() {
   if (!nearPhotoOn) return
-  useStore.subscribe((s, prev) => { if (s.project && s.project.id !== prev.project?.id) void lookUp(s.project.id) })
+  useStore.subscribe((s, prev) => {
+    if (s.project && s.project.id !== prev.project?.id) void lookUp(s.project.id)
+    // Cloud sign-in connects the hosted client just after it sets the user.
+    if (ownHomesOn && s.user && s.user.id !== prev.user?.id && useNearPhoto.getState().jobs.length) setTimeout(checkJobs, 0)
+  })
   void (async () => {
     try {
       useNearPhoto.setState({ jobs: (await get<Job[]>(JOBS)) ?? [] })
+      if (ownHomesOn) void checkJobs()
       await tidy()
     } catch { /* no storage here */ }
     const open = useStore.getState().project
