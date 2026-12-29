@@ -1,6 +1,6 @@
 // Sloping ceilings in 3D, and walls that go up to meet them.
 import * as THREE from 'three'
-import { openEdges, wallTops, type Slope } from '../core/ceiling'
+import { ceilingParts, openEdges, slopeOf, wallTops, type Slope } from '../core/ceiling'
 import type { Floor, Room, Vec2, Wall } from '../core/types'
 import { ceilingY } from '../core/walk'
 import { cutHoles } from './scene'
@@ -17,8 +17,16 @@ function geometryOf(tris: [number, number, number][]): THREE.BufferGeometry {
 }
 
 /** The ceiling of a room, and its sides where no wall closes the gap to the ceiling beside it. */
-export function ceilingMesh(p: Plan, r: Room, slope: Slope, holes: Vec2[][], material: THREE.Material): THREE.Mesh[] {
-  const flat = cutHoles(new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y)))), holes)
+export function ceilingMesh(p: Plan, r: Room, limit: number, holes: Vec2[][], material: THREE.Material): THREE.Mesh[] {
+  const parts = ceilingParts(p, r), slope = slopeOf(r, limit, parts)
+  const shapes = parts.map((poly) => new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, y))))
+  const flat = cutHoles(new THREE.ShapeGeometry(shapes), holes)
+  if (!slope) {
+    const mesh = new THREE.Mesh(flat.rotateX(Math.PI / 2), material)
+    mesh.position.y = ceilingY(p) - UNDER
+    mesh.castShadow = true
+    return [mesh]
+  }
   const pos = flat.getAttribute('position'), index = flat.getIndex(), count = index ? index.count : pos.count, tris: [number, number, number][] = []
   for (let i = 0; i < count; i += 3) {
     const t = [0, 1, 2].map((k): Vec2 => { const v = index ? index.getX(i + k) : i + k; return [pos.getX(v), pos.getY(v)] })
@@ -32,10 +40,10 @@ export function ceilingMesh(p: Plan, r: Room, slope: Slope, holes: Vec2[][], mat
   }
   flat.dispose()
   const H = ceilingY(p), sides: [number, number, number][] = []
-  for (const [a, b] of openEdges(p, r)) {
+  for (const [a, b] of openEdges(p, r, slope.ridge)) {
     const ha = slope.at(a), hb = slope.at(b)
-    if (Math.abs(ha - H) < 0.01 && Math.abs(hb - H) < 0.01) continue
-    const q: [number, number, number][] = [[a[0], ha - UNDER, a[1]], [b[0], hb - UNDER, b[1]], [b[0], H, b[1]], [a[0], H, a[1]]]
+    if (ha === H && hb === H) continue
+    const q: [number, number, number][] = [[a[0], ha - UNDER, a[1]], [b[0], hb - UNDER, b[1]], [b[0], H - UNDER, b[1]], [a[0], H - UNDER, a[1]]]
     // Seen from this room and from the one beside it.
     sides.push(q[0], q[1], q[2], q[0], q[2], q[3], q[2], q[1], q[0], q[3], q[2], q[0])
   }

@@ -1,6 +1,7 @@
 // Soft daylight for walk mode. For any point on a floor, wall or ceiling it works out how much light arrives
 // from the windows, the ceiling lights and the surfaces around it, by looking out in many directions.
 // Worked out once when walking starts, so walking itself costs nothing extra.
+import { floorGaps } from './floorgaps'
 import { isHinged, openingSpan, pointInPolygon, wallDir, wallLength, wallNormal, wallPieces } from './geometry'
 import type { FurnitureKind, Opening, Project, Room, Vec2, Wall } from './types'
 import { ceilingY, isOutdoor } from './walk'
@@ -94,14 +95,21 @@ export function lightField(p: Pick<Project, 'walls' | 'openings' | 'rooms' | 'fu
   }
 
   // Which cells of the plan have a ceiling (2), a floor only (1) or nothing (0).
-  const xs = p.rooms.flatMap((r) => r.polygon.map((q) => q[0])), ys = p.rooms.flatMap((r) => r.polygon.map((q) => q[1]))
+  const gaps = floorGaps(p)
+  const extensions = new Map(p.rooms.map((r) => [r.polygon, gaps.get(r.id)]))
+  const surfaces = p.rooms.flatMap((room) => [room.polygon, ...(gaps.get(room.id) ?? [])].map((polygon) => ({ polygon, room })))
+  const xs = surfaces.flatMap((r) => r.polygon.map((q) => q[0])), ys = surfaces.flatMap((r) => r.polygon.map((q) => q[1]))
   const gx = xs.length ? Math.min(...xs) : 0, gy = ys.length ? Math.min(...ys) : 0
   const nx = xs.length ? Math.ceil((Math.max(...xs) - gx) / CELL) : 0, ny = ys.length ? Math.ceil((Math.max(...ys) - gy) / CELL) : 0
   const grid = new Uint8Array(nx * ny)
-  for (const r of p.rooms) {
-    if (r.polygon.length < 3) continue
-    const kind = isOutdoor(r) ? 1 : 2
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (grid[j * nx + i] < kind && pointInPolygon([gx + (i + 0.5) * CELL, gy + (j + 0.5) * CELL], r.polygon)) grid[j * nx + i] = kind
+  for (const { polygon, room } of surfaces) {
+    if (polygon.length < 3) continue
+    const kind = isOutdoor(room) ? 1 : 2
+    const ix = polygon.map(([x]) => Math.floor((x - gx) / CELL)), iy = polygon.map(([, y]) => Math.floor((y - gy) / CELL))
+    const x0 = Math.min(...ix), x1 = Math.min(nx - 1, Math.max(...ix)), y1 = Math.min(ny - 1, Math.max(...iy))
+    for (let j = Math.min(...iy); j <= y1; j++) for (let i = x0; i <= x1; i++) {
+      if (grid[j * nx + i] < kind && pointInPolygon([gx + (i + 0.5) * CELL, gy + (j + 0.5) * CELL], polygon)) grid[j * nx + i] = kind
+    }
   }
   const cover = (x: number, y: number) => {
     const i = Math.floor((x - gx) / CELL), j = Math.floor((y - gy) / CELL)
@@ -165,8 +173,9 @@ export function lightField(p: Pick<Project, 'walls' | 'openings' | 'rooms' | 'fu
     const h = Math.min(H - 0.03, Math.max(0.03, pos[1] + n[1] * 0.03))
     // Points buried in a wall (every edge and corner is) take the light just beside it instead of black.
     if (inWall(x, y, h)) {
+      const belongs = (q: Vec2) => !room || pointInPolygon(q, room) || extensions.get(room)?.some((poly) => pointInPolygon(q, poly))
       const ways: Vec2[] = flat ? Array.from({ length: 8 }, (_, k): Vec2 => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]) : [[n[2], -n[0]], [-n[2], n[0]]]
-      search: for (let r = 0.04; r <= 0.4; r += 0.04) for (const [wx, wy] of ways) if (!inWall(x + wx * r, y + wy * r, h) && (!room || pointInPolygon([x + wx * r, y + wy * r], room))) { x += wx * r; y += wy * r; break search }
+      search: for (let r = 0.04; r <= 0.4; r += 0.04) for (const [wx, wy] of ways) if (!inWall(x + wx * r, y + wy * r, h) && belongs([x + wx * r, y + wy * r])) { x += wx * r; y += wy * r; break search }
     }
     // The outside of the home stands in plain daylight.
     if (!flat && !cover(x + n[0] * 0.15, y + n[2] * 0.15)) return 1
