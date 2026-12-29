@@ -1,7 +1,7 @@
 // Near-photo homes: has the light in a home worked out by our light server (render/worker.py) for a signed-in person,
 // and hands over the finished file. Each is booked against its own allowance and budget first (light_limits,
 // light_budget). The home and the result pass through a private folder, so the light server only gets two addresses.
-import type { Refusal } from './ai'
+import type { Payer, Refusal } from './ai'
 import { fail, reply } from './reply'
 
 /** Any server that can run the job. */
@@ -12,12 +12,12 @@ export interface LightServer {
 export interface LightDeps {
   /** Null when there is none, so near-photo homes are off. */
   lightServer: LightServer | null
-  reserveLight: (user: string, cost: number) => Promise<{ id: number; ref: string } | { refused: Refusal }>
+  reserveLight: (user: Payer, cost: number) => Promise<{ id: number; ref: string } | { refused: Refusal }>
   /** Takes a booking back, for when nothing ran. */
   releaseLight: (id: number) => Promise<void>
   /** The job failed. Its cost stays booked, because the server ran, but the person may try again. */
   failLight: (id: number) => Promise<void>
-  lightOf: (user: string, ref: string) => Promise<{ id: number; began: number } | null>
+  lightOf: (user: Payer, ref: string) => Promise<{ id: number; began: number } | null>
   /** Stores a home, and gives an address to read it and one to put the result. */
   storeHome: (ref: string, home: Uint8Array<ArrayBuffer>) => Promise<{ home: string; result: string }>
   /** What the light server has put there so far. */
@@ -51,7 +51,7 @@ export function readHome(v: unknown): Uint8Array<ArrayBuffer> | null {
 
 const quietly = (what: string, work: Promise<unknown>) => work.catch((e: Error) => console.error('[light]', what, e?.message))
 
-export async function startLight(user: string, home: Uint8Array<ArrayBuffer>, deps: LightDeps, signal: AbortSignal): Promise<Response> {
+export async function startLight(user: Payer, home: Uint8Array<ArrayBuffer>, deps: LightDeps, signal: AbortSignal): Promise<Response> {
   if (!deps.lightServer) return fail(503, REFUSED.off)
   const booking = await deps.reserveLight(user, LIGHT_COST)
   if ('refused' in booking) return fail(booking.refused === 'off' ? 503 : 429, REFUSED[booking.refused], 'rate')
@@ -71,9 +71,9 @@ export async function startLight(user: string, home: Uint8Array<ArrayBuffer>, de
   return fail(503, BUSY, 'rate')
 }
 
-const jobOf = async (user: string, ref: unknown, deps: LightDeps) => (typeof ref === 'string' && /^[0-9a-f-]{36}$/.test(ref) ? deps.lightOf(user, ref) : null)
+const jobOf = async (user: Payer, ref: unknown, deps: LightDeps) => (typeof ref === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(ref) ? deps.lightOf(user, ref) : null)
 
-export async function checkLight(user: string, ref: unknown, deps: LightDeps): Promise<Response> {
+export async function checkLight(user: Payer, ref: unknown, deps: LightDeps): Promise<Response> {
   const answer = (status: string, url?: string) => reply(200, { result: { status, url } })
   const job = await jobOf(user, ref, deps)
   if (!job) return answer('gone')
@@ -91,7 +91,7 @@ export async function checkLight(user: string, ref: unknown, deps: LightDeps): P
 }
 
 /** The app has saved the file, so ours can go. */
-export async function clearLight(user: string, ref: unknown, deps: LightDeps): Promise<Response> {
+export async function clearLight(user: Payer, ref: unknown, deps: LightDeps): Promise<Response> {
   if (await jobOf(user, ref, deps)) await quietly('remove', deps.removeLight([ref as string]))
   return reply(200, { result: true })
 }

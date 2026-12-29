@@ -63,7 +63,7 @@ function floorUnderCamera(p: Project): string | undefined {
 }
 
 export function RenderDialog() {
-  const { project, ai, license, walkOpen, openSettings, openPro, notify } = useStore()
+  const { project, readOnly, ai, license, walkOpen, openSettings, openPro, notify } = useStore()
   const [view, setView] = useState<string | null>(null)
   const [usePhotos, setUsePhotos] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -89,7 +89,7 @@ export function RenderDialog() {
 
   const run = async () => {
     if (!canUse('render', license)) { openPro({ feature: 'render' }); return }
-    if (!view) return
+    if (!view || useStore.getState().readOnly) return
     setBusy(true); setError(null); setResult(null)
     abort.current = new AbortController()
     try {
@@ -148,7 +148,7 @@ export function RenderDialog() {
         <div className="flex justify-end gap-2 border-t border-black/8 px-5 py-3">
           <Button onClick={close}>Close</Button>
           {result && <Button onClick={save} data-testid="save-render"><Download size={14} /> Save image</Button>}
-          <Button variant="primary" onClick={run} disabled={!ready || busy || !view} data-testid="run-render">{result ? <><RefreshCw size={14} /> {walkOpen ? 'Make another' : 'Render again'}</> : walkOpen ? <><Camera size={14} /> Make the photo</> : <><Sparkles size={14} /> Render</>}</Button>
+          <Button variant="primary" onClick={run} disabled={readOnly || !ready || busy || !view} data-testid="run-render">{result ? <><RefreshCw size={14} /> {walkOpen ? 'Make another' : 'Render again'}</> : walkOpen ? <><Camera size={14} /> Make the photo</> : <><Sparkles size={14} /> Render</>}</Button>
         </div>
       </div>
     </div>

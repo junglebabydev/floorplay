@@ -48,6 +48,7 @@ A static web app (Vite, React 19, TypeScript, three.js via react-three-fiber, Ta
 - `src/app/pipeline.ts`: `readPlan` (plan to 3D home, used by `components/Start.tsx`) and `addDetails` (room photos and furniture for an open home, used by `components/AddDetails.tsx`). Uploads must survive a cancel or a failed request.
 - `src/app/pdf.ts` and `components/PlanDrop.tsx`: a PDF plan becomes a PNG on the device (PDF.js, loaded only when a PDF is chosen), then follows the same path as a picture. Add plan uploads through `PlanDrop`.
 - `server`: Supabase Edge Functions, bundled by `pnpm build:server`. `ai.ts` runs only the fixed jobs in `src/ai/tasks.ts` and books each one through the `reserve_ai` SQL function first. `supabase/migrations` holds the tables and access rules, tested in `server/accounts.test.ts`. Never edit a migration that has been pushed to a live project; add a new one.
+- `src/app/components/Sharing.tsx` manages view links and co-designers in Share. `src/app/viewLink.ts` loads signed files for the separate in-memory viewer in `main.tsx`. `cloud.ts` pairs owner and id for saves, locks and shared light. `store.ts` blocks read-only edits and keeps invited homes out of browser saves. Background model and light jobs keep their original home reference.
 - `src/app/cloud.ts`: the app's side of accounts. `src/ai/hosted.ts` sends jobs to our server only when the person has no key of their own.
 - `src/app`: React UI. State is one zustand store (`store.ts`); every edit goes through `update(fn, key)` so undo works and drags merge into one step.
 

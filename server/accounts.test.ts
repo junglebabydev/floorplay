@@ -11,7 +11,7 @@ beforeAll(async () => {
   await db.exec(`
     create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth; create schema storage;
-    create table auth.users (id uuid primary key);
+    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
     create table storage.objects (bucket_id text, name text, metadata jsonb);
@@ -30,9 +30,9 @@ beforeEach(async () => {
 })
 
 /** Runs SQL the way the web app would: as this person, or as nobody. */
-async function as(who: string | null, sql: string) {
+async function as(who: string | null, sql: string, tab = '') {
   return db.transaction(async (tx) => {
-    await tx.exec(`set local role ${who ? 'authenticated' : 'anon'}; set local request.uid = '${who ?? ''}'`)
+    await tx.exec(`set local role ${who ? 'authenticated' : 'anon'}; set local request.uid = '${who ?? ''}'; set local request.headers = '{"x-edit-tab":"${tab}"}'`)
     const r = await tx.query(sql)
     return r.rows.length || r.affectedRows || 0
   })
@@ -184,5 +184,156 @@ describe('Near-photo limits', () => {
   it('cannot be reached from the app', async () => {
     await expect(as(A, `select public.reserve_light('${A}', 0)`)).rejects.toThrow(/permission denied/)
     await expect(as(A, 'select * from public.light_jobs')).rejects.toThrow(/permission denied/)
+  })
+})
+
+describe('Sharing', () => {
+  const C = '00000000-0000-0000-0000-00000000000c'
+  const invite = (id = 'p1') => as(A, `insert into designers(project_id,email) values ('${id}','b@test.com')`)
+  const drop = () => as(A, 'delete from designers')
+  const lock = (user = B, tab = B, release = false) =>
+    as(user, `select 1 where edit_home('${A}','p1','${tab}',${release})`)
+  const save = `update projects set home = '{"id":"p1"}', revision = 1 where owner = '${A}' and id = 'p1' returning id`
+  beforeEach(async () => {
+    await db.exec(`update auth.users set email = case when id = '${A}' then 'a@test.com' else 'B@test.com' end, email_confirmed_at = now();
+      insert into auth.users values ('${C}','c@test.com',now())`)
+    await addHome(A)
+    await invite()
+  })
+
+  it('uses confirmed email only and keeps management with the owner', async () => {
+    for (const table of ['designers', 'edit_locks', 'view_links']) {
+      await expect(as(null, `select owner from ${table}`)).rejects.toThrow(/permission denied/)
+    }
+    expect(await as(C, 'select * from projects')).toBe(0)
+    expect(await lock(C)).toBe(0)
+    expect(await as(B, 'select * from projects')).toBe(1)
+    expect(await as(B, 'delete from projects returning id')).toBe(0)
+    expect(await as(B, 'update designers set can_spend = true returning owner')).toBe(0)
+    await expect(as(B, `insert into designers values ('${A}','p1','c@test.com')`)).rejects.toThrow()
+    await expect(as(B, `insert into view_links values ('${A}','p1',repeat('a',64))`)).rejects.toThrow()
+    await db.exec(`update auth.users set email_confirmed_at = null where id = '${B}'`)
+    expect(await as(B, 'select * from projects')).toBe(0)
+    expect(await lock()).toBe(0)
+    await as(A, "insert into designers(project_id,email) select 'p1',i||'@x.com' from generate_series(1,4) i")
+    await expect(as(A, "insert into designers(project_id,email) values ('p1','six@x.com')")).rejects.toThrow(/5 co-designers/)
+  })
+
+  it('requires the right tab and next revision, supports renewal, release, expiry and removal', async () => {
+    await expect(as(B, save)).rejects.toThrow()
+    expect(await lock()).toBe(1)
+    expect(await lock()).toBe(1)
+    expect(await lock(B,C)).toBe(0)
+    await expect(as(A, `insert into projects(id,name,home) values ('p1','x','{}')
+      on conflict(owner,id) do update set home = excluded.home`, A)).rejects.toThrow(/Cannot edit/)
+    expect(await lock(A,A)).toBe(0)
+    expect(await lock(B,C,true)).toBe(0)
+    await expect(as(A, 'select tab from edit_locks')).rejects.toThrow()
+    await expect(as(A, save, B)).rejects.toThrow()
+    await expect(as(B, save, C)).rejects.toThrow()
+    await expect(as(B, "update projects set id = 'new'", B)).rejects.toThrow()
+    await expect(as(B, `update projects set owner = '${B}'`, B)).rejects.toThrow()
+    await expect(as(B, save.replace('p1','evil'), B)).rejects.toThrow()
+    expect(await as(B, save, B)).toBe(1)
+    await expect(as(B, save, B)).rejects.toThrow(/Reload/)
+    expect(await lock(B,B,true)).toBe(1)
+    expect(await lock(A,A)).toBe(1)
+    await db.exec('update edit_locks set expires_at = now()')
+    expect(await lock()).toBe(1)
+    await drop()
+    expect(await as(B, save, B)).toBe(0)
+    expect(await lock()).toBe(0)
+    expect(await as(A, "update projects set name = 'Mine' returning id")).toBe(1)
+  })
+
+  it('matches exact file ids with embedded separators, applies the owner cap and revokes immediately', async () => {
+    const ids = ['p1', 'p11', 'p1__x', 'p1__x__z']
+    const path = (id: string) => `${A}/${id}__furniture-abc`
+    const picture = (id: string, size = 1) => `insert into storage.objects values ('homes','${path(id)}','{"size":${size}}') returning name`
+    const file = (id: string) => `insert into files(path,owner,project_id,kind,size) values ('${path(id)}','${A}','${id}','furniture',1) returning path`
+    await drop()
+    for (const id of ids) {
+      if (id !== 'p1') await as(A, `insert into projects(id,name,home) values ('${id}','x','{}')`)
+      await as(A, picture(id))
+      await as(A, file(id))
+    }
+    await invite('p1__x')
+    expect(await as(B, 'select * from files')).toBe(1)
+    expect(await as(B, 'select * from storage.objects')).toBe(1)
+    expect(await as(C, 'select * from storage.objects')).toBe(0)
+    await expect(as(C, picture('p1__x'), B)).rejects.toThrow(/row-level/)
+    expect(await as(B, 'delete from storage.objects returning name')).toBe(0)
+    await expect(as(B, picture('p1__x'))).rejects.toThrow()
+    await as(B, `select edit_home('${A}','p1__x','${B}')`)
+    for (const id of ['p1','p11','p1__x__z']) await expect(as(B, picture(id), B)).rejects.toThrow()
+    await expect(as(B, file('p1__x').replace(path('p1__x'),path('p1')+'x'), B)).rejects.toThrow()
+    expect(await as(B, 'delete from files returning path', C)).toBe(0)
+    expect(await as(B, 'delete from files returning path', B)).toBe(1)
+    expect(await as(B, 'delete from storage.objects returning name')).toBe(1)
+    expect(await as(B, file('p1__x'), B)).toBe(1)
+    await as(A, `insert into storage.objects values ('homes','${A}/other','{"size":104857596}')`)
+    expect(await as(C, `select 1 where folder_bytes('${path('p1__x')}') is null`)).toBe(1)
+    expect(await as(B, picture('p1__x').replace('{"size":1}', '{}'))).toBe(1)
+    expect(await as(B, `update storage.objects set metadata = '{"size":1}' returning name`, C)).toBe(1)
+    await expect(as(B, picture('p1__x'))).rejects.toThrow(/row-level/)
+    expect(await as(A, `delete from files where project_id='p1__x' returning path`)).toBe(1)
+    expect(await as(A, `delete from storage.objects where name='${path('p1__x')}' returning name`)).toBe(1)
+    await drop()
+    expect(await as(B, 'select * from storage.objects')).toBe(0)
+    expect(await as(B, 'delete from files returning path', B)).toBe(0)
+    await expect(as(B, picture('p1__x'), B)).rejects.toThrow(/row-level/)
+  })
+
+  it('cleans up the right rows when either account is deleted', async () => {
+    await lock()
+    await as(A, "insert into view_links(project_id,token_hash) values ('p1',repeat('a',64))")
+    await db.exec(`delete from auth.users where id = '${B}'`)
+    expect(await as(A, 'select * from designers')).toBe(0)
+    expect(await as(A, 'select editor from edit_locks')).toBe(0)
+    expect(await as(A, 'select * from projects')).toBe(1)
+    expect(await as(A, 'select * from view_links')).toBe(1)
+    await db.exec(`delete from auth.users where id = '${A}'`)
+    expect((await db.query('select * from view_links')).rows).toHaveLength(0)
+  })
+
+  it('only resolves live links for the server and replaces the previous token', async () => {
+    const lookup = (hash: string) => `select 1 where view_home(repeat('${hash}',64)) is not null`
+    await as(A, "insert into view_links(project_id,token_hash) values ('p1',repeat('a',64))")
+    await expect(as(B, lookup('a'))).rejects.toThrow(/permission denied/)
+    await expect(as(null, lookup('a'))).rejects.toThrow(/permission denied/)
+    expect((await db.query(lookup('a'))).rows).toHaveLength(1)
+    await as(A, "update view_links set token_hash = repeat('b',64)")
+    expect((await db.query(lookup('a'))).rows).toHaveLength(0)
+    await as(A, 'delete from view_links')
+    expect((await db.query(lookup('b'))).rows).toHaveLength(0)
+  })
+
+  it('books only against the owner and checks each result against the home and current permission', async () => {
+    await limits()
+    await db.exec(`insert into model_limits values ('free','ever',2); insert into model_budget(monthly_usd) values (10);
+      insert into light_limits values ('free','ever',2); insert into light_budget(monthly_usd) values (10)`)
+    const job = async (kind: string, ref = '', caller = B, id = 'p1') =>
+      (await db.query<{ r: { refused?: string; id?: number; ref?: string } }>(
+        'select shared_job($1,$2,$3,$4,0.1,\'m\',$5) r', [caller,A,id,kind,ref])).rows[0].r
+    const denied = { refused: 'permission' }
+    await expect(as(B, `select shared_job('${B}','${A}','p1','home',0,'m')`)).rejects.toThrow(/permission denied/)
+    for (const kind of ['home','model','light']) expect(await job(kind)).toEqual(denied)
+    await as(A, 'update designers set can_spend = true')
+    expect(await job('home','',C)).toEqual(denied)
+    expect((await job('home')).id).toBeTruthy()
+    const model = await job('model'), light = await job('light')
+    await db.exec("update model_jobs set ref = 'm1'")
+    for (const table of ['usage','model_jobs','light_jobs']) expect((await db.query('select owner from '+table)).rows).toEqual([{ owner: A }])
+    expect((await job('model-check','m1')).id).toBe(model.id)
+    expect((await job('light-check',light.ref)).id).toBe(light.id)
+    await as(A, "insert into projects(id,name,home) values ('p2','x','{}')")
+    await invite('p2')
+    await as(A, 'update designers set can_spend = true')
+    expect(await job('light-check',light.ref,B,'p2')).toBeNull()
+    await as(A, 'update designers set can_spend = false')
+    expect(await job('light-check',light.ref)).toEqual(denied)
+    await drop()
+    expect(await job('model-check','m1')).toEqual(denied)
+    expect(await job('home')).toEqual(denied)
   })
 })

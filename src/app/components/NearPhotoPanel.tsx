@@ -36,17 +36,20 @@ export function NearPhotoLoader({ phone, saved, onLoad, onFail }: { phone: boole
 
 export function NearPhotoPanel({ on, setOn, open, setOpen }: { on: boolean; setOn: (v: boolean) => void; open: boolean; setOpen: (v: boolean) => void }) {
   const project = useStore((s) => s.project)!, notify = useStore((s) => s.notify)
-  const user = useStore((s) => s.user)
+  const { user, access, readOnly } = useStore()
   const { home, saved, jobs } = useNearPhoto()
   const [busy, setBusy] = useState(false)
   const code = useMemo(() => lookCode(project), [project])
   const has = home === project.id && saved !== null, old = has && saved !== code
-  const job = jobs.find((j) => j.home === project.id)
+  const job = jobs.find((j) => j.home === project.id && (j.ref?.owner ?? j.owner) === (access?.owner ?? user?.id))
   const make = async () => {
     setBusy(true)
     try { await makeNearPhoto(project) } catch (e) { notify((e as Error).message, 'error') } finally { setBusy(false) }
   }
-  const order = busy ? <Spinner label="Sending your home…" />
+  const limited = readOnly || access?.canSpend === false
+  const owner = access?.owner === user?.id && !!user
+  if (limited && (!has || (old && !owner))) return null
+  const order = limited ? null : busy ? <Spinner label="Sending your home…" />
     : job ? <div data-testid="near-making"><Spinner label="Working out the light" /><p className="mt-1.5 text-[13px] text-[#5d5850]">You can carry on, or close the page and come back.</p></div>
     : user && signedIn() ? <Button variant="primary" className="w-full !py-2.5" onClick={make} data-testid="near-make">{has ? 'Update it' : 'Make it for this home'}</Button>
     : cloudOn ? <Button variant="primary" className="w-full !py-2.5" onClick={() => signIn()}>Sign in to make it</Button> : null
@@ -54,7 +57,7 @@ export function NearPhotoPanel({ on, setOn, open, setOpen }: { on: boolean; setO
   if (ownHomesOn ? !has && !cloudOn && !signedIn() : !has || old) return null
   const press = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.currentTarget.blur()
-    if (has) setOn(!on)
+    if (has && (!access || owner || !old)) setOn(!on)
     setOpen(has ? !on && old : !open)
   }
   return (
@@ -64,7 +67,7 @@ export function NearPhotoPanel({ on, setOn, open, setOpen }: { on: boolean; setO
       {open && (
         <div className="w-full rounded-[13px] border-2 border-[#d6d1c7] bg-white p-3.5 sm:absolute sm:right-0 sm:top-[56px] sm:w-[340px]" data-testid="near-panel">
           <p className="text-base font-semibold">{old ? 'Your home has changed' : 'Walk around in near-photo quality'}</p>
-          <p className="mb-3 mt-1 text-[13px] text-[#5d5850]">{old ? 'This view shows the home as it was before. Update it to see your changes.'
+          <p className="mb-3 mt-1 text-[13px] text-[#5d5850]">{old ? (readOnly ? 'This view shows an earlier version. Start editing to update it.' : 'This view shows the home as it was before. Update it to see your changes.')
             : 'Our server works out how light falls in your home. Furniture is shown as detailed pieces of the same size and color, not your exact ones, unless you added a 3D model.'}</p>
           {order}
         </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Box, Clapperboard, Eye, ChevronDown, Columns2, Crown, Download, FileText, FolderOpen, HelpCircle, History, Home, Image as ImageIcon, KeyRound, LayoutTemplate, Map as MapIcon, Plus, Redo2, Ruler, Save, Sofa, Undo2, WandSparkles } from 'lucide-react'
 import { isConfigured, PROVIDERS } from '../ai/providers'
+import { floorsOf } from '../core/floors'
 import { emptyProject, uid } from '../core/types'
 import { readProjectFile, saveProjectFile } from './files'
 import { narrow } from './device'
@@ -13,7 +14,7 @@ import { RoomsPanel } from './components/RoomsPanel'
 import { FurniturePanel } from './components/FurniturePanel'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Account } from './components/Account'
-import { startCloud } from './cloud'
+import { openHome, refresh, startCloud } from './cloud'
 import { Button } from './components/ui'
 import { AddDetails } from './components/AddDetails'
 import { WallViews } from './components/WallViews'
@@ -51,12 +52,12 @@ function useOpenFile() {
 }
 
 function TopBar({ view }: { view: string }) {
-  const { project, update, undo, redo, past, future, setView, ai, openSettings, recent, openRecent, setProject, license, openPro } = useStore()
+  const { project, update, undo, redo, past, future, setView, ai, openSettings, recent, readOnly, access, user, setProject, license, openPro } = useStore()
   const [menu, setMenu] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const openFile = useOpenFile()
   const p = project!
-  const hosted = useStore((s) => s.user != null) && !isConfigured(ai)
+  const hosted = user != null && access?.canSpend !== false && !isConfigured(ai)
   const connected = isConfigured(ai) || hosted
   return (
     <header className="flex h-12 flex-none items-center gap-2 border-b border-black/8 bg-white px-3">
@@ -72,8 +73,8 @@ function TopBar({ view }: { view: string }) {
             <MenuItem icon={<Plus size={15} />} onClick={() => { setProject(emptyProject()); setMenu(false) }}>New project</MenuItem>
             <MenuItem icon={<FolderOpen size={15} />} onClick={() => { fileRef.current?.click(); setMenu(false) }}>Open project file…</MenuItem>
             <MenuItem icon={<Save size={15} />} onClick={() => { saveProjectFile(p); setMenu(false) }}>Save project file</MenuItem>
-            <MenuItem icon={<History size={15} />} onClick={() => { setMenu(false); useVersions.setState({ open: true }) }} testId="menu-versions">Earlier versions…</MenuItem>
-            <MenuItem icon={<Sofa size={15} />} onClick={() => { setMenu(false); useStore.setState({ addOpen: true }) }} testId="menu-add">Add furniture and photos…</MenuItem>
+            {(!access || access.owner === user?.id) && <MenuItem icon={<History size={15} />} onClick={() => { setMenu(false); useVersions.setState({ open: true }) }} testId="menu-versions">Earlier versions…</MenuItem>}
+            {!readOnly && <MenuItem icon={<Sofa size={15} />} onClick={() => { setMenu(false); useStore.setState({ addOpen: true }) }} testId="menu-add">Add furniture and photos…</MenuItem>}
             <MenuItem icon={<WandSparkles size={15} />} onClick={() => { setMenu(false); useStore.setState({ suggestOpen: true }) }} testId="menu-suggest">Suggest a layout…</MenuItem>
             <div className="mt-1 border-t border-black/8 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a847a]">Export</div>
             <MenuItem icon={<ImageIcon size={15} />} onClick={() => { setMenu(false); runAction('image') }} testId="export-image">Image of the 3D view (.png)</MenuItem>
@@ -85,7 +86,7 @@ function TopBar({ view }: { view: string }) {
             <MenuItem icon={<Home size={15} />} onClick={() => { openSample(); setMenu(false) }}>Open the sample home</MenuItem>
             <MenuItem icon={<HelpCircle size={15} />} onClick={() => { setMenu(false); startGuide() }} testId="menu-guide">Show the short guide</MenuItem>
             {recent.filter((r) => r.id !== p.id).length > 0 && <div className="mt-1 border-t border-black/8 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a847a]">Recent</div>}
-            {recent.filter((r) => r.id !== p.id).slice(0, 6).map((r) => <MenuItem key={r.id} onClick={() => { openRecent(r.id); setMenu(false) }}>{r.name}</MenuItem>)}
+            {recent.filter((r) => r.id !== p.id).slice(0, 6).map((r) => <MenuItem key={r.id} onClick={() => { openHome(r.id); setMenu(false) }}>{r.name}</MenuItem>)}
           </div>
         )}
         <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) openFile(f); e.target.value = '' }} />
@@ -175,7 +176,7 @@ function Toast() {
 }
 
 export function App() {
-  const { project, view: wanted, settingsOpen, addOpen, suggestOpen, wallsOf, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
+  const { project, readOnly, pendingEdits, update, access, view: wanted, settingsOpen, addOpen, suggestOpen, wallsOf, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
   const small = useNarrow(), view = small && wanted === 'split' ? '2d' : wanted
   const libraryOpen = useLibrary((s) => s.open)
   const versionsOpen = useVersions((s) => s.open)
@@ -200,17 +201,24 @@ export function App() {
   }, [loadRecent])
   return (
     <div className="flex h-full flex-col text-[#1f1d1a]">
-      {project && walkOpen ? <WalkMode /> : project && viewOpen ? <ViewMode /> : project ? (
+      {project && walkOpen ? <WalkMode key={JSON.stringify(floorsOf(project).map(f => f.id))} /> : project && viewOpen ? <ViewMode /> : project ? (
         <>
           <TopBar view={view} />
-          <NextStep />
+          {!readOnly && pendingEdits.length > 0 && (
+            <div className="flex items-center justify-center gap-3 p-2 text-sm">
+              A result arrived while this home was read-only.
+              <Button onClick={() => { update(pendingEdits[0]); useStore.setState({ pendingEdits: pendingEdits.slice(1) }) }}>Apply result</Button>
+              <Button onClick={() => useStore.setState({ pendingEdits: pendingEdits.slice(1) })}>Discard</Button>
+            </div>
+          )}
+          {!readOnly && <NextStep />}
           <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
             <div className="flex max-h-[42dvh] min-h-0 flex-none flex-col overflow-hidden md:max-h-none"><Sidebar /></div>
             <main className="flex min-h-0 min-w-0 flex-1 flex-col">
               <FloorBar />
               <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
               {view !== '3d' && <div className="min-h-[280px] min-w-0 flex-1 border-black/8 lg:border-r"><PlanEditor /></div>}
-              {view !== '2d' && <div className="min-h-[280px] min-w-0 flex-1"><Viewer3D onWalk={() => useStore.setState({ walkOpen: {} })} onRender={() => useStore.setState({ renderOpen: true })} onVideo={() => runAction('video')} onStopVideo={stopVideo} /></div>}
+              {view !== '2d' && <div className="min-h-[280px] min-w-0 flex-1"><Viewer3D onWalk={() => useStore.setState({ walkOpen: {} })} onRender={readOnly ? undefined : () => useStore.setState({ renderOpen: true })} onVideo={() => runAction('video')} onStopVideo={stopVideo} /></div>}
               <SizeBar />
               </div>
             </main>
@@ -226,6 +234,13 @@ export function App() {
       {versionsOpen && project && <Versions />}
       {project && !viewOpen && !walkOpen && <Guide />}
       <ProDialog />
+      {project && access && !access.editing && !walkOpen && (
+        <div className="fixed bottom-4 left-1/2 z-[44] flex max-w-[96vw] -translate-x-1/2 flex-wrap items-center gap-3 rounded-xl bg-[#234c41] px-4 py-3 text-sm text-white shadow-lg">
+          <span>{access.editor ? access.editor + ' is editing' : 'Read only'}</span>
+          <button className="underline" onClick={() => refresh({ owner: access.owner, id: project.id })}>Refresh</button>
+          {!access.editor && <button className="font-semibold" onClick={() => refresh({ owner: access.owner, id: project.id }, 'start')}>Start editing</button>}
+        </div>
+      )}
       <Toast />
     </div>
   )

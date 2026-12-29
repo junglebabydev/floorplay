@@ -103,7 +103,7 @@ function StairWidths({ stair }: { stair: Stair }) {
 }
 
 export function PlanPanel() {
-  const { project, tool, setTool, update, ai, openSettings, notify, selection, showImage, toggle, select } = useStore()
+  const { project, readOnly, tool, setTool, update, ai, openSettings, notify, selection, showImage, toggle, select } = useStore()
   const [busy, setBusy] = useState(false)
   const [hint, setHint] = useState('')
   const [report, setReport] = useState<{ lines: string[]; warnings: string[] } | null>(null)
@@ -136,12 +136,14 @@ export function PlanPanel() {
     try {
       const blob = await (await fetch(img.dataUrl)).blob()
       const send = await prepareImage(blob, { maxSide: 1568, keepPng: true })
+      if (useStore.getState().readOnly) return
       const t = await tracePlan(ai, send, hint)
       const n = normalizeTrace(t, img.width, img.height, { ceiling: p.ceilingHeight })
       edit((pr) => {
         const read = { ...pr, walls: n.walls, openings: n.openings, stairs: n.stairs, rooms: n.rooms, image: pr.image ? { ...pr.image, scale: n.scale, scaleGuess: n.scaleSource === 'guess', x: 0, y: 0 } : pr.image }
         return lineUp(read)?.project ?? read
       })
+      if (useStore.getState().readOnly) return
       if (!here()) { notify('The plan of the other floor is traced.'); return }
       setTool('select')
       select(null)
@@ -201,7 +203,7 @@ export function PlanPanel() {
             <Field label="Help the AI (optional)" hint="For example: the area table is in square feet, or ignore the second unit on the right.">
               <textarea value={hint} onChange={(e) => setHint(e.target.value)} rows={2} className={inputCls} />
             </Field>
-            <Button variant="primary" className="w-full" onClick={trace} disabled={busy} data-testid="trace-button">
+            <Button variant="primary" className="w-full" onClick={trace} disabled={readOnly || busy} data-testid="trace-button">
               {busy ? <Spinner label="Tracing walls, doors and rooms…" /> : <><Sparkles size={15} /> Trace with {isConfigured(ai) ? PROVIDERS[ai.active].label.split(' ')[0] : 'AI'}</>}
             </Button>
             {busy && <p className="text-xs text-[#8a847a]">This can take up to a minute or two with the strongest models.</p>}

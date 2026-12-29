@@ -1,8 +1,9 @@
 // Adds home photos and furniture to a home that is already in 3D.
 import { useMemo, useRef, useState } from 'react'
 import { Film, ImagePlus, Sofa, Sparkles, X } from 'lucide-react'
+import { onFloor, openFloorId } from '../../core/floors'
 import { aiReady } from '../../ai/hosted'
-import { addDetails, withDetails, type FurniturePhoto, type StepId } from '../pipeline'
+import { addDetails, withDetails, type DetailsResult, type FurniturePhoto, type StepId } from '../pipeline'
 import { useStore } from '../store'
 import { ConnectStep } from './ConnectStep'
 import { ProgressSteps, useProgress } from './Progress'
@@ -22,7 +23,9 @@ function Preview({ file, onRemove, children }: { file: File; onRemove: () => voi
 }
 
 export function AddDetails() {
-  const { ai, project, update, notify } = useStore()
+  const { ai, project, readOnly, update, notify } = useStore()
+  const [ready, setReady] = useState<DetailsResult>()
+  const floor = useRef(openFloorId(project!))
   const [media, setMedia] = useState<File[]>([])
   const [furniture, setFurniture] = useState<FurniturePhoto[]>([])
   const [busy, setBusy] = useState(false)
@@ -34,6 +37,7 @@ export function AddDetails() {
   const close = () => useStore.setState({ addOpen: false })
 
   const add = async () => {
+    if (useStore.getState().readOnly) return
     const p = project!
     resetProgress()
     setProblems([])
@@ -41,9 +45,16 @@ export function AddDetails() {
     const run = new AbortController()
     abort.current = run
     try {
-      const res = await addDetails(useStore.getState().ai, p, { media, furniture }, (...r) => { if (!run.signal.aborted) report(...r) }, run.signal)
+      const res = ready ?? await addDetails(useStore.getState().ai, p, { media, furniture }, (...r) => { if (!run.signal.aborted) report(...r) }, run.signal)
       if (run.signal.aborted) return
-      if (res.items.length || res.finishes.length) update((pr) => withDetails(pr, res))
+      if (useStore.getState().readOnly) {
+        setReady(res)
+        setBusy(false)
+        notify('Your uploads and results are here. Start editing to apply them.')
+        return
+      }
+      setReady(undefined)
+      if (res.items.length || res.finishes.length) update((pr) => onFloor(pr, floor.current, p => withDetails(p, res)))
       if (res.items.length && !useStore.getState().showFurniture) useStore.getState().toggle('showFurniture')
       if (res.left.media.length || res.left.furniture.length) {
         // Keep only what was not used, so trying again does not add a piece twice.
@@ -60,6 +71,8 @@ export function AddDetails() {
   }
   const cancel = () => { abort.current?.abort(); setBusy(false) }
 
+  // Leave the lock controls available without unmounting the uploads or running the job again.
+  if (readOnly) return null
   return (
     <div className="fixed inset-0 z-[45] flex items-center justify-center bg-black/35 p-3 sm:p-4">
       <div className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-[#fbfaf8] shadow-2xl" role="dialog" aria-modal="true" aria-label="Add furniture and photos" data-testid="add-details">
@@ -67,7 +80,9 @@ export function AddDetails() {
           <h2 className="flex items-center gap-2 text-base font-semibold"><Sofa size={17} /> {busy ? 'Adding to your home' : 'Add furniture and photos'}</h2>
           {!busy && <button onClick={close} aria-label="Close" className="rounded p-1 hover:bg-black/5"><X size={18} /></button>}
         </div>
-        {busy ? (
+        {ready ? (
+          <div className="p-5"><Button onClick={add}>Apply saved results</Button></div>
+        ) : busy ? (
           <div className="px-5 py-5" data-testid="processing">
             <p className="mb-5 text-sm text-[#6b665e]">This can take a minute or two. Keep this page open.</p>
             <ProgressSteps steps={steps} progress={progress} />
