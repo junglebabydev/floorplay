@@ -10,6 +10,7 @@ A static web app (Vite, React 19, TypeScript, three.js via react-three-fiber, Ta
 
 ## Where things live
 
+- `src/core/floorgaps.ts` assigns enclosed gaps to nearby rooms for 3D floors and lighting.
 - `src/core`: plan model and pure geometry. Units are metres; plan x grows right, y grows down; 3D world is (x, 0, y) with Y up. Furniture rotation is degrees clockwise from above, 0 means the front faces +y.
 - `src/ai`: provider clients (`client.ts`), provider list (`providers.ts`), prompts, schemas and validators (`tasks.ts`). Anthropic goes through the official `@anthropic-ai/sdk` with `dangerouslyAllowBrowser` by design (user-held keys); other providers use `fetch`. Schemas must stay within what Anthropic structured outputs, OpenAI strict mode and Gemini all accept: every object `additionalProperties: false` with all keys required, nullables as `anyOf` with null, no numeric or length constraints.
 - `src/ai/render.ts`: lifelike renders through an image model (Gemini or OpenRouter only). `tier: 'photo'` on a JSON request uses the provider's cheaper `photoModel`.
