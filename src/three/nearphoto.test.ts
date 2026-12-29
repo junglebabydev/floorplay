@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { lookCode } from '../core/nearphoto'
 import { sampleProject } from '../core/sample'
-import { SAMPLE_CODE } from '../app/nearphoto'
+import { tourShots } from '../core/tour'
+import { SAMPLE_CODE, tourLightMatches } from '../app/nearphoto'
 import { bakeScene } from './bakescene'
+import { buildInterior } from './interior'
 import { unpack } from './nearphoto'
 
 const pack = (files: Record<string, number[]>, cut = 0) => {
@@ -29,6 +31,39 @@ describe('Near-photo homes', () => {
 
   // When this fails, the sample home changed: make public/nearphoto/sample.bin again (README, "Near-photo walking").
   it('ships light that belongs to the sample home', () => expect(SAMPLE_CODE).toBe(lookCode(home)))
+
+  it('uses only matching light for furnished tours with supported rooms', () => {
+    const edited = { ...home, furniture: home.furniture.slice(1) }
+    expect(tourLightMatches(home, {}, undefined)).toBe(true)
+    expect(tourLightMatches(edited, {}, undefined)).toBe(false)
+    expect(tourLightMatches(edited, {}, SAMPLE_CODE)).toBe(false)
+    expect(tourLightMatches(edited, {}, lookCode(edited))).toBe(true)
+    expect(tourLightMatches(home, { showFurniture: false }, SAMPLE_CODE)).toBe(false)
+    expect(tourLightMatches({ ...home, roof: { kind: 'hip', pitch: 30, overhang: 0.3 } }, { showRoof: true }, SAMPLE_CODE)).toBe(false)
+    const sloped = sampleProject()
+    sloped.rooms[0].ceiling = { shape: 'slope', low: 2, high: 3, side: 'left' }
+    expect(tourLightMatches(sloped, {}, lookCode(sloped))).toBe(false)
+  })
+
+  it('reports blocked tour views even when the door is already hidden', () => {
+    const { house, shots } = tourShots(home)
+    const floor = buildInterior(house[0], { cell: 1000, furniture: true })
+    floor.poseDoors()
+    try {
+      const blocked = shots.filter((shot) => {
+        const view = shot.roomView
+        if (!view) return false
+        const { pos } = shot.pose(0)
+        const check = () => floor.clearDoors([pos[0], pos[2]], view.ahead)
+        const hidden = check()
+        expect(check(), shot.title).toBe(hidden)
+        return hidden
+      })
+      expect(blocked.map((s) => s.title.split(' · ').pop())).toEqual(['Utility', 'WC', 'Powder', 'Store'])
+    } finally {
+      floor.dispose()
+    }
+  })
 
   it('describes the whole home for the light job, without names', () => {
     const s = bakeScene(home)

@@ -3,6 +3,8 @@
 import { del, get, keys, set } from 'idb-keyval'
 import { create } from 'zustand'
 import { checkLightJob, clearLightJob, modelsReady as signedIn, startLightJob } from '../ai/hosted'
+import { floorsOf } from '../core/floors'
+import type { TourOptions } from '../core/tour'
 import { lookCode } from '../core/nearphoto'
 import { allPieces } from '../core/pieces'
 import type { Project } from '../core/types'
@@ -45,9 +47,17 @@ async function download(name: string): Promise<Blob> {
   return res.blob()
 }
 
+/** Only use light that represents the rooms as shown in the tour. */
+export function tourLightMatches(p: Project, options: TourOptions, saved: string | undefined) {
+  if (options.showFurniture === false || (options.showRoof && p.roof)) return false
+  if (floorsOf(p).some((f) => f.rooms.some((r) => r.ceiling))) return false
+  return lookCode(p) === (saved ?? SAMPLE_CODE)
+}
+
 /** The saved light of a home, and the view outside its windows. */
-export async function loadNearPhoto(home: string): Promise<{ data: ArrayBuffer; outside: Blob }> {
+export async function loadNearPhoto(home: string, tour?: { project: Project; options: TourOptions }): Promise<{ data: ArrayBuffer; outside: Blob }> {
   const own = await kept(home)
+  if (tour && !tourLightMatches(tour.project, tour.options, own?.code)) throw new Error('No matching light for this tour.')
   const [file, outside] = await Promise.all([own?.file ?? download('sample.bin'), download('outside.jpg')])
   return { data: await file.arrayBuffer(), outside }
 }
