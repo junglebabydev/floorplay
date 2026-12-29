@@ -166,14 +166,12 @@ create function public.folder_bytes(path text) returns bigint language sql stabl
       where bucket_id = 'homes' and split_part(name,'/',1) = split_part(path,'/',1))
   end
 $$;
-revoke execute on function public.folder_bytes(text) from public, anon;
-grant execute on function public.folder_bytes(text) to authenticated;
 create policy "room for pictures" on storage.objects as restrictive for insert to authenticated
   with check (bucket_id <> 'homes' or public.folder_bytes(name) < 104857600);
 
-revoke execute on function public.my_email(), public.can_read_home(uuid,text), public.can_edit_home(uuid,text,boolean),
+revoke execute on function public.folder_bytes(text), public.my_email(), public.can_read_home(uuid,text), public.can_edit_home(uuid,text,boolean),
   public.picture_access(text,boolean), public.file_home(text), public.edit_home(uuid,text,uuid,boolean) from public, anon;
-grant execute on function public.my_email(), public.can_read_home(uuid,text), public.can_edit_home(uuid,text,boolean),
+grant execute on function public.folder_bytes(text), public.my_email(), public.can_read_home(uuid,text), public.can_edit_home(uuid,text,boolean),
   public.picture_access(text,boolean), public.file_home(text), public.edit_home(uuid,text,uuid,boolean) to authenticated;
 
 -- Only the Edge Function supplies the authenticated caller and the price. Check and book

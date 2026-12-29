@@ -3,6 +3,7 @@
 // A step that gets a poor answer is tolerated, so the person lands on something they can finish by hand.
 // Cancelling, or a request the provider never answered (bad key, rate limit, no connection), rejects
 // when there is nothing to show for it. The screen that asked still holds the uploads.
+import { useStore } from './store'
 import { AIError } from '../ai/client'
 import { prepareImage, thumbnail, type PreparedImage } from '../ai/image'
 import { extractFrames } from '../ai/video'
@@ -113,6 +114,7 @@ export async function addDetails(ai: AISettings, project: Project, input: Detail
       }
       const picked = evenly(images, MAX_FINISH_IMAGES)
       report('finishes', 'running', `Looking at ${picked.length} ${picked.length === 1 ? 'picture' : 'pictures'}`)
+      if (useStore.getState().readOnly) throw new AIError('Start editing first.', 'auth')
       const res = await readFinishes(ai, picked, roomNames, signal)
       finishes = res.rooms
       const matched = project.rooms.filter((r) => finishes.some((f) => f.name === r.name)).length
@@ -135,6 +137,7 @@ export async function addDetails(ai: AISettings, project: Project, input: Detail
     const results = await pool(input.furniture, 3, async ({ file, hint }) => {
       signal?.throwIfAborted()
       const img = await prepareImage(file, { maxSide: 1024 })
+      if (useStore.getState().readOnly) throw new AIError('Start editing first.', 'auth')
       const g = await identifyFurniture(ai, [img], hint, signal, roomNames)
       report('furniture', 'running', `${++done} of ${n}: ${g.name}`)
       return { ...g, photo: await thumbnail(file, 1024) }

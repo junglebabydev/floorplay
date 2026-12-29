@@ -22,7 +22,7 @@ import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './
 const cmInput = (v: number) => Math.round(v * 100)
 
 export function FurniturePanel() {
-  const { project, selection, select, update, ai, openSettings, notify } = useStore()
+  const { project, selection, select, update, readOnly, ai, openSettings, notify } = useStore()
   const p = project!
   const [photos, setPhotos] = useState<File[]>([])
   const [hint, setHint] = useState('')
@@ -51,8 +51,10 @@ export function FurniturePanel() {
     setGuess(null)
     try {
       const imgs = await Promise.all(photos.slice(0, 3).map((f) => prepareImage(f, { maxSide: 1024 })))
+      if (useStore.getState().readOnly) return
       const g = await identifyFurniture(ai, imgs, hint)
       setGuess({ ...g, photo: await thumbnail(photos[0], 1024) })
+      if (useStore.getState().readOnly) notify('Your result is here. Start editing to place it.')
     } catch (e) {
       notify((e as Error).message, 'error')
     } finally {
@@ -99,8 +101,8 @@ export function FurniturePanel() {
   return (
     <div>
       <div className="space-y-2 px-4 pt-4"><Button variant="primary" className="w-full" onClick={() => openLibrary()} data-testid="panel-library"><Sofa size={15} /> Choose from the furniture library</Button>
-        <LookReal />
-        <Button className="w-full" onClick={() => useStore.setState({ addOpen: true })} data-testid="panel-add"><ImagePlus size={15} /> Add several pieces at once</Button>
+        {!readOnly && <LookReal />}
+        <Button disabled={readOnly} className="w-full" onClick={() => useStore.setState({ addOpen: true })} data-testid="panel-add"><ImagePlus size={15} /> Add several pieces at once</Button>
         {p.rooms.length > 0 && <Button className="w-full" onClick={() => useStore.setState({ suggestOpen: true })} data-testid="panel-suggest"><WandSparkles size={15} /> Suggest a layout for empty rooms</Button>}
       </div>
       <Section title="Add from photos">
@@ -123,7 +125,7 @@ export function FurniturePanel() {
             <Field label="Product name or link (optional)" hint="Helps the AI use the real size, e.g. IKEA MALM queen or a store link.">
               <input className={inputCls} value={hint} onChange={(e) => setHint(e.target.value)} />
             </Field>
-            <Button variant="primary" className="w-full" disabled={!photos.length || busy} onClick={identify} data-testid="identify-button">
+            <Button variant="primary" className="w-full" disabled={readOnly || !photos.length || busy} onClick={identify} data-testid="identify-button">
               {busy ? <Spinner label="Identifying…" /> : 'Identify and size it'}
             </Button>
           </div>
@@ -143,7 +145,7 @@ export function FurniturePanel() {
             </div>
             {guess.notes && <p className="text-xs text-[#6b665e]">{guess.notes}</p>}
             <div className="flex gap-2">
-              <Button variant="primary" className="flex-1" onClick={addGuess} data-testid="place-guess">Place on the plan</Button>
+              <Button variant="primary" className="flex-1" disabled={readOnly} onClick={addGuess} data-testid="place-guess">Place on the plan</Button>
               <Button onClick={() => setGuess(null)}>Cancel</Button>
             </div>
           </div>

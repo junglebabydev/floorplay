@@ -105,3 +105,18 @@ describe('Adding photos and furniture', () => {
     expect(res.warnings).toHaveLength(1)
   })
 })
+
+it('stops new photo charges when editing stops and keeps the completed results and remaining uploads', async () => {
+  const { useStore } = await import('./store')
+  const f = fake(() => {
+    useStore.setState({ readOnly: true })
+    return answer(SOFA)
+  })
+  const furniture = Array.from({ length: 5 }, (_, i) => ({ file: file(i + '.png'), hint: '' }))
+  try {
+    const res = await add(f, home(), undefined, { media: [], furniture })
+    expect(f.calls()).toBeLessThan(furniture.length)
+    expect(res.items.length).toBeGreaterThan(0)
+    expect(res.left.furniture).toEqual(furniture.slice(res.items.length))
+  } finally { useStore.setState({ readOnly: false }) }
+})

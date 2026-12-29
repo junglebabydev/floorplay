@@ -47,7 +47,8 @@ export function NearPhotoPanel({ on, setOn, open, setOpen }: { on: boolean; setO
     try { await makeNearPhoto(project) } catch (e) { notify((e as Error).message, 'error') } finally { setBusy(false) }
   }
   const limited = readOnly || access?.canSpend === false
-  if (limited && (!has || old)) return null
+  const owner = access?.owner === user?.id && !!user
+  if (limited && (!has || (old && !owner))) return null
   const order = limited ? null : busy ? <Spinner label="Sending your home…" />
     : job ? <div data-testid="near-making"><Spinner label="Working out the light" /><p className="mt-1.5 text-[13px] text-[#5d5850]">You can carry on, or close the page and come back.</p></div>
     : user && signedIn() ? <Button variant="primary" className="w-full !py-2.5" onClick={make} data-testid="near-make">{has ? 'Update it' : 'Make it for this home'}</Button>
@@ -56,7 +57,7 @@ export function NearPhotoPanel({ on, setOn, open, setOpen }: { on: boolean; setO
   if (ownHomesOn ? !has && !cloudOn && !signedIn() : !has || old) return null
   const press = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.currentTarget.blur()
-    if (has && !(access && old)) setOn(!on)
+    if (has && (!access || owner || !old)) setOn(!on)
     setOpen(has ? !on && old : !open)
   }
   return (
@@ -66,7 +67,7 @@ export function NearPhotoPanel({ on, setOn, open, setOpen }: { on: boolean; setO
       {open && (
         <div className="w-full rounded-[13px] border-2 border-[#d6d1c7] bg-white p-3.5 sm:absolute sm:right-0 sm:top-[56px] sm:w-[340px]" data-testid="near-panel">
           <p className="text-base font-semibold">{old ? 'Your home has changed' : 'Walk around in near-photo quality'}</p>
-          <p className="mb-3 mt-1 text-[13px] text-[#5d5850]">{old ? 'This view shows the home as it was before. Update it to see your changes.'
+          <p className="mb-3 mt-1 text-[13px] text-[#5d5850]">{old ? (readOnly ? 'This view shows an earlier version. Start editing to update it.' : 'This view shows the home as it was before. Update it to see your changes.')
             : 'Our server works out how light falls in your home. Furniture is shown as detailed pieces of the same size and color, not your exact ones, unless you added a 3D model.'}</p>
           {order}
         </div>

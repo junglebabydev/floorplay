@@ -93,6 +93,7 @@ async function setJobs(next: Job[]) {
 
 /** Starts making a model from a photo. It carries on if the page is closed, and arrives when it is opened again. */
 export async function makeModel(item: FurnitureItem, photo: ImageInput) {
+  if (useStore.getState().readOnly) throw new Error('Start editing first.')
   const home = useStore.getState().project!.id, owner = useStore.getState().user?.id
   const ref = currentHome()
   const id = await startModelJob(photo)
@@ -102,13 +103,12 @@ export async function makeModel(item: FurnitureItem, photo: ImageInput) {
 /** Puts finished models on their pieces, once their home is open. */
 function deliver() {
   const { project, update, notify, user, access, readOnly } = useStore.getState()
-  if (readOnly) return
+  if (readOnly || !project) return
   const owner = access?.owner ?? user?.id
-  const mine = jobs.filter((j) => (j.ref?.owner ?? j.owner) === owner && j.ready && j.home === project?.id)
-  if (!project || !mine.length) return
-  void setJobs(jobs.filter((j) => !mine.includes(j)))
-  const here = mine.filter((j) => allPieces(project).some((f) => f.id === j.piece))
+  const here = jobs.filter((j) => (j.ref?.owner ?? j.owner) === owner && j.ready && j.home === project.id &&
+    allPieces(project).some((f) => f.id === j.piece))
   if (!here.length) return
+  void setJobs(jobs.filter((j) => !here.includes(j)))
   update((p) => here.reduce((q, j) => editPiece(q, j.piece, { model: j.ready }), p))
   notify(here.length === 1 ? 'The 3D model is ready. Check that it faces the right way.' : `${here.length} 3D models are ready. Check that they face the right way.`)
 }
@@ -126,6 +126,10 @@ async function checkJobs() {
         const ready = state.status === 'done' ? await refFor(job, state.file).catch(() => null) : null
         if (ready) {
           await setJobs(jobs.map((j) => (j.id === job.id ? { ...j, ready } : j)))
+          const s = useStore.getState()
+          if (s.readOnly && job.home === s.project?.id && (job.ref?.owner ?? job.owner) === s.access?.owner) {
+            s.notify('The 3D model is ready. Start editing to apply it.')
+          }
         } else {
           await setJobs(jobs.filter((j) => j.id !== job.id))
           useStore.getState().notify(`The 3D model of the ${FURNITURE_KINDS[job.kind].label.toLowerCase()} could not be made.${state.status === 'failed' ? ' It does not count towards your allowance. Try another photo.' : ''}`, 'error')

@@ -14,7 +14,7 @@ import { CeilingFields } from './CeilingFields'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
 
 export function RoomsPanel() {
-  const { project, selection, select, update, ai, openSettings, notify, setTool } = useStore()
+  const { project, selection, select, update, readOnly, ai, openSettings, notify, setTool } = useStore()
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const p = project!
@@ -30,6 +30,7 @@ export function RoomsPanel() {
     const edit = laterOnThisFloor()
     try {
       const im = await prepareImage(files[0], { maxSide: 1024 })
+      if (useStore.getState().readOnly) return
       const g = await readRoomFinish(ai, im, room.name)
       edit((pr) => ({ ...pr, rooms: pr.rooms.map((r) => (r.id === room.id ? { ...r, floor: g.floor, floorColor: g.floorColor, wallColor: g.wallColor, floorPicture: undefined, wallPicture: undefined } : r)) }))
       setNote(`${FLOOR_FINISHES[g.floor].label} floor. ${g.notes}`)
@@ -87,7 +88,7 @@ export function RoomsPanel() {
           <PicturePick key={`w${room.id}`} testId="wall-picture" what="Use your own wallpaper or wall tile picture" width={0.53} picture={room.wallPicture}
             onChange={(wallPicture, color) => setRoom({ wallPicture, wallColor: color ?? (wallPicture ? room.wallColor : undefined) }, color || !wallPicture ? undefined : `rwpic:${room.id}`)} />
           {room.wallPicture && <p className="-mt-1 mb-2.5 text-[11px] leading-snug text-[#8a847a]">On every wall of this room. For one wall only, click that wall instead.</p>}
-          {busy ? <Spinner label="Reading the photo…" /> : (
+          {readOnly ? null : busy ? <Spinner label="Reading the photo…" /> : (
             <DropZone onFiles={fromPhoto}>
               <span className="flex items-center gap-1.5 font-medium"><Camera size={15} /> Match the floor and walls from a photo</span>
               <span className="text-xs text-[#8a847a]">A photo of this room; AI picks the floor and the colours</span>

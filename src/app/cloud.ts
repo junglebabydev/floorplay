@@ -46,6 +46,7 @@ export async function startCloud() {
     if (user?.id === userId()) return
     if (currentHome()) useStore.getState().setProject(null)
     useStore.setState({ user, cloudHomes: [], license: loadLicense() })
+    shared.clear()
     conflicts.clear()
     known.clear()
     setHosted(user ? { url: `${URL_}/functions/v1/ai`, headers: authHeaders, current: currentHome, allowed: () => useStore.getState().access?.canSpend ?? true } : null)
@@ -92,6 +93,7 @@ export async function deleteAccount() {
 // ---------- Homes ----------
 
 /** The version of each home in the account, as this browser last saw it. */
+const shared = new Set<string>()
 const conflicts = new Set<string>()
 const known = new Map<string, number>()
 const key = ({ owner, id }: HomeRef) => owner + '/' + id
@@ -100,11 +102,9 @@ const filter = ({ owner, id }: HomeRef) => ({ owner, project_id: id })
 async function loadCloudHomes() {
   const account = userId()
   const c = await client()
-  const list = (owner: string) => c.from('projects').select('owner,id,name,updated_at').eq('owner', owner)
-  const invites = must(await c.from('designers').select('owner,project_id').neq('owner', account)).data!
-  const rows = await Promise.all([list(account!), ...invites.map(r => list(r.owner).eq('id', r.project_id))])
-  const cloudHomes = rows.flatMap(result => must(result).data!.map((r): ProjectMeta =>
-    ({ owner: r.owner, id: r.id, name: r.name, updatedAt: r.updated_at })))
+  const rows = must(await c.from('projects').select('owner,id,name,updated_at')).data!
+  const cloudHomes = rows.map((r): ProjectMeta =>
+    ({ owner: r.owner, id: r.id, name: r.name, updatedAt: r.updated_at }))
   if (account === userId()) useStore.setState({ cloudHomes })
 }
 
@@ -121,6 +121,7 @@ async function accessFor(ref: HomeRef, editing: boolean): Promise<Access | null>
   const c = await client()
   const people = must(await c.from('designers').select('can_spend').match(filter(ref))).data!
   if (!people.length && ref.owner === userId()) return null
+  shared.add(key(ref))
   const active = must(await c.from('edit_locks').select('email,expires_at').match(filter(ref)).maybeSingle()).data
   const editor = active && Date.parse(active.expires_at) > Date.now() ? active.email : undefined
   return { owner: ref.owner, editing, editor, canSpend: ref.owner === userId() || !!people[0]?.can_spend }
@@ -129,8 +130,11 @@ async function accessFor(ref: HomeRef, editing: boolean): Promise<Access | null>
 export async function openHome(id: string, owner = userId()) {
   const s = useStore.getState()
   const theirs = s.cloudHomes.find(h => h.id === id && h.owner === owner)
-  if (!owner || (!theirs && owner === userId())) return s.openRecent(id)
-  if (!theirs) return
+  if (!owner) return s.openRecent(id)
+  if (!theirs && !shared.has(key({ owner, id }))) {
+    if (owner === userId()) await s.openRecent(id)
+    return
+  }
   await refresh({ owner, id }, 'open')
 }
 
@@ -146,14 +150,13 @@ export async function refresh(ref: HomeRef, mode: Mode = 'refresh') {
   try {
     const c = await client()
     const editing = mode === 'poll' && !!s.access?.editing
+    const before = known.get(key(ref))
     if (editing || mode === 'start') acquired = await lock(ref)
     const access = await accessFor(ref, acquired)
     if (!here()) return
-    if (editing && access && acquired) {
-      useStore.setState({ access })
-      return
-    }
-    const row = must(await c.from('projects').select('home,revision,updated_at').match(ref).maybeSingle()).data
+    const projects = c.from('projects')
+    const query = editing && access ? projects.select('revision') : projects.select('home,revision,updated_at')
+    const row = must(await query.match({ owner, id }).maybeSingle()).data
     if (!here()) return
     if (!row) {
       if (waiting && key(waiting.ref) === key(ref)) waiting = null
@@ -164,23 +167,33 @@ export async function refresh(ref: HomeRef, mode: Mode = 'refresh') {
       notify('This home is no longer available.', 'error')
       return
     }
-    if (editing && access && !acquired) {
-      useStore.setState({ readOnly: true, access })
+    // If sharing ended while the owner was editing, keep any edits made since the last save.
+    if (!access && s.access?.editing && mode !== 'open' && row.revision === known.get(key(ref))) {
+      shared.delete(key(ref))
+      useStore.setState({ access: null, readOnly: false })
+      return
+    }
+    if (editing && access) {
+      // A concurrent save may have advanced our revision during this request.
+      if (acquired && (row.revision === known.get(key(ref)) || row.revision === before)) {
+        useStore.setState({ access })
+        return
+      }
+      if (waiting && key(waiting.ref) === key(ref)) waiting = null
+      useStore.setState({ readOnly: true, access: { ...access, editing: false, editor: acquired ? undefined : access.editor } })
       conflicts.add(key(ref))
-      notify('You lost the edit lock. Save a project file before you reload.', 'error')
+      notify('Editing stopped. Save a project file to keep your changes. Select Start editing to load the latest version.', 'error')
       return
     }
-    if (mode === 'poll' && access && conflicts.has(key(ref))) {
+    const conflictPending = conflicts.has(key(ref))
+    if (mode === 'poll' && access && (conflictPending || known.get(key(ref)) === row.revision)) {
       useStore.setState({ access, readOnly: true })
-      return
-    }
-    if (mode === 'poll' && known.get(key(ref)) === row.revision) {
-      useStore.setState({ access, readOnly: !!access && !access.editing })
-      await loadLight(ref, s.project!)
+      if (!conflictPending) await loadLight(ref, s.project!)
       return
     }
     const ours = s.recent.find(h => h.id === id)
-    if (!conflicts.has(key(ref)) && !access && mode === 'open' && ours && Date.parse(ours.updatedAt) >= Date.parse(row.updated_at)) {
+    if (!access && mode === 'open' && ours && Date.parse(ours.updatedAt) >= Date.parse(row.updated_at)) {
+      shared.delete(key(ref))
       known.set(key(ref), row.revision)
       return await s.openRecent(id)
     }
@@ -194,13 +207,17 @@ export async function refresh(ref: HomeRef, mode: Mode = 'refresh') {
     if (!here()) return
     known.set(key(ref), row.revision)
     conflicts.delete(key(ref))
-    s.setProject(home, access)
+    if (!access) shared.delete(key(ref))
+    s.setProject(home, access, mode !== 'open')
     if (access) await loadLight(ref, home).catch(() => {})
   } catch {
-    if (here() && s.access?.editing) {
-      conflicts.add(key(ref))
-      useStore.setState({ access: { ...s.access, editing: false, editor: undefined }, readOnly: true })
+    if (!here()) return
+    if (mode === 'open' && owner === account && !shared.has(key(ref)) && s.recent.some(h => h.id === id)) {
+      await s.openRecent(id)
+      notify('Cloud unavailable. Opened the copy in this browser.')
+      return
     }
+    if (mode === 'poll') return // Retry on the next heartbeat. A network error says nothing about the lock.
     notify('Could not refresh this home. Check your connection.', 'error')
   } finally {
     checking = false
@@ -220,6 +237,12 @@ export async function deleteHome(id: string) {
       must(await c.from('projects').delete().match({ owner, id }))
       useStore.setState({ cloudHomes: s.cloudHomes.filter((h) => h.id !== id || h.owner !== owner) })
     } catch { notify('This home could not be deleted from your account. Try again.', 'error'); return }
+  }
+  if (owner) {
+    const k = key({ owner, id })
+    known.delete(k)
+    conflicts.delete(k)
+    shared.delete(k)
   }
   await s.deleteRecent(id)
   await forgetVersions(id)
@@ -247,7 +270,7 @@ export async function writeProject(c: SupabaseClient, ref: HomeRef, home: Projec
   return saved.revision
 }
 
-interface Save { p: Project; ref: HomeRef; account: string; force?: boolean }
+interface Save { p: Project; ref: HomeRef; account: string; shared: boolean; force?: boolean }
 async function saveHome({ p, ref, account, force }: Save) {
   const { owner } = ref
   if (account !== userId() || (!force && p.updatedAt === p.createdAt)) return
@@ -300,7 +323,7 @@ function flushSave(): Promise<void> {
   waiting = null
   if (p) {
     saving = saving.then(() => saveHome(p)).then(() => { lastProblem = '' }, (e) => {
-      conflicts.add(key(p.ref))
+      if (p.shared && e?.message === conflict) conflicts.add(key(p.ref))
       const text = `Not saved to your account. ${(e as Error).message}`
       if (text !== lastProblem) notify(text, 'error') // once, not after every edit
       lastProblem = text
@@ -311,11 +334,11 @@ function flushSave(): Promise<void> {
 /** Drops the save that is waiting and lets a running one finish, so nothing is written back after a delete. */
 function stopSaving() { waiting = null; return flushSave() }
 function queueSave(force = false) {
-  const { project: p, readOnly, user } = useStore.getState()
+  const { project: p, readOnly, user, access } = useStore.getState()
   if (!user || !p || readOnly || !cloudOn) return
   const ref = currentHome() ?? { owner: user.id, id: p.id }
   if (waiting && key(waiting.ref) !== key(ref)) void flushSave()
-  waiting = { p, ref, account: user.id, force }
+  waiting = { p, ref, account: user.id, shared: !!access, force }
   clearTimeout(timer)
   timer = setTimeout(flushSave, 3000)
 }
@@ -355,13 +378,18 @@ export async function shareLight(ref: HomeRef, light: { code: string; file: Blob
   if (active && key(active) === key(ref) && lookCode(useStore.getState().project!) === code) showLight(ref.id, code, file)
   let temporary = false
   try {
+    if (active && key(active) === key(ref) && useStore.getState().readOnly) {
+      notify('This home is read-only. The near-photo result is ready. We will retry sharing it.')
+      return false
+    }
     const c = await client()
     const where = filter(ref)
     const people = must(await c.from('designers').select('email').match(where)).data!
-    if (!people.length && (ref.owner !== userId() || !must(await c.from('view_links').select('owner').match(where)).data!.length)) return
+    if (!people.length && ref.owner !== userId()) throw new Error()
+    if (!people.length && !must(await c.from('view_links').select('owner').match(where)).data!.length) return true
     const path = key(ref) + '__light-' + code
     const old = must(await c.from('files').select('path').match(where).eq('kind', 'light').maybeSingle()).data
-    if (old?.path === path) return
+    if (old?.path === path) return true
     if (people.length && (!active || key(active) !== key(ref) || !useStore.getState().access?.editing)) {
       temporary = await lock(ref)
       if (!temporary) throw new Error()
@@ -373,8 +401,11 @@ export async function shareLight(ref: HomeRef, light: { code: string; file: Blob
       must(await c.from('files').update(values).match(where).eq('path', old.path).select('path').single())
       must(await bucket.remove([old.path]))
     } else must(await c.from('files').insert(values))
-  } catch { notify('Could not share the near-photo view. Check the storage limit and file size.', 'error') }
-  finally { if (temporary) await lock(ref, true).catch(() => {}) }
+    return true
+  } catch {
+    notify('Could not share the near-photo view. Check the edit lock and storage limit.', 'error')
+    return false
+  } finally { if (temporary) await lock(ref, true).catch(() => {}) }
 }
 
 export type ShareChange = { hash: string | null } | { email: string; action: 'add' | 'remove' | boolean }
@@ -408,9 +439,18 @@ export async function sharing(ref: HomeRef, change?: ShareChange) {
         return { people, hash }
       }
       useStore.setState({ access, readOnly: !!access && !access.editing })
-    } else if (!people.length) useStore.setState({ access: null, readOnly: false })
-    const light = await kept(ref.id)
-    if (light && light.code === lookCode(s.project) && (people.length || hash)) await shareLight(ref, light)
+    } else if (!people.length && s.access) {
+      if (s.access.editing) {
+        await flushSave()
+        if (lastProblem) throw new Error(lastProblem)
+      }
+      if (useStore.getState().access === s.access && currentHome()?.id === ref.id) await refresh(ref)
+    }
+    if (people.length || hash) {
+      const light = await kept(ref.id)
+      const project = useStore.getState().project
+      if (light && project?.id === ref.id && light.code === lookCode(project)) await shareLight(ref, light)
+    }
   }
   return { people, hash }
 }

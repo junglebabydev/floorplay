@@ -35,8 +35,9 @@ export const kept = async (home: string) => memory.get(home) ?? (await get<Kept>
 
 /** Looks up what is saved for a home. */
 async function lookUp(home: string) {
-  const own = await kept(home), { project } = useStore.getState()
-  if (project?.id === home && !currentHome() && !useStore.getState().viewer) useNearPhoto.setState({ home, saved: own?.code ?? (lookCode(project) === SAMPLE_CODE ? SAMPLE_CODE : null) })
+  const own = await kept(home)
+  const { project, viewer, access, user } = useStore.getState()
+  if (project?.id === home && !viewer && (!access || access.owner === user?.id) && remote?.home !== home) useNearPhoto.setState({ home, saved: own?.code ?? (lookCode(project) === SAMPLE_CODE ? SAMPLE_CODE : null) })
 }
 
 let remote: (Kept & { home: string }) | undefined
@@ -66,6 +67,7 @@ const toBase64 = (b: Uint8Array) => {
 
 /** Sends the home to have its light worked out. It carries on if the page is closed. */
 export async function makeNearPhoto(p: Project) {
+  if (useStore.getState().readOnly) throw new Error('Start editing first.')
   const ref = currentHome(), owner = useStore.getState().user?.id
   const { bakeScene } = await import('../three/bakescene')
   const code = lookCode(p), models: Record<string, string> = {}
@@ -81,6 +83,7 @@ export async function makeNearPhoto(p: Project) {
   const zipped = new Blob([JSON.stringify({ ...bakeScene(p), models })]).stream().pipeThrough(new CompressionStream('gzip'))
   const scene = toBase64(new Uint8Array(await new Response(zipped).arrayBuffer()))
   if (useStore.getState().project?.id !== p.id || currentHome()?.owner !== ref?.owner || owner !== useStore.getState().user?.id || !signedIn()) throw new Error('Open this home again.')
+  if (useStore.getState().readOnly) throw new Error('Start editing first.')
   const id = await startLightJob(scene, ref)
   await setJobs([...useNearPhoto.getState().jobs.filter((j) => j.home !== p.id || j.ref?.owner !== ref?.owner), { id, ref, owner, home: p.id, code, began: Date.now() }])
 }
@@ -106,8 +109,9 @@ async function checkJobs() {
           if (!job.ref || job.ref.owner === job.owner) {
             try { await set(KEY + job.home, file); memory.delete(job.home) } catch { memory.set(job.home, file) }
           }
-          await (await import('./cloud')).shareLight(job.ref ?? { owner: job.owner!, id: job.home }, file)
+          const shared = await (await import('./cloud')).shareLight(job.ref ?? { owner: job.owner!, id: job.home }, file)
           await lookUp(job.home)
+          if (!shared) continue
           void clearLightJob(job.id, job.ref).catch(() => {}) // if this fails, our server tidies up later
         }
         await setJobs(useNearPhoto.getState().jobs.filter((j) => j.id !== job.id))
@@ -130,7 +134,7 @@ export function startNearPhoto() {
     if (s.project?.id === prev.project?.id && s.access?.owner === prev.access?.owner) return
     remote = undefined
     useNearPhoto.setState({ home: null, saved: null })
-    if (s.project && !s.access) void lookUp(s.project.id)
+    if (s.project && (!s.access || s.access.owner === s.user?.id)) void lookUp(s.project.id)
   })
   void (async () => {
     try {

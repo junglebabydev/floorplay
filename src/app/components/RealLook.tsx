@@ -14,9 +14,10 @@ import { Button, Callout, Spinner } from './ui'
 const cm = (v: number) => Math.round(v * 100)
 
 export function RealLook({ item, onChange }: { item: FurnitureItem; onChange: (patch: Partial<FurnitureItem>) => void }) {
-  const { user, access, making, notify } = useStore()
+  const { user, access, readOnly, making, notify } = useStore()
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null), photo = useRef<HTMLInputElement>(null)
+  if (readOnly) return null
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
     try { await fn() } catch (e) { notify((e as Error).message, 'error') } finally { setBusy(false) }

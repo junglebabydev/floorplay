@@ -11,6 +11,9 @@ import { ViewMode } from './components/ViewMode'
 import { WalkMode } from './components/WalkMode'
 
 const viewing = cloudOn && location.hash.startsWith('#v=')
+if (cloudOn) window.addEventListener('hashchange', () => {
+  if (viewing || location.hash.startsWith('#v=')) location.reload()
+})
 if (viewing) useStore.setState({ viewer: true, readOnly: true })
 startModels()
 if (viewing) void viewLink(location.hash.slice(3)).catch(() => useStore.setState({ toast: { text: 'This link is unavailable. Ask the owner for a new link.', tone: 'error' } }))

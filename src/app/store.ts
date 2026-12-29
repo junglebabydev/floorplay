@@ -21,6 +21,7 @@ interface State {
   viewer: boolean
   access: Access | null
   readOnly: boolean
+  pendingEdits: ((p: Project) => Project)[]
   project: Project | null
   recent: ProjectMeta[]
   /** False until this browser's saved projects have been looked up. */
@@ -88,7 +89,7 @@ interface State {
   lastEditKey: string | null
   lastEditAt: number
 
-  setProject: (p: Project | null, access?: Access | null) => void
+  setProject: (p: Project | null, access?: Access | null, refresh?: boolean) => void
   /** Applies an edit. Edits with the same key within a second merge into one undo step (for drags). */
   update: (fn: (p: Project) => Project, key?: string) => void
   /** Opens another floor of the home. Looking at a floor is not an edit. */
@@ -126,7 +127,7 @@ function loadAI(): AISettings {
 }
 
 export const useStore = create<State>((setState, getState) => ({
-  viewer: false, access: null, readOnly: false,
+  viewer: false, access: null, readOnly: false, pendingEdits: [],
   project: null,
   recent: [],
   recentLoaded: false,
@@ -172,9 +173,12 @@ export const useStore = create<State>((setState, getState) => ({
   lastEditKey: null,
   lastEditAt: 0,
 
-  setProject: (p, access = null) => {
-    if (getState().viewer) return
-    setState({ access, readOnly: !!access && !access.editing, project: p && settleStairs(settleTVs(p, p)), toast: getState().toast?.undo ? null : getState().toast, selection: null, past: [], future: [], tool: 'select', addOpen: false, suggestOpen: false, wallsOf: null, walkOpen: null, viewOpen: p ? getState().viewOpen : false })
+  setProject: (p, access = null, refresh = false) => {
+    const s = getState()
+    if (s.viewer) return
+    const same = refresh && !!p && s.project?.id === p.id && s.access?.owner === (access?.owner ?? s.user?.id)
+    if (same && p && s.project) p = openFloor(p, s.walkOpen?.floor ?? openFloorId(s.project))
+    setState({ pendingEdits: same ? s.pendingEdits : [], access, readOnly: !!access && !access.editing, project: p && settleStairs(settleTVs(p, p)), toast: s.toast?.undo ? null : s.toast, selection: null, past: [], future: [], tool: 'select', addOpen: same && s.addOpen, suggestOpen: false, wallsOf: null, walkOpen: same ? s.walkOpen : null, viewOpen: p ? s.viewOpen : false })
   },
   update: (fn, key) => {
     const s = getState()
@@ -279,5 +283,12 @@ export const project = () => useStore.getState().project
 /** An edit for the floor that is open now, to make later: the person may have opened another one while the AI was working. */
 export function laterOnThisFloor(): (edit: (p: Project) => Project) => void {
   const s = useStore.getState(), owner = s.access?.owner, home = s.project?.id, floor = s.project ? openFloorId(s.project) : ''
-  return (edit) => { if (useStore.getState().access?.owner === owner && useStore.getState().project?.id === home) useStore.getState().update((p) => onFloor(p, floor, edit)) }
+  return (edit) => {
+    const now = useStore.getState()
+    if (now.access?.owner !== owner || now.project?.id !== home) return
+    const apply = (p: Project) => onFloor(p, floor, edit)
+    if (!now.readOnly) return now.update(apply)
+    useStore.setState({ pendingEdits: [...now.pendingEdits, apply] })
+    now.notify('Your result is ready. Start editing to review and apply it.')
+  }
 }
