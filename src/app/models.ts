@@ -11,7 +11,7 @@ import type { Floor, FurnitureItem, ModelRef, Project } from '../core/types'
 import { dropModels, keepModel, modelLoaded } from '../three/modelstore'
 import { dropPictures, loadPicture, pictureLoaded } from '../three/textures'
 import type { History } from './versions'
-import { useStore } from './store'
+import { currentHome, useStore } from './store'
 
 const KEY = 'model:'
 /** Stands in where the browser refuses to store files. */
@@ -22,14 +22,16 @@ export async function getModel(id: string): Promise<Blob | undefined> {
     const r = await fetch(`../furniture/${libraryFile(id)}`).catch(() => null)
     return r?.ok ? r.blob() : undefined
   }
+  if (useStore.getState().viewer) return memory.get(id)
   return memory.get(id) ?? (await get<Blob>(KEY + id).catch(() => undefined))
 }
 
 /** Keeps a model file and returns its name. */
-export async function keepFile(file: Blob): Promise<string> {
+export async function keepFile(file: Blob, temporary = false): Promise<string> {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))
   const id = Array.from(hash.slice(0, 12), (x) => x.toString(16).padStart(2, '0')).join('')
-  try { await set(KEY + id, file) } catch { memory.set(id, file) }
+  if (temporary) memory.set(id, file)
+  else try { await set(KEY + id, file) } catch { memory.set(id, file) }
   return id
 }
 
@@ -80,7 +82,7 @@ export async function modelFromFile(item: FurnitureItem, file: File) {
 }
 
 /** A model being made. `ready` is set when it arrived while another home was open. */
-interface Job { id: string; owner?: string; home: string; piece: string; kind: FurnitureItem['kind']; w: number; d: number; ready?: ModelRef }
+interface Job { ref?: ReturnType<typeof currentHome>; id: string; owner?: string; home: string; piece: string; kind: FurnitureItem['kind']; w: number; d: number; ready?: ModelRef }
 const JOBS = 'model-jobs'
 let jobs: Job[] = []
 async function setJobs(next: Job[]) {
@@ -91,15 +93,18 @@ async function setJobs(next: Job[]) {
 
 /** Starts making a model from a photo. It carries on if the page is closed, and arrives when it is opened again. */
 export async function makeModel(item: FurnitureItem, photo: ImageInput) {
-  const home = useStore.getState().project!.id
+  const home = useStore.getState().project!.id, owner = useStore.getState().user?.id
+  const ref = currentHome()
   const id = await startModelJob(photo)
-  await setJobs([...jobs.filter((j) => j.piece !== item.id), { id, owner: useStore.getState().user?.id, home, piece: item.id, kind: item.kind, w: item.w, d: item.d }])
+  await setJobs([...jobs.filter((j) => j.piece !== item.id || j.home !== home || j.ref?.owner !== ref?.owner), { id, ref, owner, home, piece: item.id, kind: item.kind, w: item.w, d: item.d }])
 }
 
 /** Puts finished models on their pieces, once their home is open. */
 function deliver() {
-  const { project, update, notify } = useStore.getState()
-  const mine = jobs.filter((j) => j.ready && j.home === project?.id)
+  const { project, update, notify, user, access, readOnly } = useStore.getState()
+  if (readOnly) return
+  const owner = access?.owner ?? user?.id
+  const mine = jobs.filter((j) => (j.ref?.owner ?? j.owner) === owner && j.ready && j.home === project?.id)
   if (!project || !mine.length) return
   void setJobs(jobs.filter((j) => !mine.includes(j)))
   const here = mine.filter((j) => allPieces(project).some((f) => f.id === j.piece))
@@ -115,7 +120,7 @@ async function checkJobs() {
   try {
     for (const job of jobs.filter((j) => !j.ready && j.owner === useStore.getState().user?.id)) {
       try {
-        const state = await checkModelJob(job.id)
+        const state = await checkModelJob(job.id, job.ref)
         if (state.status === 'working') continue
         // A file that cannot be used will not get better by asking again.
         const ready = state.status === 'done' ? await refFor(job, state.file).catch(() => null) : null
@@ -173,10 +178,11 @@ async function tidy() {
 export function startModels() {
   useStore.subscribe((s, prev) => {
     if (!s.project || s.project === prev.project) return
-    if (s.project.id !== prev.project?.id) { dropModels(new Set(modelIds(s.project))); dropPictures(new Set(surfacePictures(s.project))); deliver() }
+    if (s.project.id !== prev.project?.id || s.access?.owner !== prev.access?.owner || prev.readOnly && !s.readOnly) { dropModels(new Set(modelIds(s.project))); dropPictures(new Set(surfacePictures(s.project))); deliver() }
     void openPictures(s.project)
     void openModels(s.project)
   })
+  if (useStore.getState().viewer) return
   void (async () => {
     try {
       jobs = (await get<Job[]>(JOBS)) ?? []

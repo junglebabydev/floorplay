@@ -7,7 +7,7 @@ import { useStore } from '../store'
 import { Button, Callout, Field, inputCls, Spinner } from './ui'
 
 export function SettingsDialog() {
-  const { ai, user, setAI, openSettings, notify } = useStore()
+  const { ai, user, access, setAI, openSettings, notify } = useStore()
   const [draft, setDraft] = useState<AISettings>(ai)
   const [models, setModels] = useState<Record<string, string[]>>({})
   const [testing, setTesting] = useState(false)
@@ -44,7 +44,7 @@ export function SettingsDialog() {
           <button onClick={() => openSettings(false)} className="rounded p-1 hover:bg-black/5"><X size={18} /></button>
         </div>
         <div className="overflow-y-auto px-5 py-4">
-          {cloudOn && (
+          {cloudOn && access?.canSpend !== false && (
             <div className="mb-4 rounded-xl border border-[#2f6f5e]/25 bg-[#2f6f5e]/6 p-4 text-sm" data-testid="settings-account">
               {user ? <p>You are signed in, so you can use the Floorimate AI without a key. If you add a key below, Floorimate uses that one instead.</p> : (
                 <>

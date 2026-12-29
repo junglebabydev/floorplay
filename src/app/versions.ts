@@ -93,7 +93,7 @@ export async function goBack(h: History, v: Version) {
 export function startVersions(): () => void {
   let home: string | undefined, last = 0
   return useStore.subscribe((s, prev) => {
-    if (!s.project || s.project === prev.project) return
+    if (s.readOnly || (s.access && s.access.owner !== s.user?.id) || !s.project || s.project === prev.project) return
     if (s.project.id !== home) { home = s.project.id; last = 0 }
     // Only edits count: opening a home or looking at another floor changes nothing.
     if (s.project.id !== prev.project?.id || s.project.updatedAt === prev.project.updatedAt) return

@@ -87,13 +87,13 @@ begin
   return found;
 end $$;
 
--- The tab secret is never in a readable column. Send it on both REST and Storage writes.
-create function public.can_edit_home(o uuid, p text) returns boolean language sql security definer set search_path = '' as $$
+-- The tab secret is never in a readable column. Storage may omit request headers.
+create function public.can_edit_home(o uuid, p text, storage_write boolean default false) returns boolean language sql security definer set search_path = '' as $$
   select case when exists (select from public.designers where owner = o and project_id = p)
     then public.can_read_home(o,p) and exists (
       select from public.edit_locks where owner = o and project_id = p and editor = auth.uid()
         and expires_at > clock_timestamp()
-        and tab::text = (nullif(current_setting('request.headers',true),'')::jsonb ->> 'x-edit-tab'))
+        and (storage_write or tab::text = (nullif(current_setting('request.headers',true),'')::jsonb ->> 'x-edit-tab')))
     else o = auth.uid() end
 $$;
 
@@ -144,7 +144,7 @@ begin
   if p is null then return folder = auth.uid()::text and position('__' in path) = 0; end if;
   if folder !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then return false; end if;
   o := folder::uuid;
-  if writing then return public.can_edit_home(o,p); end if;
+  if writing then return public.can_edit_home(o,p,true); end if;
   return public.can_read_home(o,p);
 end $$;
 drop policy "own pictures" on storage.objects;
@@ -155,23 +155,25 @@ create policy "edit pictures" on storage.objects for all to authenticated
   using (bucket_id = 'homes' and public.picture_access(name,true))
   with check (bucket_id = 'homes' and public.picture_access(name,true));
 
--- Count actual bytes, including replacements and the incoming file, even across parallel uploads.
-create function public.limit_pictures() returns trigger language plpgsql security definer set search_path = '' as $$
-declare folder text := split_part(new.name,'/',1);
-begin
-  perform pg_advisory_xact_lock(hashtext(folder));
-  if (select sum((metadata->>'size')::bigint) from storage.objects
-      where bucket_id = 'homes' and split_part(name,'/',1) = folder) > 104857600 then
-    raise exception 'Storage limit exceeded (row-level security).';
-  end if;
-  return null;
-end $$;
-create trigger limit_pictures after insert or update on storage.objects for each row
-  when (new.bucket_id = 'homes') execute function public.limit_pictures();
+create policy "owner removes pictures" on storage.objects for delete to authenticated
+  using (bucket_id = 'homes' and split_part(name,'/',1) = auth.uid()::text);
+create policy "owner removes files" on public.files for delete to authenticated using (owner = auth.uid());
 
-revoke execute on function public.my_email(), public.can_read_home(uuid,text), public.can_edit_home(uuid,text),
+-- Storage can insert the row before it knows the size. Check existing usage only.
+create function public.folder_bytes(path text) returns bigint language sql stable security definer set search_path = '' as $$
+  select case when public.picture_access(path,false) then
+    (select coalesce(sum((metadata->>'size')::bigint),0)::bigint from storage.objects
+      where bucket_id = 'homes' and split_part(name,'/',1) = split_part(path,'/',1))
+  end
+$$;
+revoke execute on function public.folder_bytes(text) from public, anon;
+grant execute on function public.folder_bytes(text) to authenticated;
+create policy "room for pictures" on storage.objects as restrictive for insert to authenticated
+  with check (bucket_id <> 'homes' or public.folder_bytes(name) < 104857600);
+
+revoke execute on function public.my_email(), public.can_read_home(uuid,text), public.can_edit_home(uuid,text,boolean),
   public.picture_access(text,boolean), public.file_home(text), public.edit_home(uuid,text,uuid,boolean) from public, anon;
-grant execute on function public.my_email(), public.can_read_home(uuid,text), public.can_edit_home(uuid,text),
+grant execute on function public.my_email(), public.can_read_home(uuid,text), public.can_edit_home(uuid,text,boolean),
   public.picture_access(text,boolean), public.file_home(text), public.edit_home(uuid,text,uuid,boolean) to authenticated;
 
 -- Only the Edge Function supplies the authenticated caller and the price. Check and book
@@ -229,4 +231,4 @@ begin
 end $$;
 create trigger forget_designer before delete on auth.users for each row execute function public.forget_designer();
 revoke execute on function public.forget_designer(), public.check_save(), public.change_designers(),
-  public.limit_pictures(), public.limit_homes() from public, anon, authenticated;
+  public.limit_homes() from public, anon, authenticated;

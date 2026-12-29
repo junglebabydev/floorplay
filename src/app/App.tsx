@@ -13,7 +13,7 @@ import { RoomsPanel } from './components/RoomsPanel'
 import { FurniturePanel } from './components/FurniturePanel'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Account } from './components/Account'
-import { startCloud } from './cloud'
+import { openHome, refresh, startCloud } from './cloud'
 import { Button } from './components/ui'
 import { AddDetails } from './components/AddDetails'
 import { WallViews } from './components/WallViews'
@@ -51,12 +51,12 @@ function useOpenFile() {
 }
 
 function TopBar({ view }: { view: string }) {
-  const { project, update, undo, redo, past, future, setView, ai, openSettings, recent, openRecent, setProject, license, openPro } = useStore()
+  const { project, update, undo, redo, past, future, setView, ai, openSettings, recent, access, user, setProject, license, openPro } = useStore()
   const [menu, setMenu] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const openFile = useOpenFile()
   const p = project!
-  const hosted = useStore((s) => s.user != null) && !isConfigured(ai)
+  const hosted = user != null && access?.canSpend !== false && !isConfigured(ai)
   const connected = isConfigured(ai) || hosted
   return (
     <header className="flex h-12 flex-none items-center gap-2 border-b border-black/8 bg-white px-3">
@@ -72,7 +72,7 @@ function TopBar({ view }: { view: string }) {
             <MenuItem icon={<Plus size={15} />} onClick={() => { setProject(emptyProject()); setMenu(false) }}>New project</MenuItem>
             <MenuItem icon={<FolderOpen size={15} />} onClick={() => { fileRef.current?.click(); setMenu(false) }}>Open project file…</MenuItem>
             <MenuItem icon={<Save size={15} />} onClick={() => { saveProjectFile(p); setMenu(false) }}>Save project file</MenuItem>
-            <MenuItem icon={<History size={15} />} onClick={() => { setMenu(false); useVersions.setState({ open: true }) }} testId="menu-versions">Earlier versions…</MenuItem>
+            {(!access || access.owner === user?.id) && <MenuItem icon={<History size={15} />} onClick={() => { setMenu(false); useVersions.setState({ open: true }) }} testId="menu-versions">Earlier versions…</MenuItem>}
             <MenuItem icon={<Sofa size={15} />} onClick={() => { setMenu(false); useStore.setState({ addOpen: true }) }} testId="menu-add">Add furniture and photos…</MenuItem>
             <MenuItem icon={<WandSparkles size={15} />} onClick={() => { setMenu(false); useStore.setState({ suggestOpen: true }) }} testId="menu-suggest">Suggest a layout…</MenuItem>
             <div className="mt-1 border-t border-black/8 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a847a]">Export</div>
@@ -85,7 +85,7 @@ function TopBar({ view }: { view: string }) {
             <MenuItem icon={<Home size={15} />} onClick={() => { openSample(); setMenu(false) }}>Open the sample home</MenuItem>
             <MenuItem icon={<HelpCircle size={15} />} onClick={() => { setMenu(false); startGuide() }} testId="menu-guide">Show the short guide</MenuItem>
             {recent.filter((r) => r.id !== p.id).length > 0 && <div className="mt-1 border-t border-black/8 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-[#8a847a]">Recent</div>}
-            {recent.filter((r) => r.id !== p.id).slice(0, 6).map((r) => <MenuItem key={r.id} onClick={() => { openRecent(r.id); setMenu(false) }}>{r.name}</MenuItem>)}
+            {recent.filter((r) => r.id !== p.id).slice(0, 6).map((r) => <MenuItem key={r.id} onClick={() => { openHome(r.id); setMenu(false) }}>{r.name}</MenuItem>)}
           </div>
         )}
         <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) openFile(f); e.target.value = '' }} />
@@ -175,7 +175,7 @@ function Toast() {
 }
 
 export function App() {
-  const { project, view: wanted, settingsOpen, addOpen, suggestOpen, wallsOf, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
+  const { project, access, view: wanted, settingsOpen, addOpen, suggestOpen, wallsOf, renderOpen, viewOpen, walkOpen, loadRecent } = useStore()
   const small = useNarrow(), view = small && wanted === 'split' ? '2d' : wanted
   const libraryOpen = useLibrary((s) => s.open)
   const versionsOpen = useVersions((s) => s.open)
@@ -226,6 +226,13 @@ export function App() {
       {versionsOpen && project && <Versions />}
       {project && !viewOpen && !walkOpen && <Guide />}
       <ProDialog />
+      {project && access && !access.editing && !walkOpen && (
+        <div className="fixed bottom-4 left-1/2 z-[44] flex max-w-[96vw] -translate-x-1/2 flex-wrap items-center gap-3 rounded-xl bg-[#234c41] px-4 py-3 text-sm text-white shadow-lg">
+          <span>{access.editor ? access.editor + ' is editing' : 'Read only'}</span>
+          <button className="underline" onClick={() => refresh({ owner: access.owner, id: project.id })}>Refresh</button>
+          {!access.editor && <button className="font-semibold" onClick={() => refresh({ owner: access.owner, id: project.id }, 'start')}>Start editing</button>}
+        </div>
+      )}
       <Toast />
     </div>
   )

@@ -6,6 +6,8 @@ import { download } from '../exports'
 import { isPro, PRO } from '../pro'
 import { shareUrl } from '../share'
 import { useStore } from '../store'
+import { Sharing } from './Sharing'
+import { cloudOn } from '../cloud'
 import { Spinner } from './ui'
 
 const CHOICES: { id: Action; label: string; hint: string; icon: React.ReactNode; pro?: boolean }[] = [
@@ -68,9 +70,10 @@ export function SharePanel({ onClose }: { onClose: () => void }) {
           </div>
         ) : (
           <div className="grid gap-2">
+            {cloudOn && <Sharing />}
             <button disabled={busy != null} onClick={copyLink} data-testid="share-link" className="flex min-h-[60px] items-center gap-3 rounded-[13px] border-2 border-[#d6d1c7] px-3.5 py-2 text-left hover:border-[#b9b2a5] disabled:opacity-60">
               <span className="flex-none text-[#234c41]"><LinkIcon size={22} /></span>
-              <span><span className="block text-base font-semibold leading-tight">Link</span><span className="text-sm text-[#5d5850]">Opens this home on any device, without your photos</span></span>
+              <span><span className="block text-base font-semibold leading-tight">Send a copy</span><span className="text-sm text-[#5d5850]">Opens this home on any device, without your photos</span></span>
             </button>
             {CHOICES.map((c) => (
               <button key={c.id} disabled={busy != null} onClick={() => make(c.id)} data-testid={`share-${c.id}`} className="flex min-h-[60px] items-center gap-3 rounded-[13px] border-2 border-[#d6d1c7] px-3.5 py-2 text-left hover:border-[#b9b2a5] disabled:opacity-60">

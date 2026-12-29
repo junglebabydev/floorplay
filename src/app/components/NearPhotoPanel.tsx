@@ -36,17 +36,19 @@ export function NearPhotoLoader({ phone, saved, onLoad, onFail }: { phone: boole
 
 export function NearPhotoPanel({ on, setOn, open, setOpen }: { on: boolean; setOn: (v: boolean) => void; open: boolean; setOpen: (v: boolean) => void }) {
   const project = useStore((s) => s.project)!, notify = useStore((s) => s.notify)
-  const user = useStore((s) => s.user)
+  const { user, access, readOnly } = useStore()
   const { home, saved, jobs } = useNearPhoto()
   const [busy, setBusy] = useState(false)
   const code = useMemo(() => lookCode(project), [project])
   const has = home === project.id && saved !== null, old = has && saved !== code
-  const job = jobs.find((j) => j.home === project.id)
+  const job = jobs.find((j) => j.home === project.id && (j.ref?.owner ?? j.owner) === (access?.owner ?? user?.id))
   const make = async () => {
     setBusy(true)
     try { await makeNearPhoto(project) } catch (e) { notify((e as Error).message, 'error') } finally { setBusy(false) }
   }
-  const order = busy ? <Spinner label="Sending your home…" />
+  const limited = readOnly || access?.canSpend === false
+  if (limited && (!has || old)) return null
+  const order = limited ? null : busy ? <Spinner label="Sending your home…" />
     : job ? <div data-testid="near-making"><Spinner label="Working out the light" /><p className="mt-1.5 text-[13px] text-[#5d5850]">You can carry on, or close the page and come back.</p></div>
     : user && signedIn() ? <Button variant="primary" className="w-full !py-2.5" onClick={make} data-testid="near-make">{has ? 'Update it' : 'Make it for this home'}</Button>
     : cloudOn ? <Button variant="primary" className="w-full !py-2.5" onClick={() => signIn()}>Sign in to make it</Button> : null
@@ -54,7 +56,7 @@ export function NearPhotoPanel({ on, setOn, open, setOpen }: { on: boolean; setO
   if (ownHomesOn ? !has && !cloudOn && !signedIn() : !has || old) return null
   const press = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.currentTarget.blur()
-    if (has) setOn(!on)
+    if (has && !(access && old)) setOn(!on)
     setOpen(has ? !on && old : !open)
   }
   return (
