@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build:mcp": "vite build -c mcp/vite.widget.config.ts",
-    "build:server": "vite build -c server/vite.config.ts --mode ai && vite build -c server/vite.config.ts --mode delete-account",
+    "build:server": "vite build -c server/vite.config.ts --mode ai && vite build -c server/vite.config.ts --mode delete-account && vite build -c server/vite.config.ts --mode share",
     "mcp": "pnpm build:mcp && tsx mcp/node.ts",
     "mcp:smoke": "tsx mcp/smoke.ts",
     "mcp:host": "vite -c mcp/vite.host.config.ts",
