@@ -21,6 +21,7 @@ it('extends the adjoining room up to the wall and keeps the open ground clear', 
   expect(owner(p, [-0.06, 2])).toBeUndefined()
   expect(floorGaps({ ...p, walls: p.walls.slice(0, 3) }).size).toBe(0)
   expect(lookCode(p)).not.toBe('09851c72c5a37206cd18adc3e361')
+  expect(lookCode(p)).not.toBe('19a00ef4750fd10247693f03ccb2') // Floor strips alone.
 })
 
 it('keeps the previous light code when the rooms reach the walls', () => {

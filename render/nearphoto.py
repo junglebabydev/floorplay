@@ -559,7 +559,7 @@ def build(home, zones):
             mat = material("%s_%s" % (tag, str(m["color"])[:7]), c, rough)
         # The name carries the floor and side until the faces are sorted into rooms.
         key = "%s|%d|%s" % (mat.name, m["floor"], side)
-        if tag == "floor":
+        if tag in ("floor", "ceiling"):
             key += "|%d" % m["room"]
         mine = bpy.data.materials.get(key)
         if not mine:
@@ -949,7 +949,7 @@ def make(home, target, assets, quality=1.0):
             parts = mats[p.material_index].name.split("|")
             floor = int(parts[1])
             c, n = p.center, p.normal
-            if len(parts) == 4:  # Floor extensions use their own room's nearest reflection box.
+            if len(parts) == 4:  # Floor and ceiling extensions use their own room's nearest reflection box.
                 return zones.at(floor, c.x, -c.y, int(parts[3]))
             return next((z for k in (0.05, 0.15, 0.3) if (z := zones.at(floor, c.x + n.x * k, -(c.y + n.y * k))) != "out"), "out")
 

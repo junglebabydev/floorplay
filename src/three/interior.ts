@@ -9,11 +9,11 @@ import { joinsOf } from '../core/runs'
 import { bareEnds, splitOutside } from '../core/outside'
 import { WALL_COLOR } from '../core/paint'
 import type { FurnitureItem, Vec2 } from '../core/types'
-import { ceilingOver, slopeOf } from '../core/ceiling'
+import { ceilingOver } from '../core/ceiling'
 import { ceilingY, isOutdoor } from '../core/walk'
 import { ceilingMesh, highWalls } from './ceilings'
 import { buildFurniture, placeFurniture } from './furniture'
-import { buildHome, cutHoles, disposeObject } from './scene'
+import { buildHome, disposeObject } from './scene'
 import { subdivide } from './slices'
 import { plasterTexture } from './textures'
 import { skirtingBoxes } from './walls'
@@ -95,25 +95,12 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
   const lampSpots: Vec2[] = []
   for (const r of p.rooms) {
     if (r.polygon.length < 3 || isOutdoor(r)) continue
-    const slope = slopeOf(r, limit)
-    if (slope) {
-      for (const mesh of ceilingMesh(p, r, slope, storey.ceilingHoles, ceilingM)) {
-        mesh.geometry = subdivide(mesh.geometry, opts.cell, true)
-        mesh.userData.ceiling = r.id
-        root.add(mesh)
-        lit.push({ mesh, room: r.polygon, key: `ceiling ${r.id}` })
-      }
-      lampSpots.push(...ceilingLights(r).filter((q) => storey.flights.every((f) => heightOn(f, q) === null)))
-      continue
+    for (const mesh of ceilingMesh(p, r, limit, storey.ceilingHoles, ceilingM)) {
+      mesh.geometry = subdivide(mesh.geometry, opts.cell, true)
+      mesh.userData.ceiling = r.id
+      root.add(mesh)
+      lit.push({ mesh, room: r.polygon, key: `ceiling ${r.id}` })
     }
-    const geo = cutHoles(new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y)))), storey.ceilingHoles).rotateX(Math.PI / 2)
-    const mesh = new THREE.Mesh(subdivide(geo, opts.cell, true), ceilingM)
-    // Just below the top of the walls, so no sun slips in over them.
-    mesh.position.y = H - 0.015
-    mesh.castShadow = true
-    mesh.userData.ceiling = r.id
-    root.add(mesh)
-    lit.push({ mesh, room: r.polygon, key: `ceiling ${r.id}` })
     lampSpots.push(...ceilingLights(r).filter((q) => storey.flights.every((f) => heightOn(f, q) === null)))
   }
   if (lampSpots.length) {

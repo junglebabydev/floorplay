@@ -18,7 +18,7 @@ function looks(p: Project): unknown[] {
   return [VERSION, ...floorsOf(p).map((f) => {
     const wallAt = new Map(f.walls.map((w, i) => [w.id, i]))
     return [
-      f.level, mm(f.ceilingHeight), ...(floorGaps(f).size ? ['floor-gaps'] : []),
+      f.level, mm(f.ceilingHeight), ...(floorGaps(f).size ? ['floor-ceiling-gaps'] : []),
       f.walls.map((w) => [w.a.map(mm), w.b.map(mm), mm(w.thickness), mm(w.height), w.leftColor ?? 0, w.rightColor ?? 0, ...pics(w.leftPicture, w.rightPicture)]),
       f.openings.map((o) => [wallAt.get(o.wallId) ?? -1, o.kind, mm(o.t), mm(o.width), mm(o.height), mm(o.sill), o.flip ? 1 : 0, o.color ?? 0]),
       (f.stairs ?? []).map((s) => [s.path.map((q) => q.map(mm)), mm(s.width), s.direction, s.color ?? 0, ...(s.widths ? [s.widths.map(mm)] : [])]),
