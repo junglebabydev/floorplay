@@ -245,7 +245,9 @@ export function WalkMode() {
     Object.assign(walker.current, spotIn(+storey, id.join(':')), { speed: [0, 0], tilt: -0.06, turning: 0, back: 0 })
     walker.current.wake()
   }
+  const readOnly = useStore(s => s.readOnly)
   const photo = () => {
+    if (useStore.getState().readOnly) return
     if (dialogOpen()) return
     if (document.pointerLockElement) document.exitPointerLock()
     walker.current.keys.clear()
@@ -372,7 +374,7 @@ export function WalkMode() {
       <div className={`pointer-events-none absolute inset-x-3 z-10 flex flex-col items-center gap-2 ${phone ? 'top-[132px]' : near ? 'bottom-9 px-40' : 'bottom-6 px-40'}`}>
         {nearOn && !near && !options && !nearOpen && <div className={pill} data-testid="near-loading">Opening the near-photo view…</div>}
         {!ready && !nearOn && !options && !nearOpen && <div className={pill} data-testid="walk-light">Working out the light…</div>}
-        {options || nearOpen ? null : locked ? <div className={pill}>Press Esc to get your mouse back. Press P for a photo.</div>
+        {options || nearOpen ? null : locked ? <div className={pill}>Press Esc to get your mouse back.{!readOnly && ' Press P for a photo.'}</div>
           : !moved && <div className={pill} data-testid="walk-hint">{phone ? 'Push the circle to walk. Drag the picture to look around.' : 'Walk with W, A, S, D or the arrow keys. Drag to look around, or click to look with the mouse.'}</div>}
       </div>
 
@@ -382,10 +384,10 @@ export function WalkMode() {
         <div className="pointer-events-auto">{phone && <Stick onMove={(v) => { walker.current.stick = v; if (v[0] || v[1]) setMoved(true); walker.current.wake() }} />}</div>
         <div className="flex flex-col items-end gap-2">
           <Mark />
-          <button onClick={photo} data-testid="walk-photo" title="Make a lifelike photo of this view with AI (P)"
+          {!readOnly && <button onClick={photo} data-testid="walk-photo" title="Make a lifelike photo of this view with AI (P)"
             className={`pointer-events-auto flex items-center gap-2 font-semibold shadow-[0_4px_16px_rgba(0,0,0,0.18)] ${phone ? 'min-h-[52px] rounded-2xl border-2 border-[#d6d1c7] bg-white px-4 text-base' : 'min-h-[56px] rounded-2xl bg-[#234c41] px-6 text-lg text-white hover:bg-[#1c3d34]'}`}>
             <Camera size={22} /> Photo
-          </button>
+          </button>}
         </div>
       </div>
     </div>

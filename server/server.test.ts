@@ -3,7 +3,7 @@ import { setFetch } from '../src/ai/client'
 import { setModelFetch } from '../src/ai/model3d'
 import { defaultAISettings } from '../src/ai/providers'
 import { handleDeleteAccount } from './account'
-import { handleAI, type AIDeps } from './ai'
+import { handleAI, PermissionDenied, type AIDeps, type Payer } from './ai'
 import { cloudRun } from './cloudrun'
 
 const IMAGE = { mediaType: 'image/png', base64: 'AAAA' }
@@ -21,9 +21,9 @@ function deps(over: Partial<AIDeps> = {}) {
   return {
     userOf, ai, reserve: vi.fn(async () => ({ id: 7 })), release: vi.fn(async () => {}),
     modelKey: 'OUR-3D-KEY', reserveModel: vi.fn(async () => ({ id: 9 })), releaseModel: vi.fn(async () => {}), linkModel: vi.fn(async () => {}),
-    modelOf: vi.fn(async (user: string, ref: string) => (user === 'ann' && ref === '3d-1' ? 9 : null)),
+    modelOf: vi.fn(async (user: Payer, ref: string) => (user === 'ann' && ref === '3d-1' ? 9 : null)),
     lightServer: { start: vi.fn(async (_home: string, _result: string) => true) }, reserveLight: vi.fn(async () => ({ id: 5, ref: REF })), releaseLight: vi.fn(async () => {}), failLight: vi.fn(async () => {}),
-    lightOf: vi.fn(async (user: string, ref: string) => (user === 'ann' && ref === REF ? { id: 5, began: Date.now() - 60_000 } : null)), storeHome: vi.fn(async () => ({ home: 'https://files.test/home', result: 'https://files.test/result', progress: 'https://files.test/progress' })),
+    lightOf: vi.fn(async (user: Payer, ref: string) => (user === 'ann' && ref === REF ? { id: 5, began: Date.now() - 60_000 } : null)), storeHome: vi.fn(async () => ({ home: 'https://files.test/home', result: 'https://files.test/result', progress: 'https://files.test/progress' })),
     progressOf: async () => null, resultOf: vi.fn(async () => null as Awaited<ReturnType<AIDeps['resultOf']>>), removeLight: vi.fn(async () => {}), oldLight: vi.fn(async () => [] as string[]), ...over,
   }
 }
@@ -286,5 +286,33 @@ describe('Google Cloud Run', () => {
     let calls = 0
     vi.stubGlobal('fetch', async () => { if (calls++) throw new Error('cut off'); return answer({ access_token: 'T' }) })
     await expect(run.start('a', 'b', 'c', SIGNAL)).rejects.toThrow('cut off')
+  })
+})
+
+describe('Jobs in shared homes', () => {
+  const home = { owner: REF, id: 'one__two' }
+  const payer = { ...home, caller: 'ann' }
+  it('passes the authenticated caller and home on every booking, check and cleanup', async () => {
+    const deny = vi.fn(async () => { throw new PermissionDenied() })
+    const d = deps({ reserve: deny, reserveModel: deny, reserveLight: deny, modelOf: deny, lightOf: deny })
+    for (const job of [TRACE, { job: 'model', photo: IMAGE }, { job: 'model-check', id: '3d-1' },
+      { job: 'light', scene: 'H4sIAAAA' }, { job: 'light-check', id: REF }, { job: 'light-done', id: REF }]) {
+      deny.mockClear()
+      expect((await handleAI(post({ ...job, home, caller: REF }), d)).status).toBe(403)
+      expect(deny).toHaveBeenCalledTimes(1)
+      expect(deny.mock.calls[0]).toContainEqual(payer)
+    }
+    expect(d.removeLight).not.toHaveBeenCalled()
+    expect(d.storeHome).not.toHaveBeenCalled()
+  })
+
+  it('rejects malformed home references and keeps personal bookings unchanged', async () => {
+    const d = deps()
+    for (const bad of [null, {}, 'x', { owner: REF, id: '' }, { owner: 'bad', id: 'id' }]) {
+      expect((await handleAI(post({ ...TRACE, home: bad }), d)).status).toBe(400)
+    }
+    expect(d.reserve).not.toHaveBeenCalled()
+    expect((await handleAI(post({ job: 'light', scene: 'H4sIAAAA', home: { owner: 'ann', id: 'x' } }), d)).ok).toBe(true)
+    expect(d.reserveLight).toHaveBeenCalledWith('ann', 0.45)
   })
 })

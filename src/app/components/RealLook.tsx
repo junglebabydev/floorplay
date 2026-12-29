@@ -14,9 +14,10 @@ import { Button, Callout, Spinner } from './ui'
 const cm = (v: number) => Math.round(v * 100)
 
 export function RealLook({ item, onChange }: { item: FurnitureItem; onChange: (patch: Partial<FurnitureItem>) => void }) {
-  const { user, making, notify } = useStore()
+  const { user, access, readOnly, making, notify } = useStore()
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null), photo = useRef<HTMLInputElement>(null)
+  if (readOnly) return null
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
     try { await fn() } catch (e) { notify((e as Error).message, 'error') } finally { setBusy(false) }
@@ -25,7 +26,7 @@ export function RealLook({ item, onChange }: { item: FurnitureItem; onChange: (p
   const off = item.model && stretched(item, item.model)
   const waiting = making.includes(item.id)
   // A flat rug has no shape to make.
-  const photos = cloudOn && item.kind !== 'rug'
+  const photos = access?.canSpend !== false && cloudOn && item.kind !== 'rug'
 
   return (
     <div className="mb-3 rounded-lg border border-black/10 bg-white px-3 py-2.5" data-testid="real-look">

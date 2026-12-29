@@ -7,7 +7,7 @@ import { Button, inputCls } from './ui'
 
 /** The one-time AI setup, in place: get Google's free key, paste it, carry on. Other providers are in the full dialog. */
 export function ConnectStep({ action, onDone, plan }: { action: string; onDone: () => void; plan?: File }) {
-  const { ai, setAI, openSettings } = useStore()
+  const { ai, access, setAI, openSettings } = useStore()
   const [key, setKey] = useState('')
   const save = (e: React.FormEvent) => {
     e.preventDefault()
@@ -16,7 +16,7 @@ export function ConnectStep({ action, onDone, plan }: { action: string; onDone: 
     onDone()
   }
   const [ownKey, setOwnKey] = useState(false)
-  if (cloudOn && !ownKey) {
+  if (cloudOn && access?.canSpend !== false && !ownKey) {
     return (
       <div className="rounded-xl border border-[#2f6f5e]/25 bg-[#2f6f5e]/6 p-4 text-sm" data-testid="connect-sign-in">
         <h3 className="font-semibold">Sign in to carry on</h3>

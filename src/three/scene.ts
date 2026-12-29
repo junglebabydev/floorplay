@@ -1,6 +1,7 @@
 // Builds the 3D home from a plan: floors, walls with real openings, doors and windows.
 // Pure three.js so the same code can render in the app, in an export, or in a chat widget.
 import * as THREE from 'three'
+import { floorGaps } from '../core/floorgaps'
 import { foldingPanels, isHinged, lerp, openingSpan, wallDir, wallLength, wallPieces } from '../core/geometry'
 import { houseWalls, type Flight, type Storey } from '../core/floors'
 import { doorColor, FRAME_COLOR } from '../core/paint'
@@ -105,8 +106,8 @@ function flightGroup(f: Flight): THREE.Group {
 
 const FLOOR_ROUGHNESS: Partial<Record<FloorFinish, number>> = { marble: 0.25, terrazzo: 0.35, 'large-tile': 0.4, checker: 0.35, carpet: 1, grass: 1, brick: 0.95, stone: 0.9 }
 
-function floorMesh(room: Room, holes: Vec2[][]): THREE.Mesh {
-  const geo = cutHoles(new THREE.ShapeGeometry(planShape(room.polygon)), flipped(holes))
+function floorMesh(room: Room, holes: Vec2[][], gaps: Vec2[][] = []): THREE.Mesh {
+  const geo = cutHoles(new THREE.ShapeGeometry([room.polygon, ...gaps].map(planShape)), flipped(holes))
   geo.rotateX(-Math.PI / 2)
   const own = room.floorPicture && pictureTexture(room.floorPicture), tex = room.floorPicture ? own : floorTexture(room.floor, room.floorColor)
   const m = new THREE.MeshStandardMaterial({ color: tex ? '#ffffff' : room.floorColor, map: tex ?? undefined, roughness: own ? 0.6 : FLOOR_ROUGHNESS[room.floor] ?? 0.7 })
@@ -243,7 +244,8 @@ export function buildHome(plan: Pick<Project, 'walls' | 'openings' | 'stairs' | 
   const stairs = new THREE.Group(); stairs.name = 'Stairs'
   const doors: MovingDoor[] = []
   const holes = [...stairwells(p.stairs), ...(storey?.floorHoles ?? [])]
-  for (const r of p.rooms) if (r.polygon.length >= 3) floors.add(floorMesh(r, holes))
+  const gaps = floorGaps(plan)
+  for (const r of p.rooms) if (r.polygon.length >= 3) floors.add(floorMesh(r, holes, gaps.get(r.id)))
   for (const s of p.stairs ?? []) stairs.add(stairGroup(s, p.ceilingHeight))
   for (const f of storey?.flights ?? []) stairs.add(flightGroup(f))
   for (const w of p.walls) {

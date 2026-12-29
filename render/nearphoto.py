@@ -364,9 +364,9 @@ class Zones:
                     self.all[name] = (f, b, room["outdoor"])
             self.floors.append(rooms)
 
-    def at(self, floor, x, y):
-        for _, poly, boxes, names in self.floors[floor]:
-            if inside(x, y, poly):
+    def at(self, floor, x, y, owner=None):
+        for r, poly, boxes, names in self.floors[floor]:
+            if (r == owner if owner is not None else inside(x, y, poly)):
                 far = [max(b[0] - x, x - b[2], 0) + max(b[1] - y, y - b[3], 0) for b in boxes]
                 return names[int(np.argmin(far))]
         return "out"
@@ -568,6 +568,8 @@ def build(home, zones):
             mat = material("%s_%s" % (tag, str(m["color"])[:7]), c, rough)
         # The name carries the floor and side until the faces are sorted into rooms.
         key = "%s|%d|%s" % (mat.name, m["floor"], side)
+        if tag in ("floor", "ceiling"):
+            key += "|%d" % m["room"]
         mine = bpy.data.materials.get(key)
         if not mine:
             mine = mat.copy()
@@ -581,15 +583,13 @@ def build(home, zones):
     bm.from_mesh(shell.data)
     names = [m.name for m in shell.data.materials]
     for f, rooms in enumerate(zones.floors):
-        for _, poly, boxes, _ in rooms:
+        for r, _, boxes, _ in rooms:
             if len(boxes) < 2:
                 continue
+            materials = {i for i, name in enumerate(names) if name.startswith("floor_") and name.endswith("|%d|i|%d" % (f, r))}
             for b in boxes:
                 for axis, at in ((0, b[0]), (0, b[2]), (1, -b[1]), (1, -b[3])):
-                    def mine_(face):
-                        c = face.calc_center_median()
-                        return names[face.material_index].startswith("floor_") and names[face.material_index].split("|")[1] == str(f) and inside(c.x, -c.y, poly)
-                    faces = [x for x in bm.faces if mine_(x)]
+                    faces = [x for x in bm.faces if x.material_index in materials]
                     geom = faces + list({e for x in faces for e in x.edges}) + list({v for x in faces for v in x.verts})
                     bmesh.ops.bisect_plane(bm, geom=geom, plane_co=((at, 0, 0) if axis == 0 else (0, at, 0)), plane_no=((1, 0, 0) if axis == 0 else (0, 1, 0)))
     bm.to_mesh(shell.data)
@@ -972,8 +972,11 @@ def make(home, target, assets, quality=1.0):
         step("save", 0, 1)
 
         def shell_zone(p, mats):
-            floor = int(mats[p.material_index].name.split("|")[1])
+            parts = mats[p.material_index].name.split("|")
+            floor = int(parts[1])
             c, n = p.center, p.normal
+            if len(parts) == 4:  # Floor and ceiling extensions use their own room's nearest reflection box.
+                return zones.at(floor, c.x, -c.y, int(parts[3]))
             return next((z for k in (0.05, 0.15, 0.3) if (z := zones.at(floor, c.x + n.x * k, -(c.y + n.y * k))) != "out"), "out")
 
         sort_into_rooms(shell, shell_zone)

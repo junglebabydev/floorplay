@@ -14,9 +14,14 @@ export type ViewMode = '2d' | '3d' | 'split'
 export type Panel = 'plan' | 'rooms' | 'furniture'
 export type Selection = { type: 'wall' | 'opening' | 'stair' | 'room' | 'furniture' | 'measure' | 'mark'; id: string } | { type: 'pieces'; ids: string[] } | null
 
-export interface ProjectMeta { id: string; name: string; updatedAt: string }
+export interface ProjectMeta { owner?: string; id: string; name: string; updatedAt: string }
 
+export interface Access { owner: string; canSpend: boolean; editing: boolean; editor?: string }
 interface State {
+  viewer: boolean
+  access: Access | null
+  readOnly: boolean
+  pendingEdits: ((p: Project) => Project)[]
   project: Project | null
   recent: ProjectMeta[]
   /** False until this browser's saved projects have been looked up. */
@@ -84,7 +89,7 @@ interface State {
   lastEditKey: string | null
   lastEditAt: number
 
-  setProject: (p: Project | null) => void
+  setProject: (p: Project | null, access?: Access | null, refresh?: boolean) => void
   /** Applies an edit. Edits with the same key within a second merge into one undo step (for drags). */
   update: (fn: (p: Project) => Project, key?: string) => void
   /** Opens another floor of the home. Looking at a floor is not an edit. */
@@ -122,6 +127,7 @@ function loadAI(): AISettings {
 }
 
 export const useStore = create<State>((setState, getState) => ({
+  viewer: false, access: null, readOnly: false, pendingEdits: [],
   project: null,
   recent: [],
   recentLoaded: false,
@@ -167,13 +173,20 @@ export const useStore = create<State>((setState, getState) => ({
   lastEditKey: null,
   lastEditAt: 0,
 
-  setProject: (p) => setState({ project: p && settleStairs(settleTVs(p, p)), toast: getState().toast?.undo ? null : getState().toast, selection: null, past: [], future: [], tool: 'select', addOpen: false, suggestOpen: false, wallsOf: null, walkOpen: null, viewOpen: p ? getState().viewOpen : false }),
+  setProject: (p, access = null, refresh = false) => {
+    const s = getState()
+    if (s.viewer) return
+    const same = refresh && !!p && s.project?.id === p.id && s.access?.owner === (access?.owner ?? s.user?.id)
+    if (same && p && s.project) p = openFloor(p, s.walkOpen?.floor ?? openFloorId(s.project))
+    setState({ pendingEdits: same ? s.pendingEdits : [], access, readOnly: !!access && !access.editing, project: p && settleStairs(settleTVs(p, p)), toast: s.toast?.undo ? null : s.toast, selection: null, past: [], future: [], tool: 'select', addOpen: same && s.addOpen, suggestOpen: false, wallsOf: null, walkOpen: same ? s.walkOpen : null, viewOpen: p ? s.viewOpen : false })
+  },
   update: (fn, key) => {
     const s = getState()
-    if (!s.project) return
+    if (s.readOnly || !s.project) return
     const now = Date.now()
     const merge = key != null && key === s.lastEditKey && now - s.lastEditAt < 1000
     const next = touch(settleStairs(settleTVs(s.project, fn(s.project))))
+    if (s.access && next.id !== s.project.id) return
     setState({
       project: next,
       past: merge ? s.past : [...s.past.slice(-60), s.project],
@@ -191,12 +204,12 @@ export const useStore = create<State>((setState, getState) => ({
   },
   undo: () => {
     const s = getState()
-    if (!s.project || !s.past.length) return
+    if (s.readOnly || !s.project || !s.past.length) return
     setState({ project: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.project, ...s.future], selection: null, lastEditKey: null, toast: s.toast?.undo ? null : s.toast })
   },
   redo: () => {
     const s = getState()
-    if (!s.project || !s.future.length) return
+    if (s.readOnly || !s.project || !s.future.length) return
     setState({ project: s.future[0], future: s.future.slice(1), past: [...s.past, s.project], selection: null, lastEditKey: null, toast: s.toast?.undo ? null : s.toast })
   },
   // What is picked shows its settings, wherever it was picked.
@@ -239,11 +252,15 @@ export const useStore = create<State>((setState, getState) => ({
 
 // Autosave the open project to this browser (IndexedDB), a moment after the last edit.
 let autosave = true
+export function currentHome() {
+  const { project, access } = useStore.getState()
+  return project && access ? { owner: access.owner, id: project.id } : undefined
+}
 /** The in-chat widget keeps projects in memory only. */
 export function disableAutosave() { autosave = false }
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 useStore.subscribe((s, prev) => {
-  if (!s.project || s.project === prev.project) return
+  if (s.readOnly || (s.access && s.access.owner !== s.user?.id) || !s.project || s.project === prev.project) return
   const p = s.project
   clearTimeout(saveTimer)
   saveTimer = setTimeout(async () => {
@@ -265,6 +282,13 @@ export const project = () => useStore.getState().project
 
 /** An edit for the floor that is open now, to make later: the person may have opened another one while the AI was working. */
 export function laterOnThisFloor(): (edit: (p: Project) => Project) => void {
-  const s = useStore.getState(), home = s.project?.id, floor = s.project ? openFloorId(s.project) : ''
-  return (edit) => { if (useStore.getState().project?.id === home) useStore.getState().update((p) => onFloor(p, floor, edit)) }
+  const s = useStore.getState(), owner = s.access?.owner, home = s.project?.id, floor = s.project ? openFloorId(s.project) : ''
+  return (edit) => {
+    const now = useStore.getState()
+    if (now.access?.owner !== owner || now.project?.id !== home) return
+    const apply = (p: Project) => onFloor(p, floor, edit)
+    if (!now.readOnly) return now.update(apply)
+    useStore.setState({ pendingEdits: [...now.pendingEdits, apply] })
+    now.notify('Your result is ready. Start editing to review and apply it.')
+  }
 }

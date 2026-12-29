@@ -3,12 +3,14 @@
 import { del, get, keys, set } from 'idb-keyval'
 import { create } from 'zustand'
 import { checkLightJob, clearLightJob, modelsReady as signedIn, startLightJob } from '../ai/hosted'
+import { floorsOf } from '../core/floors'
+import type { TourOptions } from '../core/tour'
 import { lookCode } from '../core/nearphoto'
 import { allPieces } from '../core/pieces'
 import type { Project } from '../core/types'
 import { fromLibrary } from '../core/library'
 import { getModel } from './models'
-import { useStore } from './store'
+import { currentHome, useStore } from './store'
 
 /** Whether people can have their own home made. */
 export const ownHomesOn = import.meta.env.VITE_NEAR_PHOTO === 'on'
@@ -21,7 +23,7 @@ export const SAMPLE_CODE = '14f77e9526d0321cea93813ef4b6'
 const MODELS_MOST = 7_000_000
 
 interface Kept { code: string; file: Blob }
-interface Job { id: string; owner?: string; home: string; code: string; began: number }
+interface Job { ref?: ReturnType<typeof currentHome>; id: string; owner?: string; home: string; code: string; began: number }
 
 export const useNearPhoto = create<{
   /** The home that was looked up, and the look its saved light belongs to. */
@@ -32,12 +34,31 @@ export const useNearPhoto = create<{
 
 /** Stands in where the browser refuses to store files. */
 const memory = new Map<string, Kept>()
-const kept = async (home: string) => memory.get(home) ?? (await get<Kept>(KEY + home).catch(() => undefined))
+export const kept = async (home: string) => memory.get(home) ?? (await get<Kept>(KEY + home).catch(() => undefined))
+
+let remote: (Kept & { home: string }) | undefined
+
+function matchingUpload(project: Project | null, home: string) {
+  return remote?.home === home && project?.id === home && remote.code === lookCode(project) ? remote : undefined
+}
+
+function canUseLocalLight() {
+  const { viewer, access, user } = useStore.getState()
+  return !viewer && (!access || access.owner === user?.id)
+}
 
 /** Looks up what is saved for a home. */
 async function lookUp(home: string) {
-  const own = await kept(home), { project } = useStore.getState()
-  if (project?.id === home) useNearPhoto.setState({ home, saved: own?.code ?? (lookCode(project) === SAMPLE_CODE ? SAMPLE_CODE : null) })
+  if (!canUseLocalLight()) return
+  const own = await kept(home)
+  const { project } = useStore.getState()
+  if (project?.id !== home || !canUseLocalLight() || matchingUpload(project, home)) return
+  useNearPhoto.setState({ home, saved: own?.code ?? (lookCode(project) === SAMPLE_CODE ? SAMPLE_CODE : null) })
+}
+
+export function showLight(home: string, code: string, file: Blob) {
+  remote = { home, code, file }
+  useNearPhoto.setState({ home, saved: code })
 }
 
 async function download(name: string): Promise<Blob> {
@@ -46,9 +67,19 @@ async function download(name: string): Promise<Blob> {
   return res.blob()
 }
 
+/** Only use light that represents the rooms as shown in the tour. */
+export function tourLightMatches(p: Project, options: TourOptions, saved: string | undefined) {
+  if (options.showFurniture === false || (options.showRoof && p.roof)) return false
+  if (floorsOf(p).some((f) => f.rooms.some((r) => r.ceiling))) return false
+  return lookCode(p) === (saved ?? SAMPLE_CODE)
+}
+
 /** The saved light of a home, and the view outside its windows. */
-export async function loadNearPhoto(home: string): Promise<{ data: ArrayBuffer; outside: Blob }> {
-  const own = await kept(home)
+export async function loadNearPhoto(home: string, tour?: { project: Project; options: TourOptions }): Promise<{ data: ArrayBuffer; outside: Blob }> {
+  const uploaded = matchingUpload(useStore.getState().project, home)
+  if (!uploaded && !canUseLocalLight()) throw new Error('No matching light for this shared home.')
+  const own = uploaded ?? await kept(home)
+  if (tour && !tourLightMatches(tour.project, tour.options, own?.code)) throw new Error('No matching light for this tour.')
   const [file, outside] = await Promise.all([own?.file ?? download('sample.bin'), download('outside.jpg')])
   return { data: await file.arrayBuffer(), outside }
 }
@@ -61,6 +92,8 @@ const toBase64 = (b: Uint8Array) => {
 
 /** Sends the home to have its light worked out. It carries on if the page is closed. */
 export async function makeNearPhoto(p: Project) {
+  if (useStore.getState().readOnly) throw new Error('Start editing first.')
+  const ref = currentHome(), owner = useStore.getState().user?.id
   const { bakeScene } = await import('../three/bakescene')
   const code = lookCode(p), models: Record<string, string> = {}
   let room = MODELS_MOST
@@ -73,8 +106,11 @@ export async function makeNearPhoto(p: Project) {
     models[id] = toBase64(new Uint8Array(await file.arrayBuffer()))
   }
   const zipped = new Blob([JSON.stringify({ ...bakeScene(p), models })]).stream().pipeThrough(new CompressionStream('gzip'))
-  const id = await startLightJob(toBase64(new Uint8Array(await new Response(zipped).arrayBuffer())))
-  await setJobs([...useNearPhoto.getState().jobs.filter((j) => j.home !== p.id), { id, owner: useStore.getState().user?.id, home: p.id, code, began: Date.now() }])
+  const scene = toBase64(new Uint8Array(await new Response(zipped).arrayBuffer()))
+  if (useStore.getState().project?.id !== p.id || currentHome()?.owner !== ref?.owner || owner !== useStore.getState().user?.id || !signedIn()) throw new Error('Open this home again.')
+  if (useStore.getState().readOnly) throw new Error('Start editing first.')
+  const id = await startLightJob(scene, ref)
+  await setJobs([...useNearPhoto.getState().jobs.filter((j) => j.home !== p.id || j.ref?.owner !== ref?.owner), { id, ref, owner, home: p.id, code, began: Date.now() }])
 }
 
 async function setJobs(jobs: Job[]) {
@@ -89,7 +125,7 @@ async function checkJobs() {
   try {
     for (const job of useNearPhoto.getState().jobs.filter((j) => j.owner === useStore.getState().user?.id)) {
       try {
-        const state = await checkLightJob(job.id)
+        const state = await checkLightJob(job.id, job.ref)
         if (state.status === 'working') {
           const update = state.progress
           if (update) useNearPhoto.setState(({ progress }) => ({ progress: { ...progress, [job.id]: update } }))
@@ -99,9 +135,13 @@ async function checkJobs() {
           const res = await fetch(state.url)
           if (!res.ok) continue
           const file: Kept = { code: job.code, file: await res.blob() }
-          try { await set(KEY + job.home, file); memory.delete(job.home) } catch { memory.set(job.home, file) }
+          if (!job.ref || job.ref.owner === job.owner) {
+            try { await set(KEY + job.home, file); memory.delete(job.home) } catch { memory.set(job.home, file) }
+          }
+          const shared = await (await import('./cloud')).shareLight(job.ref ?? { owner: job.owner!, id: job.home }, file)
           await lookUp(job.home)
-          void clearLightJob(job.id).catch(() => {}) // if this fails, our server tidies up later
+          if (!shared) continue
+          void clearLightJob(job.id, job.ref).catch(() => {}) // if this fails, our server tidies up later
         }
         await setJobs(useNearPhoto.getState().jobs.filter((j) => j.id !== job.id))
         if (state.status === 'done') useStore.getState().notify('Your near-photo home is ready. Walk around and tap Near-photo.')
@@ -120,14 +160,17 @@ async function tidy() {
 export function startNearPhoto() {
   if (!nearPhotoOn) return
   useStore.subscribe((s, prev) => {
-    if (s.project && s.project.id !== prev.project?.id) void lookUp(s.project.id)
     // Cloud sign-in connects the hosted client just after it sets the user.
-    if (ownHomesOn && s.user && s.user.id !== prev.user?.id && useNearPhoto.getState().jobs.length) setTimeout(checkJobs, 0)
+    if (ownHomesOn && !s.readOnly && s.user && s.user.id !== prev.user?.id && useNearPhoto.getState().jobs.length) setTimeout(checkJobs, 0)
+    if (s.project?.id === prev.project?.id && s.access?.owner === prev.access?.owner && s.viewer === prev.viewer) return
+    remote = undefined
+    useNearPhoto.setState({ home: null, saved: null })
+    if (s.project) void lookUp(s.project.id)
   })
   void (async () => {
     try {
       useNearPhoto.setState({ jobs: (await get<Job[]>(JOBS)) ?? [] })
-      if (ownHomesOn) void checkJobs()
+      if (ownHomesOn && !useStore.getState().readOnly) void checkJobs()
       await tidy()
     } catch { /* no storage here */ }
     const open = useStore.getState().project

@@ -151,6 +151,9 @@ const cardButton = 'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bor
 export function ViewMode() {
   const project = useStore((s) => s.project)!
   const showFurniture = useStore((s) => s.showFurniture)
+  const viewer = useStore(s => s.viewer)
+  const readOnly = useStore(s => s.readOnly)
+  const canShare = useStore(s => !s.viewer && (!s.access || s.access.owner === s.user?.id))
   const showMarks = useStore((s) => s.showMarks)
   const hasMarks = Boolean(project.marks?.length)
   const toggle = useStore((s) => s.toggle)
@@ -313,9 +316,9 @@ export function ViewMode() {
         <h1 className="text-base font-bold leading-snug sm:text-lg">{project.name}</h1>
         <p className="mt-0.5 text-sm text-[#5d5850]">{floors.length > 1 ? `${floors.length} floors, ` : ''}{roomCount} rooms{pieceCount ? `, ${pieceCount} pieces of furniture` : ''}.<span className="hidden sm:inline"> Use the buttons at the bottom. Drag the picture to look around.</span></p>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <button onClick={() => setSharing(true)} className={`${cardButton} border-[#234c41] bg-[#234c41] text-white`} data-testid="view-share"><Share2 size={15} /> Share</button>
-          {!pieceCount && project.rooms.length > 0 && <button onClick={() => useStore.setState({ addOpen: true })} className={`${cardButton} border-[#d6d1c7] hover:border-[#b9b2a5]`} data-testid="view-add"><Sofa size={15} /> Add furniture</button>}
-          <button onClick={close} className={`${cardButton} border-[#d6d1c7] hover:border-[#b9b2a5]`} data-testid="view-close"><Pencil size={15} /> Edit</button>
+          {canShare && <button onClick={() => setSharing(true)} className={`${cardButton} border-[#234c41] bg-[#234c41] text-white`} data-testid="view-share"><Share2 size={15} /> Share</button>}
+          {!readOnly && !pieceCount && project.rooms.length > 0 && <button onClick={() => useStore.setState({ addOpen: true })} className={`${cardButton} border-[#d6d1c7] hover:border-[#b9b2a5]`} data-testid="view-add"><Sofa size={15} /> Add furniture</button>}
+          {!viewer && <button onClick={close} className={`${cardButton} border-[#d6d1c7] hover:border-[#b9b2a5]`} data-testid="view-close"><Pencil size={15} /> {readOnly ? 'Back' : 'Edit'}</button>}
         </div>
       </div>
 

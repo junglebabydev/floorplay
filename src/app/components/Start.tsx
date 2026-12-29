@@ -36,7 +36,7 @@ export function Start() {
   const fileRef = useRef<HTMLInputElement>(null)
   const planUrl = useMemo(() => (plan ? URL.createObjectURL(plan) : ''), [plan])
   const connected = aiReady(ai)
-  const homes = [...recent, ...cloudHomes.filter((c) => !recent.some((r) => r.id === c.id))].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+  const homes = [...recent, ...cloudHomes.filter((c) => c.owner !== user?.id || !recent.some((r) => r.id === c.id))].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
   const firstVisit = recentLoaded && !homes.length
   // Back from signing in: the plan chosen before leaving.
   useEffect(() => { takePendingPlan().then((f) => { if (f) setPlan(f) }) }, [])
@@ -119,10 +119,10 @@ export function Start() {
                 <h2 className="px-4 pb-1 pt-3 text-sm font-semibold">{user ? 'Your homes' : 'Your homes in this browser'}</h2>
                 <ul className="divide-y divide-black/6">
                   {homes.map((r) => (
-                    <li key={r.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                      <button className="min-w-0 flex-1 truncate text-left font-medium hover:text-[#2f6f5e]" onClick={() => openHome(r.id)}>{r.name}</button>
+                    <li key={(r.owner ?? user?.id) + '/' + r.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                      <button className="min-w-0 flex-1 truncate text-left font-medium hover:text-[#2f6f5e]" onClick={() => openHome(r.id, r.owner)}>{r.name}{r.owner && r.owner !== user?.id && <span className="block text-xs text-[#2f6f5e]">Shared with you</span>}</button>
                       <span className="text-xs text-[#6b665e]">{new Date(r.updatedAt).toLocaleDateString()}</span>
-                      <button className="text-xs text-[#b42f2f] hover:underline" onClick={() => confirm(`Delete "${r.name}" from ${user ? 'your account and ' : ''}this browser?`) && deleteHome(r.id)}>Delete</button>
+                      {(!r.owner || r.owner === user?.id) && <button className="text-xs text-[#b42f2f] hover:underline" onClick={() => confirm(`Delete "${r.name}" from ${user ? 'your account and ' : ''}this browser?`) && deleteHome(r.id)}>Delete</button>}
                     </li>
                   ))}
                 </ul>

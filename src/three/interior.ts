@@ -9,11 +9,11 @@ import { joinsOf } from '../core/runs'
 import { bareEnds, splitOutside } from '../core/outside'
 import { WALL_COLOR } from '../core/paint'
 import type { FurnitureItem, Vec2 } from '../core/types'
-import { ceilingOver, slopeOf } from '../core/ceiling'
+import { ceilingOver } from '../core/ceiling'
 import { ceilingY, isOutdoor } from '../core/walk'
 import { ceilingMesh, highWalls } from './ceilings'
 import { buildFurniture, placeFurniture } from './furniture'
-import { buildHome, cutHoles, disposeObject } from './scene'
+import { buildHome, disposeObject } from './scene'
 import { subdivide } from './slices'
 import { plasterTexture } from './textures'
 import { skirtingBoxes } from './walls'
@@ -32,7 +32,7 @@ export interface Interior {
   moveDoors: (at: Vec2, seconds: number) => boolean
   /** Shows or hides the outside walls with their windows and doors. Hidden, they still keep the sun out. */
   showOutside: (show: boolean) => void
-  /** Hides door leaves that hang between the person and a view that has stepped back behind them. Null hides none. */
+  /** Hides door leaves that hang between the person and a view that has stepped back behind them. Returns true if any leaf is hidden. Null hides none. */
   clearDoors: (eye: Vec2 | null, at: Vec2) => boolean
   /** Works out the light a little at a time, so the page stays usable. Yields the fraction processed. */
   bake: Generator<number, void>
@@ -95,25 +95,12 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
   const lampSpots: Vec2[] = []
   for (const r of p.rooms) {
     if (r.polygon.length < 3 || isOutdoor(r)) continue
-    const slope = slopeOf(r, limit)
-    if (slope) {
-      for (const mesh of ceilingMesh(p, r, slope, storey.ceilingHoles, ceilingM)) {
-        mesh.geometry = subdivide(mesh.geometry, opts.cell, true)
-        mesh.userData.ceiling = r.id
-        root.add(mesh)
-        lit.push({ mesh, room: r.polygon, key: `ceiling ${r.id}` })
-      }
-      lampSpots.push(...ceilingLights(r).filter((q) => storey.flights.every((f) => heightOn(f, q) === null)))
-      continue
+    for (const mesh of ceilingMesh(p, r, limit, storey.ceilingHoles, ceilingM)) {
+      mesh.geometry = subdivide(mesh.geometry, opts.cell, true)
+      mesh.userData.ceiling = r.id
+      root.add(mesh)
+      lit.push({ mesh, room: r.polygon, key: `ceiling ${r.id}` })
     }
-    const geo = cutHoles(new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y)))), storey.ceilingHoles).rotateX(Math.PI / 2)
-    const mesh = new THREE.Mesh(subdivide(geo, opts.cell, true), ceilingM)
-    // Just below the top of the walls, so no sun slips in over them.
-    mesh.position.y = H - 0.015
-    mesh.castShadow = true
-    mesh.userData.ceiling = r.id
-    root.add(mesh)
-    lit.push({ mesh, room: r.polygon, key: `ceiling ${r.id}` })
     lampSpots.push(...ceilingLights(r).filter((q) => storey.flights.every((f) => heightOn(f, q) === null)))
   }
   if (lampSpots.length) {
@@ -254,7 +241,7 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
       ends.visible = !show
     },
     clearDoors(eye, at) {
-      let changed = false
+      let hidden = false
       const a = new THREE.Vector3(), b = new THREE.Vector3()
       for (const d of doors) for (const leaf of d.leaves) {
         let show = true
@@ -268,9 +255,10 @@ export function buildInterior(storey: Storey, opts: { cell: number; furniture: b
             show = projectOnSegment(q, [a.x, a.z], [b.x, b.z]).distance > 0.3
           }
         }
-        if (leaf.visible !== show) { leaf.visible = show; changed = true }
+        leaf.visible = show
+        if (!show) hidden = true
       }
-      return changed
+      return hidden
     },
     bake: bake(),
     lamps: lampSpots,
