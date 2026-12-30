@@ -268,5 +268,7 @@
   {"id": "B073NZT5CF", "kind": "other", "section": "Mirrors and pictures", "name": "Gold field picture", "size": [1.093, 0.051, 1.091], "color": "#d9d8d0"},
   {"id": "B073NZWZ41", "kind": "other", "section": "Mirrors and pictures", "name": "Beach picture", "size": [0.803, 0.041, 1.062], "color": "#aec8ce"},
   {"id": "B073P13Q5D", "kind": "other", "section": "Mirrors and pictures", "name": "Wood mandala picture", "size": [0.611, 0.042, 0.608], "color": "#b38c51"},
-  {"id": "B073P1BVBT", "kind": "other", "section": "Mirrors and pictures", "name": "Gold palm picture", "size": [0.61, 0.037, 0.914], "color": "#d4d4d3"}
+  {"id": "B073P1BVBT", "kind": "other", "section": "Mirrors and pictures", "name": "Gold palm picture", "size": [0.61, 0.037, 0.914], "color": "#d4d4d3"},
+  {"id":"FLOORSHOJI","kind":"other","section":"Room extras","name":"Japanese folding screen","size":[1.804,0.412,1.75],"color":"#e6e3d9"},
+  {"id":"FLOORMASSG","kind":"other","section":"Room extras","name":"Massage table","size":[0.73,1.849,0.7],"color":"#5fa39f"}
 ]

@@ -20,6 +20,9 @@ import { ItemSize, SizeInput, SIZES } from './SizeFields'
 import { Button, Callout, DropZone, Field, inputCls, Section, Spinner } from './ui'
 
 const cmInput = (v: number) => Math.round(v * 100)
+const addKinds = [...FURNITURE_KIND_LIST].sort((a, b) =>
+  Number(a === 'other') - Number(b === 'other') || FURNITURE_KINDS[a].label.localeCompare(FURNITURE_KINDS[b].label)
+)
 
 export function FurniturePanel() {
   const { project, selection, select, update, readOnly, ai, openSettings, notify } = useStore()
@@ -155,7 +158,7 @@ export function FurniturePanel() {
       <Section title="Add by type">
         <div className="flex gap-2">
           <select className={inputCls} value={addKind} onChange={(e) => setAddKind(e.target.value as FurnitureKind)}>
-            {FURNITURE_KIND_LIST.map((k) => <option key={k} value={k}>{FURNITURE_KINDS[k].label}</option>)}
+            {addKinds.map((k) => <option key={k} value={k}>{FURNITURE_KINDS[k].label}</option>)}
           </select>
           <Button onClick={() => { const d = FURNITURE_KINDS[addKind]; place({ kind: addKind, name: d.label, w: d.w, d: d.d, h: d.h, color: d.color, accent: d.accent, elevation: d.elevation, sizeSource: 'manual' }) }}>Add</Button>
         </div>

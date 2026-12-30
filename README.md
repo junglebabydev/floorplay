@@ -24,7 +24,7 @@ Under **Furniture**, one press adds a toilet, basin, shower or bathtub to a bath
 
 **Real furniture models.** Select a piece, then **Use a 3D file (.glb)** to show a real 3D model instead of the simple shape. It is always stretched to the exact size of the piece, so what fits stays right, and Floorimate says when the model and the size do not match. **Turn the front** turns it a quarter. With accounts switched on, a model can also be made from a photo, in about 4 to 8 minutes.
 
-**Furniture library**: 270 free 3D models of real furniture at their real sizes, from [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), made lighter for the web). Add a piece, give a piece you have another look at the same size, or let **Make simple pieces look real** find the closest match for each.
+**Furniture library**: 272 free models at their real sizes. We made the Japanese folding screen and massage table. The other 270 come from [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), made lighter for the web). Add a piece, give a piece you have another look at the same size, or let **Make simple pieces look real** find the closest match for each.
 
 **Floors and walls.** Each room has one of 18 floors (wood, herringbone, tiles, mosaic, terrazzo, stone, grass and more) in any colour. Or use your own picture of a tile, floor or wallpaper, on a floor, on all walls of a room or on one side of one wall. Type how wide the picture is in real life, and it repeats at that size.
 
