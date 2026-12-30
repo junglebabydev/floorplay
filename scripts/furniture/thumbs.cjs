@@ -1,7 +1,9 @@
 // Makes a picture of every piece in list.json from its finished model, and src/core/library.json. Needs Playwright and `pnpm vite --port 5199`.
-// From the repo: node scripts/furniture/thumbs.cjs
+// From the repo: node scripts/furniture/thumbs.cjs [ID ...]
 const { chromium } = require('playwright'); const fs=require('fs')
-const list=JSON.parse(fs.readFileSync('scripts/furniture/list.json'))
+const ids = new Set(process.argv.slice(2))
+const list = JSON.parse(fs.readFileSync('scripts/furniture/list.json')).filter(v => !ids.size || ids.has(v.id))
+if (ids.size && list.length !== ids.size) throw new Error('Unknown furniture ID')
 ;(async()=>{ const b=await chromium.launch({args:['--use-gl=swiftshader','--ignore-gpu-blocklist']})
  const out={}
  await Promise.all([0,1,2].map(async k=>{ const p=await b.newPage(); p.on('pageerror',e=>console.log(e.message))
@@ -19,6 +21,20 @@ const list=JSON.parse(fs.readFileSync('scripts/furniture/list.json'))
     o.traverse(q=>{ if(q.isMesh){ q.geometry.dispose()} })
     return {url:cv.toDataURL('image/webp',.82),color:col,size:[s.x,s.z,s.y]} } })
   for(let i=k;i<list.length;i+=3){ const v=list[i]; try{ const r=await p.evaluate(([a,b,c])=>window.shot(a,b,c),[v.id,v.kind,v.section]); fs.writeFileSync(`public/furniture/${v.id}.webp`,Buffer.from(r.url.split(',')[1],'base64')); out[v.id]={color:r.color,size:r.size} }catch(e){console.log(v.id,v.name,e.message.slice(0,200))} }
- })); 
+ }));
+ await b.close()
  const rows=list.map(({id,kind,section,name,color})=>({id,kind,section,name,size:out[id].size.map(v=>Math.max(0.005,+v.toFixed(3))),color:color??out[id].color}))
- fs.writeFileSync('src/core/library.json','[\n'+rows.map(r=>'  '+JSON.stringify(r)).join(',\n')+'\n]\n'); await b.close() })()
+ const file = 'src/core/library.json'
+ // Keep untouched rows byte for byte, including their original spacing.
+ const lines = new Map()
+ if (ids.size) {
+   const original = fs.readFileSync(file, 'utf8').trim()
+   for (const line of original.split('\n').slice(1, -1)) {
+     const raw = line.replace(/,$/, '')
+     lines.set(JSON.parse(raw).id, raw)
+   }
+   if (lines.size !== JSON.parse(original).length) throw new Error('Expected one library piece per line')
+ }
+ for (const row of rows) lines.set(row.id, '  ' + JSON.stringify(row))
+ fs.writeFileSync(file, '[\n' + [...lines.values()].join(',\n') + '\n]\n')
+})()

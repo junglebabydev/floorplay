@@ -1,4 +1,6 @@
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { Box3 } from 'three'
+import { readModel } from '../three/models'
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { FURNITURE_KINDS } from './catalog'
 import { fromLibrary, libraryFile, libraryItem, libraryModel, loadLibrary, lookAlike, searchLibrary } from './library'
@@ -26,6 +28,19 @@ describe('furniture library', () => {
     for (const f of files) expect(statSync(`public/furniture/${f}`).size, f).toBeLessThan(450_000)
   })
 
+  it.each(['FLOORSHOJI', 'FLOORMASSG'])('loads %s centered on the floor at its listed size', async (id) => {
+    const piece = all.find((l) => l.id === id)!
+    const item = libraryItem(piece)
+    expect(item.elevation).toBeUndefined()
+    expect(lookAlike(item, all)).toBeUndefined()
+    const model = await readModel(new Blob([new Uint8Array(readFileSync(`public/furniture/${id}.glb`))]))
+    const { min, max } = new Box3().setFromObject(model)
+    expect(min.y).toBeCloseTo(0, 5)
+    expect(min.x + max.x).toBeCloseTo(0, 5)
+    expect(min.z + max.z).toBeCloseTo(0, 5)
+    expect([max.x - min.x, max.z - min.z, max.y].map(v => +v.toFixed(3))).toEqual(piece.size)
+  })
+
   it('takes no other name for a file of ours', () => {
     for (const id of ['lib-../../etc', 'lib-B07B4L6C47/..', 'a1b2c3', 'lib-', 'LIB-B07B4L6C47']) expect(fromLibrary(id)).toBe(false)
   })
@@ -35,6 +50,13 @@ describe('furniture library', () => {
     expect(searchLibrary(all, 'gray').length).toBe(searchLibrary(all, 'grey').length)
     expect(searchLibrary(all, '', 'Beds').every((l) => l.kind === 'bed')).toBe(true)
     expect(searchLibrary(all, 'spaceship')).toEqual([])
+  })
+
+  it('distinguishes the screen from the massage table', () => {
+    const pieces = all.filter((l) => l.id === 'FLOORSHOJI' || l.id === 'FLOORMASSG')
+    expect(searchLibrary(pieces, 'screen')).toMatchObject([{ id: 'FLOORSHOJI' }])
+    expect(searchLibrary(pieces, 'massage')).toMatchObject([{ id: 'FLOORMASSG' }])
+    expect(searchLibrary(pieces, 'table')).toMatchObject([{ id: 'FLOORMASSG' }])
   })
 
   it('hangs a picture and stands a tall mirror on the floor', () => {

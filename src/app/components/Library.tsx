@@ -18,7 +18,7 @@ export const openLibrary = (piece?: string) => useLibrary.setState({ open: { pie
 const cm = (v: number) => Math.round(v * 100)
 
 export function CreditLine({ className = '' }: { className?: string }) {
-  return <p className={`text-xs text-[#8a847a] ${className}`}>3D models: <a className="underline" href="https://amazon-berkeley-objects.s3.amazonaws.com/index.html" target="_blank" rel="noreferrer">{LIBRARY_CREDIT}</a>, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, made lighter.</p>
+  return <p className={`text-xs text-[#8a847a] ${className}`}>3D models: Japanese screen and massage table by Floorimate. The others: <a className="underline" href="https://amazon-berkeley-objects.s3.amazonaws.com/index.html" target="_blank" rel="noreferrer">{LIBRARY_CREDIT}</a>, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, made lighter.</p>
 }
 
 export function Library() {

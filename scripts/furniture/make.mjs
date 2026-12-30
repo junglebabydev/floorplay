@@ -20,6 +20,7 @@ const FACES = { sofa: 9000, armchair: 8000, bed: 10000, 'office-chair': 9000, ru
 const PICTURE = { sofa: 768, bed: 768, rug: 1024, other: 768 }
 
 for (const item of JSON.parse(readFileSync(list)).filter((_, i) => i % of === n)) {
+  if (!item.path) continue // own.mjs builds local designs.
   const file = `${out}/${item.id}.glb`
   if (existsSync(file)) continue
   try {

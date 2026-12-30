@@ -268,5 +268,7 @@
   {"id": "B073NZT5CF", "path": "F/B073NZT5CF.glb", "kind": "other", "section": "Mirrors and pictures", "name": "Gold field picture"},
   {"id": "B073NZWZ41", "path": "1/B073NZWZ41.glb", "kind": "other", "section": "Mirrors and pictures", "name": "Beach picture"},
   {"id": "B073P13Q5D", "path": "D/B073P13Q5D.glb", "kind": "other", "section": "Mirrors and pictures", "name": "Wood mandala picture"},
-  {"id": "B073P1BVBT", "path": "T/B073P1BVBT.glb", "kind": "other", "section": "Mirrors and pictures", "name": "Gold palm picture"}
+  {"id": "B073P1BVBT", "path": "T/B073P1BVBT.glb", "kind": "other", "section": "Mirrors and pictures", "name": "Gold palm picture"},
+  {"id": "FLOORSHOJI", "kind": "other", "section": "Room extras", "name": "Japanese folding screen"},
+  {"id": "FLOORMASSG", "kind": "other", "section": "Room extras", "name": "Massage table"}
 ]
